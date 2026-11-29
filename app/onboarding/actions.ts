@@ -34,18 +34,15 @@ export async function completeOnboarding(formData: FormData): Promise<void> {
   }
 
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const result = await completeOnboardingForUser(supabase, { displayName, handle });
 
-  if (!user) {
+  if (result.reason === "missing_user" || result.reason === "not_authenticated") {
     redirect(`/login?next=${encodeURIComponent("/onboarding")}`);
   }
-
-  const result = await completeOnboardingForUser(
-    { id: user.id, email: user.email },
-    { displayName, handle },
-  );
+  if (result.reason === "inactive") {
+    await supabase.auth.signOut();
+    redirect("/login?error=inactive");
+  }
 
   if (!result.ok || !result.profile) {
     const allowedReasons = new Set([

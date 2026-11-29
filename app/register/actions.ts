@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { recordActivity } from "@/lib/activityLog";
+import { ensureProfileForUser } from "@/lib/profileSync";
 
 function normalizeEmail(value: string) {
   return value.trim().toLowerCase();
@@ -42,20 +42,11 @@ export async function registerReader(formData: FormData): Promise<void> {
   }
 
   if (data.session) {
-    await supabase.from("profiles").upsert({
-      id: data.user.id,
-      email,
-      role: "reader",
-      is_active: true,
-    });
-
-    await recordActivity({
-      actorUserId: data.user.id,
-      action: "reader_registered",
-      targetType: "profile",
-      targetId: data.user.id,
-    });
-
+    const ensured = await ensureProfileForUser(supabase, data.user.id);
+    if (!ensured.ok || !ensured.profile) {
+      await supabase.auth.signOut();
+      redirect(ensured.reason === "inactive" ? "/login?error=inactive" : "/login?error=profile_save");
+    }
     redirect(next || "/onboarding");
   }
 

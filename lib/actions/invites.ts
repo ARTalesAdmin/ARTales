@@ -125,11 +125,9 @@ export async function registerFromInvite(
     redirect(`/invite/${token}?error=password_short`);
   }
 
-  // v0.8.5: use the normal public Supabase sign-up flow again.
-  // A null session after signUp() usually means e-mail confirmation is enabled,
-  // not that the account already exists. Invite/profile sync is handled by
-  // the auth trigger as a fallback and by service-role ensureProfileForUser()
-  // when data.user is available. Final onboarding happens after sign-in.
+  // A signup response without a session is not an authenticated identity.
+  // The canonical trigger creates the reader profile; role acceptance requires
+  // a verified email in the database, followed by authenticated synchronization.
   const supabase = await createClient();
 
   const { data, error } = await supabase.auth.signUp({
@@ -137,12 +135,7 @@ export async function registerFromInvite(
     password,
     options: {
       emailRedirectTo: buildAppUrl("/login?success=registered"),
-      data: {
-        role: invite.invited_role,
-        invited_role: invite.invited_role,
-        invite_id: invite.id,
-        invited_by_user_id: invite.invited_by_user_id,
-      },
+      // No client-editable metadata is used to authorize the invitation.
     },
   });
 
@@ -162,22 +155,18 @@ export async function registerFromInvite(
     redirect(`/invite/${token}?error=signup&detail=${encodeURIComponent(error.message)}`);
   }
 
-  if (data.user?.id) {
-    const ensured = await ensureProfileForUser({
-      id: data.user.id,
-      email: data.user.email ?? email,
-    });
-
-    if (!ensured.ok) {
-      console.error("Invite profile ensure failed after signUp:", ensured.reason);
-      // Do not block account confirmation because profile sync also runs after login.
-      redirect(`/login?success=check_email_invite&warning=${encodeURIComponent(ensured.reason ?? "profile_sync_pending")}`);
-    }
-  }
-
   if (!data.session) {
     redirect("/login?success=check_email_invite");
   }
+  if (!data.user?.id) {
+    await supabase.auth.signOut();
+    redirect("/login?error=profile_save");
+  }
 
+  const ensured = await ensureProfileForUser(supabase, data.user.id);
+  if (!ensured.ok || !ensured.profile) {
+    await supabase.auth.signOut();
+    redirect(ensured.reason === "inactive" ? "/login?error=inactive" : "/login?error=profile_save");
+  }
   redirect("/onboarding");
 }

@@ -21,7 +21,7 @@ export async function login(formData: FormData): Promise<void> {
 
   const supabase = await createClient();
 
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data, error } = await supabase.auth.signInWithPassword({
     email,
     password,
   });
@@ -34,27 +34,20 @@ export async function login(formData: FormData): Promise<void> {
     redirect("/login?error=invalid");
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
+  if (!data.user || !data.session) {
     redirect("/login?error=invalid");
   }
 
-  const ensured = await ensureProfileForUser({ id: user.id, email: user.email });
+  const ensured = await ensureProfileForUser(supabase, data.user.id);
 
   if (!ensured.ok || !ensured.profile) {
+    await supabase.auth.signOut();
+    if (ensured.reason === "inactive") redirect("/login?error=inactive");
     console.error("Profile/invite ensure after login failed:", ensured.reason);
     redirect("/login?error=profile_save");
   }
 
   const profile = ensured.profile;
-
-  if (profile.is_active === false) {
-    await supabase.auth.signOut();
-    redirect("/login?error=inactive");
-  }
 
   if (!isProfileComplete(profile)) {
     redirect(`/onboarding${next ? `?next=${encodeURIComponent(next)}` : ""}`);

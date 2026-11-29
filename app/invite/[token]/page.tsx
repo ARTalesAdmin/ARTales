@@ -63,8 +63,8 @@ export default async function InvitePage({ params, searchParams }: PageProps) {
           <>
             <p className="artales-auth-lede">
               You were invited as <strong>{invite.invited_role}</strong>. Create
-              the account first, then sign in to complete your display name and
-              handle during onboarding.
+              the account first, confirm your e-mail address if required, then
+              sign in to complete your display name and handle during onboarding.
             </p>
 
             <form
