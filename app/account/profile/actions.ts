@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentUser } from "@/lib/auth";
+import { requireAuthenticatedProfile } from "@/lib/guards";
 import {
   normalizeDisplayName,
   normalizeHandle,
@@ -14,11 +14,7 @@ function profileError(reason: string) {
 }
 
 export async function updateAccountProfile(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    redirect("/login?next=/account/profile");
-  }
+  const user = await requireAuthenticatedProfile("/login?next=/account/profile");
 
   const displayName = normalizeDisplayName(String(formData.get("display_name") ?? ""));
   const handle = normalizeHandle(String(formData.get("handle") ?? ""));
@@ -48,16 +44,19 @@ export async function updateAccountProfile(formData: FormData): Promise<void> {
     profileError("handle_taken");
   }
 
-  const { error } = await admin
+  const { data: updated, error } = await admin
     .from("profiles")
     .update({
       display_name: displayName,
       handle,
       profile_completed_at: new Date().toISOString(),
     })
-    .eq("id", user.id);
+    .eq("id", user.id)
+    .eq("is_active", true)
+    .select("id")
+    .maybeSingle();
 
-  if (error) {
+  if (error || !updated) {
     console.error("Account profile update failed:", error);
     profileError("save");
   }

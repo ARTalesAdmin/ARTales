@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { requireAuthenticatedProfile } from "@/lib/guards";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   clampReaderFontScale,
@@ -18,11 +18,7 @@ function normalizeChoice<T extends readonly string[]>(value: unknown, allowed: T
 }
 
 export async function updateReaderPreferences(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    redirect("/login?next=/account/settings");
-  }
+  const user = await requireAuthenticatedProfile("/login?next=/account/settings");
 
   const theme = normalizeChoice(
     String(formData.get("reader_theme") ?? "light"),
@@ -47,7 +43,7 @@ export async function updateReaderPreferences(formData: FormData): Promise<void>
   );
 
   const admin = createAdminClient();
-  const { error } = await admin
+  const { data: updated, error } = await admin
     .from("profiles")
     .update({
       preferred_locale: preferredLocale,
@@ -56,9 +52,12 @@ export async function updateReaderPreferences(formData: FormData): Promise<void>
       reader_density: density,
       reader_font_scale: fontScale,
     })
-    .eq("id", user.id);
+    .eq("id", user.id)
+    .eq("is_active", true)
+    .select("id")
+    .maybeSingle();
 
-  if (error) {
+  if (error || !updated) {
     console.error("Reader preferences update failed:", error);
     redirect("/account/settings?error=save");
   }

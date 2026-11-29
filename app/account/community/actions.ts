@@ -1,17 +1,13 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { requireAuthenticatedProfile } from "@/lib/guards";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function unfollowAuthorFromAccountAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
+  const user = await requireAuthenticatedProfile("/login?next=/account/community");
   const followId = String(formData.get("follow_id") ?? "");
   const authorId = String(formData.get("author_id") ?? "");
-
-  if (!user) {
-    redirect("/login?next=/account/community");
-  }
 
   if (!followId || !authorId) {
     redirect("/account/community?follow=invalid");

@@ -1,20 +1,21 @@
 import { redirect } from "next/navigation";
 import { getCurrentProfile } from "@/lib/auth";
 import {
+  isActiveProfile,
   canAccessMemberZone,
   canEditContent,
   canManageInvites,
   canReviewSubmissions,
 } from "@/lib/permissions";
 
-export async function requireAuthenticatedProfile() {
+export async function requireAuthenticatedProfile(loginPath = "/login") {
   const profile = await getCurrentProfile();
 
   if (!profile) {
-    redirect("/login");
+    redirect(loginPath);
   }
 
-  if (profile.is_active === false) {
+  if (!isActiveProfile(profile)) {
     redirect("/login?error=inactive");
   }
 
