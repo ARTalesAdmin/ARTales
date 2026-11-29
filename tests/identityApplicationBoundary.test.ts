@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 
 const read = (path: string) => readFileSync(path, "utf8");
 test("all production identity adapter references are known and no service-role authority remains in the adapter", () => {
-  const files = execFileSync("git", ["grep", "-l", "-E", "ensureProfileForUser|completeOnboardingForUser|artales_ensure_profile_after_login_v082|artales_complete_onboarding_v082", "--", "app", "lib", "components", "scripts"], { encoding: "utf8" }).trim().split("\n").sort();
+  const files = execFileSync("git", ["grep", "-l", "-E", "ensureProfileForUser|completeOnboardingForUser|artales_ensure_profile_after_login_v082|artales_complete_onboarding_v082", "--", ":(glob)**/*.ts", ":(glob)**/*.tsx", ":(glob)**/*.js", ":(glob)**/*.jsx", ":(glob)**/*.mjs", ":(glob)**/*.cjs", ":(exclude)tests/**"], { encoding: "utf8" }).trim().split("\n").sort();
   assert.deepEqual(files, [
     "app/auth/callback/route.ts", "app/login/actions.ts", "app/onboarding/actions.ts",
     "app/register/actions.ts", "lib/actions/invites.ts", "lib/profileSync.ts",
