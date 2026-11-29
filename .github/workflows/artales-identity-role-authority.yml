@@ -9,6 +9,13 @@ on:
       - 'tests/db/artalesInviteBoundary*'
       - 'supabase/migrations/*_artales_invite_access_boundary_v1.sql'
       - 'lib/dbInvites.ts'
+      - 'lib/profileSync.ts'
+      - 'tests/profileSync.test.ts'
+      - 'tests/identityApplicationBoundary.test.ts'
+      - 'app/login/**'
+      - 'app/register/**'
+      - 'app/onboarding/**'
+      - 'app/auth/**'
       - 'lib/inviteTokenLookup.ts'
       - 'tests/inviteTokenLookup.test.ts'
       - 'lib/actions/invites.ts'
@@ -68,5 +75,9 @@ jobs:
       - name: Scoped lint
         run: npx eslint lib/dbInvites.ts lib/inviteTokenLookup.ts tests/inviteTokenLookup.test.ts
       - run: npx tsx --test tests/inviteTokenLookup.test.ts
+      - name: Identity application lint
+        run: npx eslint lib/profileSync.ts app/login/actions.ts app/onboarding/actions.ts app/register/actions.ts lib/actions/invites.ts app/auth/callback/route.ts 'app/invite/[token]/page.tsx' tests/profileSync.test.ts tests/identityApplicationBoundary.test.ts
+      - name: Identity application contract and call-site tests
+        run: npx tsx --test tests/profileSync.test.ts tests/identityApplicationBoundary.test.ts
       - name: Inspect invite lookup call sites
         run: git grep -n -E 'getInviteByToken|lookupPendingInviteByToken|artales_find_pending_invite_for_email' -- '*.ts' '*.tsx'
