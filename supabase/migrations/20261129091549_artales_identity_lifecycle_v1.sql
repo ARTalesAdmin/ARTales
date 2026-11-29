@@ -120,6 +120,14 @@ BEGIN
     AND result->>'reason' IS DISTINCT FROM 'inactive' THEN
    RAISE EXCEPTION 'artales_identity_signup_sync_failed';
  END IF;
+ -- Preserve the historical registration event when no invite is accepted by
+ -- the initial signup transaction (including pending email confirmation).
+ IF coalesce((result->>'ok')::boolean,false)
+    AND result->>'acceptedInviteId' IS NULL THEN
+   INSERT INTO public.activity_log(actor_user_id,target_type,target_id,action,metadata)
+   VALUES(NEW.id,'profile',NEW.id,'reader_registered',
+     jsonb_build_object('role',result->>'role','source','identity_lifecycle_v1'));
+ END IF;
  RETURN NEW;
 END
 $fn$;

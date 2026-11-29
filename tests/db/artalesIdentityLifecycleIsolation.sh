@@ -44,6 +44,7 @@ INSERT INTO auth.users(id,email,raw_user_meta_data) VALUES
  ('90000000-0000-4000-8000-000000000005','revoked-race@invalid.test','{}');
 SQL
 eq "$(root -c "select role::text from public.profiles where id='$U'")" reader "unverified registration remains reader"
+eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U' and action='reader_registered'")" 1 "registration audit preserved"
 eq "$(reader "$U" "select public.artales_ensure_profile_after_login_v082()->>'role'")" reader "unverified session cannot elevate"
 eq "$(root -c "select status from public.invites where email='new-unconfirmed@invalid.test'")" pending "unverified invite remains pending"
 eq "$(reader "$I" "select public.artales_ensure_profile_after_login_v082()->>'reason'")" inactive "inactive cannot accept new invite"
@@ -53,6 +54,7 @@ eq "$(reader "$U" "select public.artales_ensure_profile_after_login_v082()->>'ro
 eq "$(root -c "select status from public.invites where email='new-unconfirmed@invalid.test'")" accepted "acceptance committed"
 eq "$(reader "$U" "select public.artales_ensure_profile_after_login_v082()->>'role'")" editor "replay preserves role"
 eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U' and action='invite_accepted'")" 1 "single acceptance audit"
+eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U' and action='reader_registered'")" 1 "login does not duplicate registration audit"
 eq "$(reader "$M" "select public.artales_ensure_profile_after_login_v082()->>'inviteConflict'")" true "ambiguous invitations fail closed"
 eq "$(root -c "select role::text from public.profiles where id='$M'")" reader "ambiguity cannot elevate"
 eq "$(root -c "select count(*) from public.invites where email='new-ambiguous@invalid.test' and status='pending'")" 2 "ambiguous invitations not consumed"
