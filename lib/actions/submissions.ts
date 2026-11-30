@@ -87,7 +87,7 @@ export async function reviewSubmission(
     redirect("/member/submissions?error=status");
   }
 
-  const { error } = await supabase
+  const { data: changed, error } = await supabase
     .from("member_submissions")
     .update({
       status,
@@ -95,9 +95,11 @@ export async function reviewSubmission(
       reviewed_by_user_id: profile.id,
       reviewed_at: new Date().toISOString(),
     })
-    .eq("id", submissionId);
+    .eq("id", submissionId)
+    .select("id")
+    .maybeSingle();
 
-  if (error) {
+  if (error || !changed) {
     console.error("Submission review error:", error);
     redirect("/member/submissions?error=review");
   }
@@ -106,7 +108,7 @@ export async function reviewSubmission(
     actorUserId: profile.id,
     action: `submission_${status}`,
     targetType: "member_submission",
-    targetId: submissionId,
+    targetId: changed.id,
     metadata: { reviewNote },
   });
 

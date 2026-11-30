@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { requireAuthenticatedProfile } from "@/lib/guards";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { recordActivity } from "@/lib/activityLog";
 
 export async function followAuthorAction(formData: FormData): Promise<void> {
   const authorId = String(formData.get("author_id") ?? "");
@@ -11,26 +12,28 @@ export async function followAuthorAction(formData: FormData): Promise<void> {
   const user = await requireAuthenticatedProfile(`/login?next=/author/${encodeURIComponent(slug)}`);
   if (!authorId || !slug) redirect("/authors");
 
-  const admin = createAdminClient();
-  const { error } = await admin.from("author_follows").upsert(
+  const supabase = await createClient();
+  const { data: followed, error } = await supabase.from("author_follows").upsert(
     {
       user_id: user.id,
       author_id: authorId,
       notification_level: "new_releases",
       updated_at: new Date().toISOString(),
     },
-    { onConflict: "user_id,author_id" },
-  );
+    { onConflict: "user_id,author_id", ignoreDuplicates: true },
+  ).select("author_id").maybeSingle();
 
   if (error) {
     console.error("Follow author failed:", error);
     redirect(`/author/${slug}?follow=error`);
   }
 
-  await admin.from("activity_log").insert({
-    actor_user_id: user.id,
-    target_type: "author",
-    target_id: authorId,
+  if (!followed) redirect(`/author/${slug}?follow=ok`);
+
+  await recordActivity({
+    actorUserId: user.id,
+    targetType: "author",
+    targetId: followed.author_id,
     action: "author_followed",
     metadata: { source: "community_v097" },
   });
@@ -45,22 +48,26 @@ export async function unfollowAuthorAction(formData: FormData): Promise<void> {
   const user = await requireAuthenticatedProfile(`/login?next=/author/${encodeURIComponent(slug)}`);
   if (!authorId || !slug) redirect("/authors");
 
-  const admin = createAdminClient();
-  const { error } = await admin
+  const supabase = await createClient();
+  const { data: removed, error } = await supabase
     .from("author_follows")
     .delete()
     .eq("user_id", user.id)
-    .eq("author_id", authorId);
+    .eq("author_id", authorId)
+    .select("author_id")
+    .maybeSingle();
 
   if (error) {
     console.error("Unfollow author failed:", error);
     redirect(`/author/${slug}?follow=error`);
   }
 
-  await admin.from("activity_log").insert({
-    actor_user_id: user.id,
-    target_type: "author",
-    target_id: authorId,
+  if (!removed) redirect(`/author/${slug}?follow=removed`);
+
+  await recordActivity({
+    actorUserId: user.id,
+    targetType: "author",
+    targetId: removed.author_id,
     action: "author_unfollowed",
     metadata: { source: "community_v097" },
   });

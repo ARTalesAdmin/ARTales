@@ -5,7 +5,7 @@ import { buildAppUrl } from "@/lib/appUrl";
 import { getCurrentUser } from "@/lib/auth";
 import { requireAuthenticatedProfile } from "@/lib/guards";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { recordActivity } from "@/lib/activityLog";
 
 function securityError(reason: string) {
   redirect(`/account/security?error=${encodeURIComponent(reason)}`);
@@ -45,11 +45,10 @@ export async function changeAccountPassword(formData: FormData): Promise<void> {
     securityError("save");
   }
 
-  const admin = createAdminClient();
-  await admin.from("activity_log").insert({
-    actor_user_id: user.id,
-    target_type: "profile",
-    target_id: user.id,
+  await recordActivity({
+    actorUserId: user.id,
+    targetType: "profile",
+    targetId: user.id,
     action: "password_changed",
     metadata: { source: "account_security_v088" },
   });

@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { requireAuthenticatedProfile } from "@/lib/guards";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { recordActivity } from "@/lib/activityLog";
 import type { WorkFeedbackType } from "@/lib/community";
 
 const allowedFeedbackTypes: WorkFeedbackType[] = ["general", "correction", "translation", "formatting", "rights", "comment"];
@@ -21,8 +22,8 @@ export async function submitWorkFeedback(formData: FormData): Promise<void> {
     redirect(`/work/${slug}?feedback=invalid`);
   }
 
-  const admin = createAdminClient();
-  const { error } = await admin.from("work_feedback").insert({
+  const supabase = await createClient();
+  const { data: submitted, error } = await supabase.from("work_feedback").insert({
     user_id: user.id,
     work_id: workId,
     feedback_type: feedbackType,
@@ -30,17 +31,17 @@ export async function submitWorkFeedback(formData: FormData): Promise<void> {
     status: "new",
     visibility: "editorial",
     source_path: `/work/${slug}`,
-  });
+  }).select("work_id").single();
 
-  if (error) {
+  if (error || !submitted) {
     console.error("Submit work feedback failed:", error);
     redirect(`/work/${slug}?feedback=error`);
   }
 
-  await admin.from("activity_log").insert({
-    actor_user_id: user.id,
-    target_type: "work",
-    target_id: workId,
+  await recordActivity({
+    actorUserId: user.id,
+    targetType: "work",
+    targetId: submitted.work_id,
     action: "work_feedback_submitted",
     metadata: { feedback_type: feedbackType, source: "community_v097" },
   });

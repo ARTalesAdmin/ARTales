@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { recordActivity } from "@/lib/activityLog";
 import { requireAuthenticatedProfile } from "@/lib/guards";
 import {
   normalizeDisplayName,
@@ -61,10 +62,10 @@ export async function updateAccountProfile(formData: FormData): Promise<void> {
     profileError("save");
   }
 
-  await admin.from("activity_log").insert({
-    actor_user_id: user.id,
-    target_type: "profile",
-    target_id: user.id,
+  await recordActivity({
+    actorUserId: user.id,
+    targetType: "profile",
+    targetId: user.id,
     action: "profile_updated",
     metadata: { handle, source: "account_profile_v086" },
   });

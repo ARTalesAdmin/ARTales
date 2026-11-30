@@ -42,6 +42,10 @@ on:
       - 'lib/permissions.ts'
       - 'lib/purchases.ts'
       - 'tests/activeAccountBoundary.test.ts'
+      - 'lib/activityLog.ts'
+      - 'lib/actions/submissions.ts'
+      - 'app/member/community/**'
+      - 'tests/activityLogBoundary.test.ts'
       - '.github/workflows/artales-identity-role-authority.yml'
   workflow_dispatch:
 permissions:
@@ -114,3 +118,8 @@ jobs:
         run: npx tsx --test tests/activeAccountBoundary.test.ts
       - name: Inventory account authorization call sites
         run: git grep -n -E 'isActiveProfile|requireAuthenticatedProfile|requireMemberZoneAccess|canOpenFullReader|recordActivity\(' -- app lib components
+      - name: Audit writer boundary checks
+        run: |
+          npx eslint lib/activityLog.ts lib/actions/invites.ts lib/actions/submissions.ts app/member/community/actions.ts tests/activityLogBoundary.test.ts
+          npx tsx --test tests/activityLogBoundary.test.ts
+          git grep -n -E 'activity_log|recordActivity\(' -- app lib components

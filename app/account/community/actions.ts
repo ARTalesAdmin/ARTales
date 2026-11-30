@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { requireAuthenticatedProfile } from "@/lib/guards";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { recordActivity } from "@/lib/activityLog";
 
 export async function unfollowAuthorFromAccountAction(formData: FormData): Promise<void> {
   const user = await requireAuthenticatedProfile("/login?next=/account/community");
@@ -13,22 +14,27 @@ export async function unfollowAuthorFromAccountAction(formData: FormData): Promi
     redirect("/account/community?follow=invalid");
   }
 
-  const admin = createAdminClient();
-  const { error } = await admin
+  const supabase = await createClient();
+  const { data: removed, error } = await supabase
     .from("author_follows")
     .delete()
     .eq("id", followId)
-    .eq("user_id", user.id);
+    .eq("user_id", user.id)
+    .eq("author_id", authorId)
+    .select("author_id")
+    .maybeSingle();
 
   if (error) {
     console.error("Account author unfollow failed:", error);
     redirect("/account/community?follow=error");
   }
 
-  await admin.from("activity_log").insert({
-    actor_user_id: user.id,
-    target_type: "author",
-    target_id: authorId,
+  if (!removed) redirect("/account/community?follow=removed");
+
+  await recordActivity({
+    actorUserId: user.id,
+    targetType: "author",
+    targetId: removed.author_id,
     action: "author_unfollowed",
     metadata: { source: "account_community_v097d" },
   });

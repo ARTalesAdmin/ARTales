@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireAuthenticatedProfile } from "@/lib/guards";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { recordActivity } from "@/lib/activityLog";
 import { createClient } from "@/lib/supabase/server";
 import {
   clampReaderFontScale,
@@ -63,10 +63,10 @@ export async function updateReaderPreferences(formData: FormData): Promise<void>
     redirect("/account/settings?error=save");
   }
 
-  await createAdminClient().from("activity_log").insert({
-    actor_user_id: user.id,
-    target_type: "profile",
-    target_id: user.id,
+  await recordActivity({
+    actorUserId: user.id,
+    targetType: "profile",
+    targetId: user.id,
     action: "reader_preferences_updated",
     metadata: { source: "account_settings_v086" },
   });
