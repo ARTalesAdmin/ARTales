@@ -79,13 +79,15 @@ export async function revokeInvite(inviteId: string): Promise<void> {
   const profile = await requireInviteManager();
   const supabase = await createClient();
 
-  const { error } = await supabase
+  const { data: changed, error } = await supabase
     .from("invites")
     .update({ status: "revoked" })
     .eq("id", inviteId)
-    .eq("status", "pending");
+    .eq("status", "pending")
+    .select("id")
+    .maybeSingle();
 
-  if (error) {
+  if (error || !changed) {
     console.error("Invite revoke error:", error);
     redirect("/member/invites?error=revoke");
   }
@@ -94,7 +96,7 @@ export async function revokeInvite(inviteId: string): Promise<void> {
     actorUserId: profile.id,
     action: "invite_revoked",
     targetType: "invite",
-    targetId: inviteId,
+    targetId: changed.id,
   });
 
   redirect("/member/invites?success=revoked");

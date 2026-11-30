@@ -1,0 +1,86 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  isActiveProfile, canAccessMemberZone, canEditContent, canManageInvites,
+  canReviewSubmissions, getAllowedInviteRoles, canReadPreview, canReadFull,
+  type ArtalesRole, type PermissionProfile,
+} from "../lib/permissions";
+
+const roles: ArtalesRole[] = ["reader", "member", "editor", "admin"];
+for (const role of roles) {
+  for (const active of [true, false, null, undefined]) {
+    test(`permission matrix: ${role}, activity=${active}`, () => {
+      const profile: PermissionProfile = { id: "synthetic", role, is_active: active };
+      const staff = active === true && (role === "admin" || role === "editor");
+      const internal = active === true && role !== "reader";
+      assert.equal(isActiveProfile(profile), active === true);
+      assert.equal(canAccessMemberZone(profile), internal);
+      assert.equal(canEditContent(profile), staff);
+      assert.equal(canManageInvites(profile), staff);
+      assert.equal(canReviewSubmissions(profile), staff);
+      assert.deepEqual(getAllowedInviteRoles(profile), !staff ? [] :
+        role === "admin" ? ["editor", "member", "reader"] : ["member", "reader"]);
+      assert.equal(canReadFull(profile), active === true);
+      assert.equal(canReadPreview(), true);
+    });
+  }
+}
+test("missing identity and unknown role never acquire staff authority", () => {
+  for (const profile of [null, undefined, {id: "synthetic", role: "unknown", is_active: true}]) {
+    assert.equal(canAccessMemberZone(profile), false);
+    assert.equal(canEditContent(profile), false);
+    assert.equal(canManageInvites(profile), false);
+    assert.equal(canReviewSubmissions(profile), false);
+  }
+  assert.equal(isActiveProfile(null), false);
+  assert.equal(canReadFull(undefined), false);
+});
+
+const read = (file: string) => readFileSync(file, "utf8");
+// Source contracts are deliberate regression tripwires, not HTTP/browser tests.
+test("account mutations retain the active profile guard before privileged work", () => {
+  for (const file of [
+    "app/account/profile/actions.ts", "app/account/settings/actions.ts",
+    "app/account/community/actions.ts", "app/author/[slug]/actions.ts",
+    "app/work/[slug]/actions.ts", "app/account/security/actions.ts",
+  ]) {
+    const source = read(file);
+    const sections = source.split(/export async function /).slice(1);
+    assert.ok(sections.length, file);
+    for (const body of sections) {
+      assert.match(body, /await requireAuthenticatedProfile\(/, file);
+      const guard = body.indexOf("await requireAuthenticatedProfile(");
+      const service = body.indexOf("createAdminClient()");
+      assert.ok(service < 0 || guard < service, file);
+    }
+  }
+});
+test("payment service entry points retain active identity before service access", () => {
+  const source = read("lib/manualQrPayments.ts");
+  for (const name of ["createManualQrOrder", "reportManualQrPaymentSent", "cancelManualQrOrderForUser"]) {
+    const body = source.split(`export async function ${name}(`)[1]?.split("export async function ")[0];
+    assert.ok(body, name);
+    assert.match(body, /await getCurrentProfile\(\)/);
+    assert.match(body, /!user \|\| !isActiveProfile\(user\)/);
+    assert.ok(body.indexOf("!isActiveProfile(user)") < body.indexOf("createAdminClient()"), name);
+  }
+});
+test("notes and QR handlers retain account checks; signout and public locale remain available", () => {
+  const notes = read("app/api/reader/notes/route.ts");
+  for (const method of ["GET", "POST", "DELETE"]) {
+    const body = notes.split(`export async function ${method}(`)[1]?.split("export async function ")[0];
+    assert.ok(body, method);
+    assert.match(body, /if \(!active\).*403/);
+  }
+  const qr = read("app/api/payments/qr/[orderId]/route.ts");
+  assert.ok(qr.indexOf("!isActiveProfile(user)") >= 0);
+  assert.ok(qr.indexOf("!isActiveProfile(user)") < qr.indexOf("createAdminClient()"));
+  const locale = read("lib/i18n/actions.ts");
+  assert.match(locale, /if \(profile && isActiveProfile\(profile\)\)/);
+  assert.ok(locale.indexOf("cookieStore.set(") < locale.indexOf("if (profile && isActiveProfile(profile))"));
+  const logout = read("app/member/actions.ts").split("export async function logout(")[1];
+  assert.ok(logout);
+  assert.match(logout, /auth\.signOut\(/);
+  assert.doesNotMatch(logout, /requireMemberZoneAccess\(/);
+});

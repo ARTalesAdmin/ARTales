@@ -23,7 +23,7 @@ export function normalizeRole(role: string | null | undefined): ArtalesRole {
 }
 
 export function isActiveProfile(profile: PermissionProfile | null | undefined) {
-  return Boolean(profile && profile.is_active !== false);
+  return profile?.is_active === true;
 }
 
 export function canAccessMemberZone(

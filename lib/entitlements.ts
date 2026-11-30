@@ -914,7 +914,7 @@ export async function canOpenFullReader(
     | undefined,
   workId: string,
 ) {
-  if (!profile || profile.is_active === false) return false;
+  if (!profile || profile.is_active !== true) return false;
 
   if (
     profile.role === "admin" ||

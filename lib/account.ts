@@ -1,19 +1,9 @@
 import { redirect } from "next/navigation";
-import { getCurrentProfile } from "@/lib/auth";
+import { requireAuthenticatedProfile } from "@/lib/guards";
 import { isProfileComplete } from "@/lib/profileValidation";
 
 export async function requireAccountProfile() {
-  const profile = await getCurrentProfile();
-
-  if (!profile) {
-    redirect("/login?error=register_required&next=/account");
-  }
-
-  if (profile.is_active === false) {
-    redirect("/login?error=inactive");
-  }
-
-  return profile;
+  return requireAuthenticatedProfile("/login?error=register_required&next=/account");
 }
 
 export async function requireCompletedAccountProfile(next = "/account") {

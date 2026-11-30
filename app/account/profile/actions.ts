@@ -2,7 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentUser } from "@/lib/auth";
+import { recordActivity } from "@/lib/activityLog";
+import { requireAuthenticatedProfile } from "@/lib/guards";
 import {
   normalizeDisplayName,
   normalizeHandle,
@@ -14,11 +15,7 @@ function profileError(reason: string) {
 }
 
 export async function updateAccountProfile(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    redirect("/login?next=/account/profile");
-  }
+  const user = await requireAuthenticatedProfile("/login?next=/account/profile");
 
   const displayName = normalizeDisplayName(String(formData.get("display_name") ?? ""));
   const handle = normalizeHandle(String(formData.get("handle") ?? ""));
@@ -48,24 +45,27 @@ export async function updateAccountProfile(formData: FormData): Promise<void> {
     profileError("handle_taken");
   }
 
-  const { error } = await admin
+  const { data: updated, error } = await admin
     .from("profiles")
     .update({
       display_name: displayName,
       handle,
       profile_completed_at: new Date().toISOString(),
     })
-    .eq("id", user.id);
+    .eq("id", user.id)
+    .eq("is_active", true)
+    .select("id")
+    .maybeSingle();
 
-  if (error) {
+  if (error || !updated) {
     console.error("Account profile update failed:", error);
     profileError("save");
   }
 
-  await admin.from("activity_log").insert({
-    actor_user_id: user.id,
-    target_type: "profile",
-    target_id: user.id,
+  await recordActivity({
+    actorUserId: user.id,
+    targetType: "profile",
+    targetId: user.id,
     action: "profile_updated",
     metadata: { handle, source: "account_profile_v086" },
   });

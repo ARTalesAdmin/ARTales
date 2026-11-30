@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentProfile } from "@/lib/auth";
+import { isActiveProfile } from "@/lib/permissions";
 import type { SupportedLocale } from "@/lib/i18n/config";
 
 export type ManualQrCheckoutKind = "credit_topup" | "support";
@@ -398,22 +399,15 @@ export async function createManualQrOrder(params: {
   const paymentAmount = resolveManualQrAmount(selectedPackage, billingCountry);
   const submissionKey = normalizeSubmissionKey(params.submissionKey);
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentProfile();
 
-  if (!user) {
+  if (!user || !isActiveProfile(user)) {
     return { ok: false as const, reason: "not_authenticated" };
   }
 
   const admin = createAdminClient();
 
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .maybeSingle();
+  const profile = user;
 
   const existingOrderId = await findExistingManualQrOrder({
     userId: user.id,
@@ -649,10 +643,9 @@ function mergeOrderMetadata(existing: Record<string, unknown> | null | undefined
 }
 
 export async function reportManualQrPaymentSent(orderId: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getCurrentProfile();
 
-  if (!user) return { ok: false as const, reason: "not_authenticated" };
+  if (!user || !isActiveProfile(user)) return { ok: false as const, reason: "not_authenticated" };
 
   const admin = createAdminClient();
   const { data: order, error } = await admin
@@ -688,10 +681,9 @@ export async function reportManualQrPaymentSent(orderId: string) {
 }
 
 export async function cancelManualQrOrderForUser(orderId: string) {
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getCurrentProfile();
 
-  if (!user) return { ok: false as const, reason: "not_authenticated" };
+  if (!user || !isActiveProfile(user)) return { ok: false as const, reason: "not_authenticated" };
 
   const admin = createAdminClient();
   const { data: order, error } = await admin
