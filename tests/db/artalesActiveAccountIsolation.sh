@@ -17,6 +17,15 @@ root -f tests/db/artalesActiveAccountFixture.sql >/dev/null
 eq "$(reader "$R" "select count(*) from public.reader_notes")" 1 "own note baseline"
 eq "$(reader "$E" "select count(*) from public.works")" 2 "editor catalogue baseline"
 root -1 -f "$1" >/dev/null
+# Missing profile and cross-account ownership must fail independently of activity.
+X=ffffffff-ffff-4fff-8fff-ffffffffffff
+eq "$(reader "$X" "select count(*) from public.works")" 1 "missing profile public catalogue"
+eq "$(reader "$X" "select count(*) from public.reader_notes")" 0 "missing profile private notes denied"
+deny "missing profile write" "$X" "insert into public.reader_notes(user_id,marker) values('$X','forbidden')"
+eq "$(reader "$R" "select count(*) from public.reader_notes where user_id='$E'")" 0 "reader cannot read another user's note"
+deny "reader cannot insert another user's note" "$R" "insert into public.reader_notes(user_id,marker) values('$E','forbidden')"
+deny "reader cannot reassign note owner" "$R" "update public.reader_notes set user_id='$E' where user_id='$R'"
+eq "$(reader "$R" "delete from public.reader_notes where user_id='$E' returning id")" "" "reader cannot delete another user's note"
 own_tables=(author_follows localization_requests work_feedback reader_notes orders order_items purchase_intents reader_credit_ledger reader_entitlement_requests reader_entitlements reader_library_items reader_member_unlock_ledger artales_editorial_escalations)
 eq "$(actor identity_ci_anon "" "select count(*) from public.works")" 1 "anonymous published work"
 eq "$(actor identity_ci_anon "" "select count(*) from public.collections")" 1 "anonymous visible collection"
