@@ -138,7 +138,7 @@ root -c "insert into auth.users(id,email,raw_user_meta_data,email_confirmed_at) 
 eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U' and action='reader_registered'")" 1 "trusted signup audit survives"
 eq "$(reader "$U" "select public.artales_complete_onboarding_v082('Audit Boundary','audit-boundary')->>'ok'")" true "trusted onboarding succeeds"
 eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U' and action='profile_onboarding_completed'")" 1 "trusted onboarding audit survives"
-root -c "insert into public.invites(email,invited_role,token_hash,invited_by_user_id,status,expires_at) values('audit-boundary@invalid.test','member',repeat('9',64),'$A','pending',now()+interval '1 day')" >/dev/null
+root -c "insert into public.invites(email,invited_role,token_hash,invited_by_user_id,status,expires_at) values('audit-boundary@invalid.test','member',repeat('e',64),'$A','pending',now()+interval '1 day')" >/dev/null
 eq "$(reader "$U" "select public.artales_ensure_profile_after_login_v082()->>'role'")" member "trusted invite acceptance succeeds"
 eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U' and action='invite_accepted'")" 1 "trusted invite audit survives"
 eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U'")" 3 "lifecycle audit history complete for synthetic scenario"
