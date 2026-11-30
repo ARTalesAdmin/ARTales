@@ -16,7 +16,11 @@ root -f tests/db/artalesActiveAccountFixture.sql >/dev/null
 # Validate the fixture and apply precisely the candidate, not an independently coded approximation.
 eq "$(reader "$R" "select count(*) from public.reader_notes")" 1 "own note baseline"
 eq "$(reader "$E" "select count(*) from public.works")" 2 "editor catalogue baseline"
+# Exercise the old policy before cutover, without leaving a fabricated row.
+eq "$(reader "$R" "begin; insert into public.activity_log(actor_user_id,target_type,action) values('$R','fixture','synthetic_baseline') returning action; rollback")" synthetic_baseline "baseline client audit insert"
+audit_before="$(root -c "select count(*) from public.activity_log")"
 root -1 -f "$1" >/dev/null
+eq "$(root -c "select count(*) from public.activity_log")" "$audit_before" "migration preserves existing audit rows"
 # Missing profile and cross-account ownership must fail independently of activity.
 X=ffffffff-ffff-4fff-8fff-ffffffffffff
 eq "$(reader "$X" "select count(*) from public.works")" 1 "missing profile public catalogue"
@@ -89,3 +93,56 @@ done
 eq "$(root -c "set role service_role; select count(*) from public.reader_notes")" 4 "trusted service role remains intact"
 eq "$(root -c "select count(*) from public.reader_notes where marker='seed'")" 4 "no synthetic note loss"
 echo ARTALES_A2_ACTIVE_ACCOUNT_POLICY_ISOLATED_PASS
+
+# Assert actual privileges independently of RLS and test direct DML failures.
+service(){ root -v VERBOSITY=verbose -c "SET ROLE service_role; $1"; }
+deny_service(){ local label="$1" query="$2" out; if out=$(service "$query" 2>&1); then echo "FAIL expected service denial $label" >&2; exit 1; fi; [[ "$out" == *42501* ]] || { echo "FAIL unexpected SQLSTATE: $out" >&2; exit 1; }; echo "PASS denied: $label"; }
+deny_anon(){ local label="$1" query="$2" out; if out=$(actor identity_ci_anon "" "$query" 2>&1); then echo "FAIL expected anon denial $label" >&2; exit 1; fi; [[ "$out" == *42501* ]] || { echo "FAIL unexpected SQLSTATE: $out" >&2; exit 1; }; echo "PASS denied: $label"; }
+eq "$(root -c "select count(*) from pg_policies where schemaname='public' and tablename='activity_log' and cmd='INSERT'")" 0 "direct insert policy removed"
+for uid in "$R" "$M" "$E" "$A"; do
+  deny "audit self-insert" "$uid" "insert into public.activity_log(actor_user_id,target_type,action) values('$uid','fixture','forged')"
+  deny "audit null actor insert" "$uid" "insert into public.activity_log(target_type,action) values('fixture','forged')"
+  deny "audit update" "$uid" "update public.activity_log set action='forged'"
+  deny "audit delete" "$uid" "delete from public.activity_log"
+  deny "audit truncate" "$uid" "truncate public.activity_log"
+done
+deny_anon "anonymous audit insert" "insert into public.activity_log(target_type,action) values('fixture','forged')"
+deny_anon "anonymous audit truncate" "truncate public.activity_log"
+eq "$(actor identity_ci_anon "" "select count(*) from public.activity_log")" 0 "anonymous cannot read audit"
+for role in anon authenticated service_role; do
+  for privilege in UPDATE DELETE TRUNCATE REFERENCES TRIGGER; do
+    eq "$(root -c "select has_table_privilege('$role','public.activity_log','$privilege')::text")" false "$role lacks audit $privilege"
+  done
+done
+eq "$(root -c "select has_column_privilege('service_role','public.activity_log','action','INSERT')::text")" true "service append payload allowed"
+eq "$(root -c "select has_column_privilege('service_role','public.activity_log','created_at','INSERT')::text")" false "service cannot set audit time"
+eq "$(root -c "select has_column_privilege('service_role','public.activity_log','id','INSERT')::text")" false "service cannot set audit id"
+eq "$(service "insert into public.activity_log(actor_user_id,target_type,target_id,action,metadata) values('$R','profile','$R','fixture_service_append','{}') returning action")" fixture_service_append "trusted application append"
+eq "$(reader "$R" "select count(*) from public.activity_log where action='fixture_service_append'")" 1 "active owner sees event"
+eq "$(reader "$M" "select count(*) from public.activity_log where action='fixture_service_append'")" 0 "other member cannot see event"
+eq "$(reader "$E" "select count(*) from public.activity_log where action='fixture_service_append'")" 1 "active editor retains audit visibility"
+eq "$(reader "$A" "select count(*) from public.activity_log where action='fixture_service_append'")" 1 "active admin retains audit visibility"
+root -c "update public.profiles set is_active=false where id in ('$R','$E','$A')" >/dev/null
+for uid in "$R" "$E" "$A"; do
+  eq "$(reader "$uid" "select count(*) from public.activity_log")" 0 "inactive audit read denied"
+done
+root -c "update public.profiles set is_active=true where id in ('$R','$E','$A')" >/dev/null
+deny_service "service audit update" "update public.activity_log set action='forged'"
+deny_service "service audit delete" "delete from public.activity_log"
+deny_service "service audit truncate" "truncate public.activity_log"
+deny_service "service audit backdate" "insert into public.activity_log(actor_user_id,target_type,action,created_at) values('$R','profile','forged',now()-interval '1 day')"
+deny_service "service audit ID override" "insert into public.activity_log(id,actor_user_id,target_type,action) values(gen_random_uuid(),'$R','profile','forged')"
+# Re-prove real existing owner-executed lifecycle functions after ACL cutover.
+U=abcdeabc-1111-4111-8111-abcdef123456
+root -c "insert into auth.users(id,email,raw_user_meta_data,email_confirmed_at) values('$U','audit-boundary@invalid.test','{}',now())" >/dev/null
+eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U' and action='reader_registered'")" 1 "trusted signup audit survives"
+eq "$(reader "$U" "select public.artales_complete_onboarding_v082('Audit Boundary','audit-boundary')->>'ok'")" true "trusted onboarding succeeds"
+eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U' and action='profile_onboarding_completed'")" 1 "trusted onboarding audit survives"
+root -c "insert into public.invites(email,invited_role,token_hash,invited_by_user_id,status,expires_at) values('audit-boundary@invalid.test','member',repeat('9',64),'$A','pending',now()+interval '1 day')" >/dev/null
+eq "$(reader "$U" "select public.artales_ensure_profile_after_login_v082()->>'role'")" member "trusted invite acceptance succeeds"
+eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U' and action='invite_accepted'")" 1 "trusted invite audit survives"
+eq "$(root -c "select count(*) from public.activity_log where actor_user_id='$U'")" 3 "lifecycle audit history complete for synthetic scenario"
+# Test the pre-existing anonymizing FK in a rolled-back synthetic transaction.
+eq "$(root -c "begin; delete from auth.users where id='$U'; select count(*) from public.activity_log where actor_user_id is null and target_id='$U' and action='reader_registered'; rollback")" 1 "existing actor anonymization retained"
+eq "$(root -c "select count(*) from public.activity_log")" "$((audit_before+4))" "all old rows and trusted new events preserved"
+echo ARTALES_A2_AUDIT_BOUNDARY_ISOLATED_PASS

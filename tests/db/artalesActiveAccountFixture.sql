@@ -138,3 +138,19 @@ INSERT INTO public.reader_entitlement_requests(requested_by_user_id,marker) SELE
 INSERT INTO public.member_submissions(submitted_by_user_id,marker) SELECT id,'seed' FROM active_boundary_actors;
 INSERT INTO public.artales_editorial_capabilities(profile_id,marker) SELECT id,'seed' FROM active_boundary_actors;
 INSERT INTO public.artales_editorial_escalations(created_by,assigned_to,marker) SELECT id,id,'seed' FROM active_boundary_actors;
+
+-- Extend the earlier synthetic identity audit table to its observed live contract.
+ALTER TABLE public.activity_log ADD COLUMN id uuid PRIMARY KEY DEFAULT gen_random_uuid();
+ALTER TABLE public.activity_log ADD COLUMN created_at timestamptz NOT NULL DEFAULT now();
+-- NOT VALID only in this disposable fixture: some historical synthetic profiles
+-- deliberately lack auth.users rows. New writes and FK actions are enforced.
+ALTER TABLE public.activity_log ADD CONSTRAINT activity_log_actor_user_id_fkey
+ FOREIGN KEY (actor_user_id) REFERENCES auth.users(id) ON DELETE SET NULL NOT VALID;
+ALTER TABLE public.activity_log ENABLE ROW LEVEL SECURITY;
+GRANT ALL ON public.activity_log TO anon,authenticated,service_role;
+CREATE POLICY "Users can insert own activity" ON public.activity_log
+ FOR INSERT TO authenticated WITH CHECK (actor_user_id=auth.uid() OR actor_user_id IS NULL);
+CREATE POLICY "Users can read related activity" ON public.activity_log
+ FOR SELECT TO authenticated USING (actor_user_id=auth.uid() OR EXISTS (
+ SELECT 1 FROM public.profiles p WHERE p.id=auth.uid() AND p.is_active
+ AND p.role IN ('admin'::public.app_role,'editor'::public.app_role)));

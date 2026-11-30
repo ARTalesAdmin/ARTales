@@ -101,3 +101,31 @@ ALTER POLICY "artales_capability_owner_or_admin_read" ON public.artales_editoria
 
 ALTER POLICY "artales_escalations_visible_to_creator_or_admin" ON public.artales_editorial_escalations
   USING ((((( SELECT auth.uid() AS uid) = created_by) OR (( SELECT auth.uid() AS uid) = assigned_to))) AND EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = (SELECT auth.uid()) AND p.is_active IS TRUE));
+
+-- Audit authority cutover. Requires the compatible application release first.
+-- Preserve the existing activity_log and owner-executed identity audit paths.
+DROP POLICY "Users can insert own activity" ON public.activity_log;
+
+ALTER POLICY "Users can read related activity" ON public.activity_log
+  USING (
+    (actor_user_id = (SELECT auth.uid()) OR EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = (SELECT auth.uid()) AND p.is_active IS TRUE
+        AND p.role IN ('admin'::public.app_role, 'editor'::public.app_role)
+    ))
+    AND EXISTS (
+      SELECT 1 FROM public.profiles p
+      WHERE p.id = (SELECT auth.uid()) AND p.is_active IS TRUE
+    )
+  );
+
+-- Scope the grant changes exclusively to this audit table. In particular,
+-- TRUNCATE is not protected by row-level security.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER
+  ON TABLE public.activity_log FROM PUBLIC, anon, authenticated, service_role;
+-- A server can append the event payload, but the ID and timestamp come from
+-- database defaults. No UPDATE/DELETE/TRUNCATE for the application service.
+GRANT INSERT (actor_user_id, target_type, target_id, action, metadata)
+  ON TABLE public.activity_log TO service_role;
+-- The existing FK ON DELETE SET NULL remains intact for account deletion.
+-- No data rewrite, owner change, function replacement or new public RPC.
