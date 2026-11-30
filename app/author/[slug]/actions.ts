@@ -1,15 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { requireAuthenticatedProfile } from "@/lib/guards";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export async function followAuthorAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
   const authorId = String(formData.get("author_id") ?? "");
   const slug = String(formData.get("slug") ?? "");
 
-  if (!user) redirect(`/login?next=/author/${slug}`);
+  const user = await requireAuthenticatedProfile(`/login?next=/author/${encodeURIComponent(slug)}`);
   if (!authorId || !slug) redirect("/authors");
 
   const admin = createAdminClient();
@@ -40,11 +39,10 @@ export async function followAuthorAction(formData: FormData): Promise<void> {
 }
 
 export async function unfollowAuthorAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
   const authorId = String(formData.get("author_id") ?? "");
   const slug = String(formData.get("slug") ?? "");
 
-  if (!user) redirect(`/login?next=/author/${slug}`);
+  const user = await requireAuthenticatedProfile(`/login?next=/author/${encodeURIComponent(slug)}`);
   if (!authorId || !slug) redirect("/authors");
 
   const admin = createAdminClient();

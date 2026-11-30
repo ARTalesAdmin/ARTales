@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { buildAppUrl } from "@/lib/appUrl";
 import { getCurrentUser } from "@/lib/auth";
+import { requireAuthenticatedProfile } from "@/lib/guards";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -26,13 +27,14 @@ export async function changeAccountPassword(formData: FormData): Promise<void> {
     securityError("short");
   }
 
+  const profile = await requireAuthenticatedProfile("/login?next=/account/security");
   const supabase = await createClient();
   const {
     data: { user },
     error: userError,
   } = await supabase.auth.getUser();
 
-  if (userError || !user) {
+  if (userError || !user || user.id !== profile.id) {
     redirect("/login?next=/account/security");
   }
 
@@ -56,9 +58,10 @@ export async function changeAccountPassword(formData: FormData): Promise<void> {
 }
 
 export async function sendAccountPasswordReset(): Promise<void> {
+  const profile = await requireAuthenticatedProfile("/login?next=/account/security");
   const user = await getCurrentUser();
 
-  if (!user?.email) {
+  if (!user?.email || user.id !== profile.id) {
     redirect("/login?next=/account/security");
   }
 
