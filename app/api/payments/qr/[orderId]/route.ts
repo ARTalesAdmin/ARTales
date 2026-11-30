@@ -1,6 +1,7 @@
 import QRCode from "qrcode";
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentProfile } from "@/lib/auth";
+import { isActiveProfile } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createQrPaymentPayload } from "@/lib/manualQrPayments";
 
@@ -17,13 +18,14 @@ type OrderMetadata = {
 
 export async function GET(_request: Request, context: RouteContext) {
   const { orderId } = await context.params;
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getCurrentProfile();
 
   if (!user) {
     return new NextResponse("Unauthorized", { status: 401 });
+  }
+
+  if (!isActiveProfile(user)) {
+    return new NextResponse("Forbidden", { status: 403 });
   }
 
   const admin = createAdminClient();
