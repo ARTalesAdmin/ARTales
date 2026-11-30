@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { requireAuthenticatedProfile } from "@/lib/guards";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import {
   clampReaderFontScale,
   readerDensityIds,
@@ -42,8 +43,8 @@ export async function updateReaderPreferences(formData: FormData): Promise<void>
     "en",
   );
 
-  const admin = createAdminClient();
-  const { data: updated, error } = await admin
+  const supabase = await createClient();
+  const { data: updated, error } = await supabase
     .from("profiles")
     .update({
       preferred_locale: preferredLocale,
@@ -62,7 +63,7 @@ export async function updateReaderPreferences(formData: FormData): Promise<void>
     redirect("/account/settings?error=save");
   }
 
-  await admin.from("activity_log").insert({
+  await createAdminClient().from("activity_log").insert({
     actor_user_id: user.id,
     target_type: "profile",
     target_id: user.id,

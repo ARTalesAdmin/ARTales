@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getCurrentProfile } from "@/lib/auth";
+import { requireMemberZoneAccess } from "@/lib/guards";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { grantOnlineReadEntitlement } from "@/lib/entitlements";
 import { normalizeRole } from "@/lib/permissions";
@@ -11,18 +11,8 @@ function normalizeLookup(value: FormDataEntryValue | null) {
 }
 
 async function requireInternalProfile() {
-  const profile = await getCurrentProfile();
-  const role = normalizeRole(profile?.role);
-
-  if (!profile || profile.is_active === false) {
-    redirect("/login?next=/member/entitlements");
-  }
-
-  if (role !== "admin" && role !== "editor" && role !== "member") {
-    redirect("/account?error=member_required");
-  }
-
-  return { profile, role };
+  const profile = await requireMemberZoneAccess();
+  return { profile, role: normalizeRole(profile.role) };
 }
 
 async function resolveReader(admin: ReturnType<typeof createAdminClient>, lookup: string) {
@@ -38,7 +28,7 @@ async function resolveReader(admin: ReturnType<typeof createAdminClient>, lookup
   if (error) throw new Error(`Reader lookup failed: ${error.message}`);
   if (!data || data.length === 0) throw new Error("Reader was not found.");
   if (data.length > 1) throw new Error("Reader lookup is ambiguous. Use exact e-mail or handle.");
-  if (data[0].is_active === false) throw new Error("Reader profile is inactive.");
+  if (data[0].is_active !== true) throw new Error("Reader profile is inactive.");
 
   return data[0];
 }

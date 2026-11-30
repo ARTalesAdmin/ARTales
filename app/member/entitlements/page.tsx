@@ -1,4 +1,4 @@
-import { getCurrentProfile } from "@/lib/auth";
+import { requireMemberZoneAccess } from "@/lib/guards";
 import { listEntitlementRequests } from "@/lib/entitlements";
 import { normalizeRole } from "@/lib/permissions";
 import {
@@ -42,7 +42,7 @@ function getNotice(searchParams: Record<string, string | string[] | undefined>) 
 export default async function MemberEntitlementsPage({ searchParams }: PageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const notice = getNotice(resolvedSearchParams);
-  const profile = await getCurrentProfile();
+  const profile = await requireMemberZoneAccess();
   const role = normalizeRole(profile?.role);
   const isAdmin = role === "admin";
   const canRecommend = role === "admin" || role === "editor";
