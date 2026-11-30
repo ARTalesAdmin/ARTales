@@ -23,6 +23,25 @@ on:
       - 'lib/actions/invites.ts'
       - 'app/invite/**'
       - 'app/member/invites/**'
+      - 'app/account/community/actions.ts'
+      - 'app/account/profile/actions.ts'
+      - 'app/account/security/actions.ts'
+      - 'app/account/settings/actions.ts'
+      - 'app/api/payments/qr/**'
+      - 'app/api/reader/notes/route.ts'
+      - 'app/author/**'
+      - 'app/member/actions.ts'
+      - 'app/member/entitlements/actions.ts'
+      - 'app/member/entitlements/page.tsx'
+      - 'app/work/**'
+      - 'lib/account.ts'
+      - 'lib/entitlements.ts'
+      - 'lib/guards.ts'
+      - 'lib/i18n/actions.ts'
+      - 'lib/manualQrPayments.ts'
+      - 'lib/permissions.ts'
+      - 'lib/purchases.ts'
+      - 'tests/activeAccountBoundary.test.ts'
       - '.github/workflows/artales-identity-role-authority.yml'
   workflow_dispatch:
 permissions:
@@ -89,3 +108,9 @@ jobs:
         run: npx tsx --test tests/profileSync.test.ts tests/identityApplicationBoundary.test.ts
       - name: Inspect invite lookup call sites
         run: git grep -n -E 'getInviteByToken|lookupPendingInviteByToken|artales_find_pending_invite_for_email' -- '*.ts' '*.tsx'
+      - name: Active account boundary lint
+        run: npx eslint 'app/account/community/actions.ts' 'app/account/profile/actions.ts' 'app/account/security/actions.ts' 'app/account/settings/actions.ts' 'app/api/payments/qr/[orderId]/route.ts' 'app/api/reader/notes/route.ts' 'app/author/[slug]/actions.ts' 'app/member/actions.ts' 'app/member/entitlements/actions.ts' 'app/member/entitlements/page.tsx' 'app/work/[slug]/actions.ts' 'lib/account.ts' 'lib/entitlements.ts' 'lib/guards.ts' 'lib/i18n/actions.ts' 'lib/manualQrPayments.ts' 'lib/permissions.ts' 'lib/purchases.ts' 'tests/activeAccountBoundary.test.ts'
+      - name: Active account role matrix and application contracts
+        run: npx tsx --test tests/activeAccountBoundary.test.ts
+      - name: Inventory account authorization call sites
+        run: git grep -n -E 'isActiveProfile|requireAuthenticatedProfile|requireMemberZoneAccess|canOpenFullReader|recordActivity\(' -- app lib components
