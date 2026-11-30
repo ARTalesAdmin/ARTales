@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
+import { requireMemberZoneAccess } from "@/lib/guards"
 
 function normalizeHandle(value: string) {
   return value.trim().toLowerCase()
@@ -21,29 +22,24 @@ export async function completeProfile(formData: FormData): Promise<void> {
     redirect("/member?error=handle")
   }
 
+  const profile = await requireMemberZoneAccess()
   const supabase = await createClient()
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser()
-
-  if (userError || !user) {
-    redirect("/login")
-  }
-
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from("profiles")
     .update({
       handle,
       display_name: displayName,
     })
-    .eq("id", user.id)
+    .eq("id", profile.id)
+    .eq("is_active", true)
+    .select("id")
+    .maybeSingle()
 
-  if (error) {
+  if (error || !updated) {
     const isConflict =
-      error.message?.toLowerCase().includes("duplicate") ||
-      error.message?.toLowerCase().includes("unique")
+      error?.message?.toLowerCase().includes("duplicate") ||
+      error?.message?.toLowerCase().includes("unique")
 
     if (isConflict) {
       redirect("/member?error=handle_taken")
@@ -62,25 +58,20 @@ export async function updateDisplayName(formData: FormData): Promise<void> {
     redirect("/member?error=display_name_missing")
   }
 
+  const profile = await requireMemberZoneAccess()
   const supabase = await createClient()
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser()
-
-  if (userError || !user) {
-    redirect("/login")
-  }
-
-  const { error } = await supabase
+  const { data: updated, error } = await supabase
     .from("profiles")
     .update({
       display_name: displayName,
     })
-    .eq("id", user.id)
+    .eq("id", profile.id)
+    .eq("is_active", true)
+    .select("id")
+    .maybeSingle()
 
-  if (error) {
+  if (error || !updated) {
     redirect("/member?error=display_name_save")
   }
 

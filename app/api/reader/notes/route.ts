@@ -1,20 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentProfile, getCurrentUser } from "@/lib/auth";
+import { isActiveProfile } from "@/lib/permissions";
 import { readerNoteColors } from "@/lib/reader/readerStorage";
 
 const layouts = new Set(["pagedFlow", "spread", "scroll", "page"]);
 
 async function authenticatedClient() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  return { supabase, user };
+  const user = await getCurrentUser();
+  const profile = user ? await getCurrentProfile() : null;
+  return { supabase, user, active: isActiveProfile(profile) };
 }
 
 export async function GET(request: NextRequest) {
   const slug = request.nextUrl.searchParams.get("slug")?.trim();
   if (!slug) return NextResponse.json({ error: "missing_slug" }, { status: 400 });
-  const { supabase, user } = await authenticatedClient();
+  const { supabase, user, active } = await authenticatedClient();
   if (!user) return NextResponse.json({ signedIn: false, notes: [] });
+  if (!active) return NextResponse.json({ error: "inactive" }, { status: 403 });
   const { data, error } = await supabase.from("reader_notes").select("*")
     .eq("user_id", user.id).eq("work_slug", slug).order("updated_at", { ascending: false });
   if (error) return NextResponse.json({ error: "notes_unavailable" }, { status: 503 });
@@ -22,8 +26,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const { supabase, user } = await authenticatedClient();
+  const { supabase, user, active } = await authenticatedClient();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!active) return NextResponse.json({ error: "inactive" }, { status: 403 });
   const value = await request.json().catch(() => null) as Record<string, unknown> | null;
   if (!value || typeof value.id !== "string" || typeof value.slug !== "string") {
     return NextResponse.json({ error: "invalid_note" }, { status: 400 });
@@ -52,8 +57,9 @@ export async function POST(request: NextRequest) {
 
 export async function DELETE(request: NextRequest) {
   const id = request.nextUrl.searchParams.get("id");
-  const { supabase, user } = await authenticatedClient();
+  const { supabase, user, active } = await authenticatedClient();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!active) return NextResponse.json({ error: "inactive" }, { status: 403 });
   if (!id) return NextResponse.json({ error: "missing_id" }, { status: 400 });
   const { error } = await supabase.from("reader_notes").delete().eq("id", id).eq("user_id", user.id);
   if (error) return NextResponse.json({ error: "delete_failed" }, { status: 503 });

@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser, getCurrentProfile } from "@/lib/auth";
+import { isActiveProfile } from "@/lib/permissions";
 import { environmentLabel } from "@/lib/analytics";
 import type { ProductType } from "@/lib/products";
 
@@ -131,20 +132,12 @@ export async function createPurchaseIntent(params: {
   sourceContext?: string;
   metadata?: Record<string, unknown>;
 }) {
+  const user = await getCurrentUser();
+  const profile = user ? await getCurrentProfile() : null;
+  if (user && (!profile || !isActiveProfile(profile))) return;
+  const userId = user?.id ?? null;
+  const role = profile?.role ? String(profile.role) : null;
   const admin = createAdminClient();
-  const supabase = await createClient();
-  const { data: authData } = await supabase.auth.getUser();
-  const userId = authData.user?.id ?? null;
-
-  let role: string | null = null;
-  if (userId) {
-    const { data: profile } = await admin
-      .from("profiles")
-      .select("role")
-      .eq("id", userId)
-      .maybeSingle();
-    role = profile?.role ? String(profile.role) : null;
-  }
 
   const { error } = await admin.from("purchase_intents").insert({
     user_id: userId,

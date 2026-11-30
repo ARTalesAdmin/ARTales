@@ -1,8 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { requireAuthenticatedProfile } from "@/lib/guards";
+import { recordActivity } from "@/lib/activityLog";
+import { createClient } from "@/lib/supabase/server";
 import {
   clampReaderFontScale,
   readerDensityIds,
@@ -18,11 +19,7 @@ function normalizeChoice<T extends readonly string[]>(value: unknown, allowed: T
 }
 
 export async function updateReaderPreferences(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    redirect("/login?next=/account/settings");
-  }
+  const user = await requireAuthenticatedProfile("/login?next=/account/settings");
 
   const theme = normalizeChoice(
     String(formData.get("reader_theme") ?? "light"),
@@ -46,8 +43,8 @@ export async function updateReaderPreferences(formData: FormData): Promise<void>
     "en",
   );
 
-  const admin = createAdminClient();
-  const { error } = await admin
+  const supabase = await createClient();
+  const { data: updated, error } = await supabase
     .from("profiles")
     .update({
       preferred_locale: preferredLocale,
@@ -56,17 +53,20 @@ export async function updateReaderPreferences(formData: FormData): Promise<void>
       reader_density: density,
       reader_font_scale: fontScale,
     })
-    .eq("id", user.id);
+    .eq("id", user.id)
+    .eq("is_active", true)
+    .select("id")
+    .maybeSingle();
 
-  if (error) {
+  if (error || !updated) {
     console.error("Reader preferences update failed:", error);
     redirect("/account/settings?error=save");
   }
 
-  await admin.from("activity_log").insert({
-    actor_user_id: user.id,
-    target_type: "profile",
-    target_id: user.id,
+  await recordActivity({
+    actorUserId: user.id,
+    targetType: "profile",
+    targetId: user.id,
     action: "reader_preferences_updated",
     metadata: { source: "account_settings_v086" },
   });

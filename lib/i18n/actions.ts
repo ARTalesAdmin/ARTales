@@ -2,9 +2,10 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentProfile } from "@/lib/auth";
+import { isActiveProfile } from "@/lib/permissions";
 import { normalizeLocale } from "@/lib/i18n/config";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 export async function setInterfaceLocale(formData: FormData): Promise<void> {
   const locale = normalizeLocale(String(formData.get("locale") ?? "")) ?? "en";
@@ -18,14 +19,15 @@ export async function setInterfaceLocale(formData: FormData): Promise<void> {
     path: "/",
   });
 
-  const user = await getCurrentUser();
+  const profile = await getCurrentProfile();
 
-  if (user) {
-    const admin = createAdminClient();
-    const { error } = await admin
+  if (profile && isActiveProfile(profile)) {
+    const supabase = await createClient();
+    const { error } = await supabase
       .from("profiles")
       .update({ preferred_locale: locale })
-      .eq("id", user.id);
+      .eq("id", profile.id)
+      .eq("is_active", true);
 
     if (error) {
       console.error("Interface locale profile update failed:", error);

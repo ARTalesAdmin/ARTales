@@ -1,7 +1,9 @@
-import { createClient } from "@/lib/supabase/server";
+import "server-only";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getCurrentUser } from "@/lib/auth";
 
 type ActivityInput = {
-  actorUserId: string | null;
+  actorUserId: string;
   action: string;
   targetType: string;
   targetId?: string | null;
@@ -15,9 +17,17 @@ export async function recordActivity({
   targetId = null,
   metadata = {},
 }: ActivityInput) {
-  const supabase = await createClient();
+  // Only trusted server actions call this after the protected operation.
+  // Bind the claimed actor to the verified session, not form input or metadata.
+  // Do not recheck activity here: an already committed operation still needs
+  // its audit event if the account is deactivated immediately afterwards.
+  const user = await getCurrentUser();
+  if (!user || user.id !== actorUserId) {
+    console.error("Activity log actor verification failed");
+    return false;
+  }
 
-  const { error } = await supabase.from("activity_log").insert({
+  const { error } = await createAdminClient().from("activity_log").insert({
     actor_user_id: actorUserId,
     action,
     target_type: targetType,
@@ -27,5 +37,7 @@ export async function recordActivity({
 
   if (error) {
     console.error("Activity log insert failed:", error);
+    return false;
   }
+  return true;
 }
