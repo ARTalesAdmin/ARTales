@@ -9,6 +9,8 @@ on:
       - 'tests/db/artalesInviteBoundary*'
       - 'tests/db/artalesIdentityLifecycle*'
       - 'tests/db/artalesActiveAccount*'
+      - 'tests/db/artalesContentBoundary*'
+      - 'supabase/migrations/*_artales_content_boundary_v1.sql'
       - 'supabase/migrations/*_artales_active_account_boundary_v1.sql'
       - 'supabase/migrations/*_artales_identity_lifecycle_v1.sql'
       - 'supabase/migrations/*_artales_invite_access_boundary_v1.sql'
@@ -98,6 +100,21 @@ jobs:
           PGPORT: '5432'
           PGDATABASE: postgres
         run: bash tests/db/artalesActiveAccountIsolation.sh supabase/migrations/20261130084352_artales_active_account_boundary_v1.sql
+      - name: Prove scoped content boundary on synthetic identities
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGDATABASE: postgres
+        run: bash tests/db/artalesContentBoundaryIsolation.sh tests/db/artalesContentBoundaryCandidate.sql
+      - name: Generate canonical filename using pinned CLI in disposable directory
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          cd "$tmp"
+          npx --yes supabase@2.122.0 --version
+          npx --yes supabase@2.122.0 migration new --help
+          npx --yes supabase@2.122.0 migration new artales_content_boundary_v1
+          find supabase/migrations -maxdepth 1 -type f -name '*_artales_content_boundary_v1.sql' -printf 'ARTALES_CONTENT_BOUNDARY_FILENAME=%f\n'
   invite-boundary-application:
     runs-on: ubuntu-latest
     timeout-minutes: 10
