@@ -648,10 +648,16 @@ export async function getAppendedContentBlocks(
   workId: string,
   publishedOnly = false,
 ): Promise<RawWorkContentBlockBatchRow[]> {
-  let query = client.from("work_content_block_batches")
-    .select(publishedOnly ? "blocks, metadata, works!inner(status)" : "blocks, metadata")
-    .eq("work_id", workId)
-  if (publishedOnly) query = query.eq("works.status", "published")
+  // Keep the select literals separate so Supabase's type-level PostgREST
+  // parser can resolve the projection in each branch.
+  const query = publishedOnly
+    ? client.from("work_content_block_batches")
+        .select("blocks, metadata, works!inner(status)")
+        .eq("work_id", workId)
+        .eq("works.status", "published")
+    : client.from("work_content_block_batches")
+        .select("blocks, metadata")
+        .eq("work_id", workId)
   const { data, error } = await query
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })
