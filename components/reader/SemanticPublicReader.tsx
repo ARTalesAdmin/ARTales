@@ -2,7 +2,7 @@ import type {SemanticRevision,SemanticPageUnit,SemanticTitlePage} from "@/lib/se
 import type {SupportedLocale} from "@/lib/i18n/config";
 import {selectEditorialEdition} from "@/lib/semantic/editionProjection";
 import {getSemanticPageUnits,projectFlatChapterHeadings} from "@/lib/semantic/readerProjection";
-import {projectPublicReaderUnits} from "@/lib/semantic/publicDelivery";
+import {projectPublicReaderTerms,projectPublicReaderUnits} from "@/lib/semantic/publicDelivery";
 import type {ApprovedSemanticImage} from "@/components/reader/SemanticPageUnit";
 import SemanticReaderClient from "@/components/reader/SemanticReaderClient";
 
@@ -40,5 +40,5 @@ export default function SemanticPublicReader({revision,title,author,slug,locale,
   mode={isPreview?"preview":"full"}
   revisionSha={revision.revision_sha256}
   units={projectFlatChapterHeadings([coverUnit,...visibleUnits])}
-  protectedTerms={protectedTerms} visuals={allowedVisuals}/>;
+  protectedTerms={projectPublicReaderTerms(visibleUnits,protectedTerms)} visuals={allowedVisuals}/>;
 }

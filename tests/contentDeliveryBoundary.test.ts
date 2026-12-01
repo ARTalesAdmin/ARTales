@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { composeSemanticRevision } from "../lib/semantic/compose";
 import { getSemanticPageUnits } from "../lib/semantic/readerProjection";
-import { projectPublicReaderUnits } from "../lib/semantic/publicDelivery";
+import { projectPublicReaderTerms, projectPublicReaderUnits } from "../lib/semantic/publicDelivery";
 import { getPreviewBlocks, projectPublicReaderBlocks } from "../lib/workPreview";
 import type { WorkBlock } from "../lib/blocks";
 
@@ -24,6 +24,15 @@ test("public metadata uses an explicit projection; reader fetch follows its acce
   assert.ok(route.indexOf('.from("artales_semantic_publications")') > gate);
   assert.ok(route.indexOf('.select("content,content_blocks")') > gate);
   assert.match(route, /blocks.length > 0 \? null/);
+  assert.ok(route.indexOf("const db=createAdminClient()") > gate);
+  assert.match(route, /works!inner\(status\)/);
+  assert.match(route, /\.eq\("works.status","published"\)/);
+  assert.match(source, /import "server-only"/);
+  assert.match(source, /if \(!canEditContent\(profile\)\) throw/);
+  const editor = source.split("export async function getWorkForEditBySlug(")[1];
+  assert.ok(editor.indexOf("await assertEditorialContentRead()") < editor.indexOf("await createAdminClient()"));
+  const library = read("lib/entitlements.ts");
+  assert.doesNotMatch(library, /^\s+cover_image_request,\s*$/m);
 });
 
 test("public legacy display omits editorial metadata and preserves visible fields", () => {
@@ -59,6 +68,7 @@ test("public semantic heading units do not carry the remaining source subtree", 
   assert.ok(all.some(u=>u.node.kind==="chapter"||u.node.kind==="section"),"fixture needs structured heading");
   const preview = projectPublicReaderUnits(all.slice(0,12));
   assert.doesNotMatch(JSON.stringify(preview),/SYNTHETIC_PREVIEW_TAIL/);
+  assert.deepEqual(projectPublicReaderTerms(preview,["First displayed paragraph","SYNTHETIC_PREVIEW_TAIL"]),["First displayed paragraph"]);
   const full = projectPublicReaderUnits(all);
   assert.match(JSON.stringify(full),/SYNTHETIC_PREVIEW_TAIL/);
   assert.deepEqual(full.map(u=>u.id),all.map(u=>u.id));

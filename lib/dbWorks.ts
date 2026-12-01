@@ -1,4 +1,8 @@
+import "server-only"
 import { supabase } from "./supabase"
+import { createAdminClient } from "@/lib/supabase/admin"
+import { getCurrentProfile } from "@/lib/auth"
+import { canEditContent } from "@/lib/permissions"
 import { createClient } from "@/lib/supabase/server"
 import { sanitizeWorkBlocks, type WorkBlock } from "@/lib/blocks"
 import {
@@ -260,7 +264,6 @@ type RawGalleryWorkRow = {
   canonical_language: unknown
   origin_type: unknown
   status: unknown
-  cover_image_request: unknown
   cover_image_path: unknown
   cover_image_alt: unknown
   cover_image_caption: unknown
@@ -418,8 +421,7 @@ function mapGalleryWork(row: RawGalleryWorkRow): GalleryWorkItem {
     canonical_language: String(row.canonical_language),
     origin_type: row.origin_type as WorkOriginType,
     status: row.status as WorkStatus,
-    cover_image_request:
-      row.cover_image_request == null ? null : String(row.cover_image_request),
+    cover_image_request: null,
     cover_image_path:
       row.cover_image_path == null ? null : String(row.cover_image_path),
     cover_image_alt:
@@ -469,7 +471,6 @@ function mapWorkDetail(row: RawWorkDetailRow): WorkDetailItem {
     isbn_status: row.isbn_status == null ? "not_required" : String(row.isbn_status),
     edition_note_public:
       row.edition_note_public == null ? null : String(row.edition_note_public),
-      row.edition_note_internal == null ? null : String(row.edition_note_internal),
     contributor_summary:
       row.contributor_summary == null ? null : String(row.contributor_summary),
     status: row.status as WorkStatus,
@@ -637,21 +638,27 @@ function isMissingRelationError(error: unknown) {
   return code === "42P01"
 }
 
+async function assertEditorialContentRead() {
+  const profile = await getCurrentProfile()
+  if (!canEditContent(profile)) throw new Error("editorial_content_read_forbidden")
+}
+
 export async function getAppendedContentBlocks(
   client: SupabaseLike,
   workId: string,
+  publishedOnly = false,
 ): Promise<RawWorkContentBlockBatchRow[]> {
-  const { data, error } = await client
-    .from("work_content_block_batches")
-    .select("blocks, metadata")
+  let query = client.from("work_content_block_batches")
+    .select(publishedOnly ? "blocks, metadata, works!inner(status)" : "blocks, metadata")
     .eq("work_id", workId)
+  if (publishedOnly) query = query.eq("works.status", "published")
+  const { data, error } = await query
     .order("created_at", { ascending: true })
     .order("id", { ascending: true })
 
   if (error) {
-    if (isMissingRelationError(error)) return []
-    console.error("DB error in getAppendedContentBlocks:", error)
-    return []
+    if (!publishedOnly && isMissingRelationError(error)) return []
+    throw new Error("work_content_batches_unavailable")
   }
 
   return (data ?? []) as RawWorkContentBlockBatchRow[]
@@ -661,27 +668,27 @@ export async function getCombinedContentBlocksForWorkId(
   client: SupabaseLike,
   workId: string,
   baseBlocks?: WorkBlock[],
+  publishedOnly = false,
 ): Promise<WorkBlock[]> {
   let resolvedBaseBlocks = baseBlocks
 
   if (!resolvedBaseBlocks) {
-    const { data, error } = await client
+    if (publishedOnly) throw new Error("published_content_requires_verified_base")
+    await assertEditorialContentRead()
+    const { data, error } = await createAdminClient()
       .from("works")
       .select("content_blocks")
       .eq("id", workId)
       .maybeSingle()
 
-    if (error) {
-      console.error("DB error in getCombinedContentBlocksForWorkId:", error)
-      return []
-    }
+    if (error || !data) throw new Error("editorial_content_base_unavailable")
 
     resolvedBaseBlocks = mapRawContentBlocks(
       (data as { content_blocks?: unknown } | null)?.content_blocks,
     )
   }
 
-  const appendedBlockBatches = await getAppendedContentBlocks(client, workId)
+  const appendedBlockBatches = await getAppendedContentBlocks(client, workId, publishedOnly)
   return mergeContentBlockBatches(resolvedBaseBlocks, appendedBlockBatches)
 }
 
@@ -829,7 +836,6 @@ export async function getWorksForGallery(): Promise<GalleryWorkItem[]> {
       canonical_language,
       origin_type,
       status,
-      cover_image_request,
       cover_image_path,
       cover_image_alt,
       cover_image_caption,
@@ -980,7 +986,6 @@ export async function getPublishedWorksByAuthorId(
       canonical_language,
       origin_type,
       status,
-      cover_image_request,
       cover_image_path,
       cover_image_alt,
       cover_image_caption,
@@ -1050,7 +1055,6 @@ export async function getPublishedWorksByCollectionId(
         canonical_language,
         origin_type,
         status,
-        cover_image_request,
         cover_image_path,
         cover_image_alt,
         cover_image_caption,
@@ -1150,7 +1154,6 @@ export async function getWorksForMember(
       status,
       content_changed_at,
       origin_type,
-      cover_image_request,
       cover_image_path,
       cover_image_alt,
       cover_image_caption,
@@ -1193,8 +1196,7 @@ export async function getWorksForMember(
     status: String(row.status) as WorkStatus,
     content_changed_at: row.content_changed_at == null ? null : String(row.content_changed_at),
     origin_type: String(row.origin_type) as WorkOriginType,
-    cover_image_request:
-      row.cover_image_request == null ? null : String(row.cover_image_request),
+    cover_image_request: null,
     cover_image_path:
       row.cover_image_path == null ? null : String(row.cover_image_path),
     cover_image_alt:
@@ -1389,9 +1391,12 @@ export async function searchWorksForMember(
 export async function getWorkForEditBySlug(
   slug: string
 ): Promise<WorkEditItem | null> {
+  await assertEditorialContentRead()
   const supabaseServer = await createClient()
 
-  const { data, error } = await supabaseServer
+  // Shared authenticated DB role exposes only catalogue columns after cutover.
+  // The actual editor/admin identity was verified above; writes stay session-scoped.
+  const { data, error } = await createAdminClient()
     .from("works")
     .select(`
       id,

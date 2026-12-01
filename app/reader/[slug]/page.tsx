@@ -7,7 +7,7 @@ import { getPreviewBlocks, getPreviewFallbackContent, projectPublicReaderBlocks 
 import { getCurrentProfile } from "@/lib/auth";
 import { canOpenFullReader } from "@/lib/entitlements";
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
-import {createClient} from "@/lib/supabase/server";
+import {createAdminClient} from "@/lib/supabase/admin";
 import SemanticPublicReader from "@/components/reader/SemanticPublicReader";
 import {verifySemanticRevision} from "@/lib/semantic/compose";
 import type {SemanticRevision} from "@/lib/semantic/model";
@@ -47,10 +47,13 @@ export default async function ReaderPage({
   }
 
   const isPreview = readerMode === "preview";
-  const db=await createClient();
+  // This route is server-only and dynamic. The service client is never
+  // exposed to the browser; it reads the published source after the gate.
+  // Preview receives only its bounded display projection.
+  const db=createAdminClient();
   if (SEMANTIC_PIPELINE_ENABLED) {
   const {data:semanticRelease,error:semanticError}=await db.from("artales_semantic_publications")
-    .select("candidate_id,semantic_revision,visual_manifest").eq("work_id",work.id).maybeSingle();
+    .select("candidate_id,semantic_revision,visual_manifest,works!inner(status)").eq("work_id",work.id).eq("works.status","published").maybeSingle();
   if(semanticError)throw new Error("semantic_publication_registry_unavailable");
   if(semanticRelease?.semantic_revision){
     const revision=semanticRelease.semantic_revision as SemanticRevision;
@@ -74,7 +77,7 @@ export default async function ReaderPage({
     .select("content,content_blocks").eq("id",work.id).eq("status","published").maybeSingle();
   if (legacyError) throw new Error("published_legacy_content_unavailable");
   if (!legacy) notFound();
-  const combined = await getCombinedContentBlocksForWorkId(db,work.id,sanitizeWorkBlocks(legacy.content_blocks));
+  const combined = await getCombinedContentBlocksForWorkId(db,work.id,sanitizeWorkBlocks(legacy.content_blocks),true);
   const publicBlocks = projectPublicReaderBlocks(combined);
   const legacyStyles = await getLegacyBlockStyles();
   const blocks = isPreview ? getPreviewBlocks(publicBlocks) : publicBlocks;

@@ -5,6 +5,7 @@ on:
     paths:
       - 'lib/semantic/**'
       - 'lib/dbWorks.ts'
+      - 'lib/entitlements.ts'
       - 'lib/workPreview.ts'
       - 'tests/contentDeliveryBoundary.test.ts'
       - 'tests/semantic*.test.ts'
@@ -33,6 +34,7 @@ on:
     paths:
       - 'lib/semantic/**'
       - 'lib/dbWorks.ts'
+      - 'lib/entitlements.ts'
       - 'lib/workPreview.ts'
       - 'tests/contentDeliveryBoundary.test.ts'
       - 'components/reader/SemanticReaderClient.tsx'
@@ -141,7 +143,8 @@ jobs:
         run: |
           npx eslint lib/dbWorks.ts lib/workPreview.ts lib/semantic/publicDelivery.ts components/reader/SemanticPublicReader.tsx tests/contentDeliveryBoundary.test.ts
           npx tsx --test tests/contentDeliveryBoundary.test.ts
-          git grep -n -E 'getWorkBySlug|WorkDetailItem|getCombinedContentBlocksForWorkId|artales_semantic_publications|work_content_block_batches|edition_note_internal|content_blocks' -- app lib components
+          git grep -n -E 'getWorkBySlug|WorkDetailItem|getCombinedContentBlocksForWorkId|getAppendedContentBlocks|getWorkForEditBySlug|artales_semantic_publications|work_content_block_batches|edition_note_internal|isbn_note|cover_image_request|content_blocks|artales_work_typography_rules' -- '*.ts' '*.tsx'
+          git grep -n -E '\.from\(["'\x27]works["'\x27]\)|works[:!]\w*\s*\(' -- app lib components
       - name: Canonical legacy block format and page-policy regression
         run: npx tsx --test tests/legacyBlockFormats.test.ts
       - name: DOM-measured legacy page packing regression

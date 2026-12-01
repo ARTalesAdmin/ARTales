@@ -79,7 +79,6 @@ type EntitlementWorkRelation = {
   canonical_language: unknown;
   origin_type: unknown;
   status: unknown;
-  cover_image_request: unknown;
   cover_image_path: unknown;
   cover_image_alt: unknown;
   cover_image_caption: unknown;
@@ -479,10 +478,7 @@ function mapWorkRelationToUnlockedWork({
     canonical_language: String(work.canonical_language),
     origin_type: String(work.origin_type) as GalleryWorkItem["origin_type"],
     status: String(work.status) as GalleryWorkItem["status"],
-    cover_image_request:
-      work.cover_image_request == null
-        ? null
-        : String(work.cover_image_request),
+    cover_image_request: null,
     cover_image_path:
       work.cover_image_path == null ? null : String(work.cover_image_path),
     cover_image_alt:
@@ -583,7 +579,6 @@ export async function getReaderUnlockedWorks(
         canonical_language,
         origin_type,
         status,
-        cover_image_request,
         cover_image_path,
         cover_image_alt,
         cover_image_caption,
@@ -663,7 +658,6 @@ export async function getReaderSavedWorks(
         canonical_language,
         origin_type,
         status,
-        cover_image_request,
         cover_image_path,
         cover_image_alt,
         cover_image_caption,
