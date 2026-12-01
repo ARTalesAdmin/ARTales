@@ -1,8 +1,40 @@
-import type { WorkBlock } from "@/lib/blocks"
+import { getTableBlockPlainText, normalizeTableBlockFields, type WorkBlock } from "@/lib/blocks"
 
 const DEFAULT_PREVIEW_CHAR_LIMIT = 2000
 const PREVIEW_OVERFLOW_CHAR_LIMIT = 500
 const MIN_USEFUL_SENTENCE_LENGTH = 280
+
+/** Keep only fields consumed by the public display; do not serialize editorial notes. */
+export function projectPublicReaderBlocks(blocks: readonly WorkBlock[]): WorkBlock[] {
+  return blocks.map(block => {
+    const base: WorkBlock = { id: block.id, type: block.type, content: block.content, editor_note: null }
+    if (block.type === "letter") {
+      const body = String(block.fields?.body ?? block.content ?? "")
+      return { ...base, content: body, fields: {
+        body,
+        place_year: String(block.fields?.place_year ?? ""),
+        date_signature: String(block.fields?.date_signature ?? ""),
+      } }
+    }
+    if (block.type === "image") {
+      const storage_path = String(block.fields?.storage_path ?? block.content ?? "")
+      return { ...base, content: storage_path, fields: {
+        storage_path,
+        caption: String(block.fields?.caption ?? ""),
+        alt: String(block.fields?.alt ?? ""),
+        alignment: String(block.fields?.alignment ?? "center"),
+        size: String(block.fields?.size ?? "normal"),
+      } }
+    }
+    if (block.type === "table") {
+      const fields = normalizeTableBlockFields(block.fields)
+      // Hidden column headers are not part of the display payload.
+      if (fields.show_column_headers === false) delete fields.headers
+      return { ...base, content: getTableBlockPlainText(fields), fields }
+    }
+    return base
+  })
+}
 
 function getBlockText(block: WorkBlock): string {
   if (block.type === "letter") {
@@ -107,7 +139,7 @@ export function getPreviewBlocks(
   blocks: WorkBlock[],
   preferredCharLimit = DEFAULT_PREVIEW_CHAR_LIMIT
 ): WorkBlock[] {
-  const visibleBlocks = blocks.filter(hasReadableText)
+  const visibleBlocks = projectPublicReaderBlocks(blocks).filter(hasReadableText)
   const previewBlocks: WorkBlock[] = []
   let usedCharacters = 0
 
@@ -119,13 +151,23 @@ export function getPreviewBlocks(
 
     const text = getBlockText(block)
     const separatorLength = usedCharacters > 0 ? 2 : 0
-    const nextTotal = usedCharacters + separatorLength + text.length
+    // Structured units are delivered whole or omitted. Truncating only a
+    // string while keeping a larger structured payload is not a preview.
+    const extraText = block.type === "letter"
+      ? String(block.fields?.place_year ?? "") + String(block.fields?.date_signature ?? "")
+      : block.type === "image"
+        ? String(block.fields?.caption ?? "") + String(block.fields?.alt ?? "")
+        : ""
+    const structured = block.type === "table" || block.type === "letter" || block.type === "image"
+    const nextTotal = usedCharacters + separatorLength + text.length + extraText.length
 
     if (nextTotal <= preferredCharLimit) {
       previewBlocks.push(block)
       usedCharacters = nextTotal
       continue
     }
+
+    if (structured) break
 
     const remainingCharacters = Math.max(
       MIN_USEFUL_SENTENCE_LENGTH,

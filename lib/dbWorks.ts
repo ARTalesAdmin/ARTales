@@ -83,8 +83,6 @@ export type WorkDetailItem = {
   summary: string
   summary_cs: string | null
   summary_en: string | null
-  content: string
-  content_blocks: WorkBlock[]
   canonical_language: string
   origin_type: WorkOriginType
   source_label: WorkSourceLabel
@@ -99,16 +97,13 @@ export type WorkDetailItem = {
   publication_year: string | null
   isbn: string | null
   isbn_status: string
-  isbn_note: string | null
   edition_note_public: string | null
-  edition_note_internal: string | null
   contributor_summary: string | null
   status: WorkStatus
   author: WorkAuthorRef
   collection: WorkCollectionRef
   collections: WorkCollectionRef[]
   tags: WorkTagRef[]
-  cover_image_request: string | null
   cover_image_path: string | null
   cover_image_alt: string | null
   cover_image_caption: string | null
@@ -285,8 +280,6 @@ type RawWorkDetailRow = {
   summary: unknown
   summary_cs: unknown
   summary_en: unknown
-  content: unknown
-  content_blocks: unknown
   canonical_language: unknown
   origin_type: unknown
   source_label: unknown
@@ -301,12 +294,9 @@ type RawWorkDetailRow = {
   publication_year: unknown
   isbn: unknown
   isbn_status: unknown
-  isbn_note: unknown
   edition_note_public: unknown
-  edition_note_internal: unknown
   contributor_summary: unknown
   status: unknown
-  cover_image_request: unknown
   cover_image_path: unknown
   cover_image_alt: unknown
   cover_image_caption: unknown
@@ -455,8 +445,6 @@ function mapWorkDetail(row: RawWorkDetailRow): WorkDetailItem {
     summary: String(row.summary),
     summary_cs: row.summary_cs == null ? null : String(row.summary_cs),
     summary_en: row.summary_en == null ? null : String(row.summary_en),
-    content: String(row.content),
-    content_blocks: mapRawContentBlocks(row.content_blocks),
     canonical_language: String(row.canonical_language),
     origin_type: row.origin_type as WorkOriginType,
     source_label: row.source_label as WorkSourceLabel,
@@ -479,16 +467,12 @@ function mapWorkDetail(row: RawWorkDetailRow): WorkDetailItem {
       row.publication_year == null ? null : String(row.publication_year),
     isbn: row.isbn == null ? null : String(row.isbn),
     isbn_status: row.isbn_status == null ? "not_required" : String(row.isbn_status),
-    isbn_note: row.isbn_note == null ? null : String(row.isbn_note),
     edition_note_public:
       row.edition_note_public == null ? null : String(row.edition_note_public),
-    edition_note_internal:
       row.edition_note_internal == null ? null : String(row.edition_note_internal),
     contributor_summary:
       row.contributor_summary == null ? null : String(row.contributor_summary),
     status: row.status as WorkStatus,
-    cover_image_request:
-      row.cover_image_request == null ? null : String(row.cover_image_request),
     cover_image_path:
       row.cover_image_path == null ? null : String(row.cover_image_path),
     cover_image_alt:
@@ -909,8 +893,6 @@ export async function getWorkBySlug(
       summary,
       summary_cs,
       summary_en,
-      content,
-      content_blocks,
       canonical_language,
       origin_type,
       source_label,
@@ -925,12 +907,9 @@ export async function getWorkBySlug(
       publication_year,
       isbn,
       isbn_status,
-      isbn_note,
       edition_note_public,
-      edition_note_internal,
       contributor_summary,
       status,
-      cover_image_request,
       cover_image_path,
       cover_image_alt,
       cover_image_caption,
@@ -973,12 +952,12 @@ export async function getWorkBySlug(
   ])
   const collections = collectionsMap.get(item.id) ?? (item.collection ? [item.collection] : [])
 
-  return mergeAppendedBlocksForWork(supabase, {
+  return {
     ...item,
     collection: firstCollection(item.collection, collections),
     collections,
     tags: tagsMap.get(item.id) ?? [],
-  })
+  }
 }
 
 export async function getPublishedWorksByAuthorId(
