@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { composeSemanticRevision } from "../lib/semantic/compose";
 import { getSemanticPageUnits } from "../lib/semantic/readerProjection";
-import { projectPublicReaderTerms, projectPublicReaderUnits } from "../lib/semantic/publicDelivery";
+import { limitSemanticPreviewUnits, projectPublicReaderTerms, projectPublicReaderUnits, SEMANTIC_PREVIEW_MAX_CHARS } from "../lib/semantic/publicDelivery";
 import { getPreviewBlocks, projectPublicReaderBlocks } from "../lib/workPreview";
 import type { WorkBlock } from "../lib/blocks";
 
@@ -75,5 +75,30 @@ test("public semantic heading units do not carry the remaining source subtree", 
   assert.deepEqual(full.map(u=>u.source_atom_ids),all.map(u=>u.source_atom_ids));
   assert.ok(all.some(u=>(u.node.kind==="chapter"||u.node.kind==="section")&&u.node.children.length>0));
   assert.ok(full.every(u=>!(u.node.kind==="chapter"||u.node.kind==="section")||u.node.children.length===0));
-  assert.match(read("components/reader/SemanticPublicReader.tsx"),/projectPublicReaderUnits\(isPreview\?sourceUnits\.slice\(0,12\):sourceUnits\)/);
+  assert.match(read("components/reader/SemanticPublicReader.tsx"),/projectPublicReaderUnits\(isPreview\?limitSemanticPreviewUnits\(sourceUnits\.slice\(0,12\)\):sourceUnits\)/);
+});
+
+test("semantic preview does not serialize an oversized source unit or its following text", () => {
+  const source = "CHAPTER I.\n\nOpening paragraph.\n\n" + "SYNTHETIC_LARGE_ATOM ".repeat(1000) + "\n\nSYNTHETIC_TAIL.";
+  const revision = composeSemanticRevision({work_id:"synthetic",work_slug:"synthetic",
+    snapshot_ref:"sha256:"+sha("fixture"),source_bytes_sha256:sha(source),
+    component_id:"epub:spine",original_byte_start:0,original_raw:source});
+  const all = getSemanticPageUnits(revision);
+  const preview = projectPublicReaderUnits(limitSemanticPreviewUnits(all.slice(0,12)));
+  assert.match(JSON.stringify(preview),/Opening paragraph/);
+  assert.doesNotMatch(JSON.stringify(preview),/SYNTHETIC_LARGE_ATOM|SYNTHETIC_TAIL/);
+  assert.ok(all.some(u=>"atom" in u.node && u.node.atom.raw.length > SEMANTIC_PREVIEW_MAX_CHARS));
+  assert.equal(limitSemanticPreviewUnits(all.filter(u=>"atom" in u.node && u.node.atom.raw.length > SEMANTIC_PREVIEW_MAX_CHARS)).length,0);
+  assert.match(JSON.stringify(projectPublicReaderUnits(all)),/SYNTHETIC_TAIL/);
+});
+
+test("legacy preview counts separator content and cannot exceed its budget by repeated separators", () => {
+  const first = block("paragraph","Opening text.");
+  const marker = block("separator","SYNTHETIC_SEPARATOR_TAIL".repeat(1000));
+  const preview = getPreviewBlocks([first,marker,block("paragraph","SYNTHETIC_AFTER")],100);
+  assert.deepEqual(preview.map(b=>b.type),["paragraph"]);
+  assert.doesNotMatch(JSON.stringify(preview),/SYNTHETIC_/);
+  const separators = Array.from({length:50},()=>block("separator","* * *"));
+  const short = getPreviewBlocks([first,...separators],100);
+  assert.ok(short.length<separators.length);
 });

@@ -27,3 +27,31 @@ export function projectPublicReaderTerms(units: readonly SemanticPageUnit[], ter
     return value.length >= 2 && value.length <= 80 && texts.some(text => text.includes(value));
   });
 }
+
+/**
+ * A preview has both a unit limit (selected by the caller) and a literary
+ * character budget. Stop at a whole source unit; never serialize a giant
+ * paragraph/poem and rely on the client to hide its tail, or forge a shortened
+ * immutable source atom. A very large first unit may yield only a title page.
+ */
+export const SEMANTIC_PREVIEW_MAX_CHARS = 6000;
+export function limitSemanticPreviewUnits(
+  units: readonly SemanticPageUnit[],
+  maxChars = SEMANTIC_PREVIEW_MAX_CHARS,
+): SemanticPageUnit[] {
+  const selected: SemanticPageUnit[] = [];
+  let remaining = maxChars;
+  for (const unit of units) {
+    const node = unit.node;
+    if (node.kind === "title_page") continue;
+    const size = node.kind === "chapter" || node.kind === "section"
+      ? node.heading.raw.length
+      : node.kind === "poem"
+        ? node.stanzas.reduce((sum, stanza) => sum + stanza.lines.reduce((n, line) => n + line.atom.raw.length + 1, 0), 0)
+        : "atom" in node ? node.atom.raw.length + (node.footnote_label?.length ?? 0) : 0;
+    if (size > remaining) break;
+    selected.push(unit);
+    remaining -= size;
+  }
+  return selected;
+}

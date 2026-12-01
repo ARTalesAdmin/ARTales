@@ -145,7 +145,12 @@ export function getPreviewBlocks(
 
   for (const block of visibleBlocks) {
     if (block.type === "separator") {
-      if (previewBlocks.length > 0) previewBlocks.push(block)
+      if (previewBlocks.length === 0) continue
+      const separatorText = block.content.trim() || "* * *"
+      const nextTotal = usedCharacters + 2 + separatorText.length
+      if (nextTotal > preferredCharLimit) break
+      previewBlocks.push(block)
+      usedCharacters = nextTotal
       continue
     }
 
@@ -169,10 +174,8 @@ export function getPreviewBlocks(
 
     if (structured) break
 
-    const remainingCharacters = Math.max(
-      MIN_USEFUL_SENTENCE_LENGTH,
-      preferredCharLimit - usedCharacters - separatorLength
-    )
+    const remainingCharacters = preferredCharLimit - usedCharacters - separatorLength
+    if (remainingCharacters <= 0) break
     const truncatedText = truncateTextForPreview(text, remainingCharacters)
 
     if (truncatedText) {

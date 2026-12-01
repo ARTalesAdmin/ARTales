@@ -2,7 +2,7 @@ import type {SemanticRevision,SemanticPageUnit,SemanticTitlePage} from "@/lib/se
 import type {SupportedLocale} from "@/lib/i18n/config";
 import {selectEditorialEdition} from "@/lib/semantic/editionProjection";
 import {getSemanticPageUnits,projectFlatChapterHeadings} from "@/lib/semantic/readerProjection";
-import {projectPublicReaderTerms,projectPublicReaderUnits} from "@/lib/semantic/publicDelivery";
+import {limitSemanticPreviewUnits,projectPublicReaderTerms,projectPublicReaderUnits} from "@/lib/semantic/publicDelivery";
 import type {ApprovedSemanticImage} from "@/components/reader/SemanticPageUnit";
 import SemanticReaderClient from "@/components/reader/SemanticReaderClient";
 
@@ -31,8 +31,8 @@ export default function SemanticPublicReader({revision,title,author,slug,locale,
   source_atom_ids:[],estimated_height:440,
  };
  // Never send the whole revision or raw original Gutenberg source to preview.
- // Preview contains at most a dozen visible semantic units after the cover.
- const visibleUnits=projectPublicReaderUnits(isPreview?sourceUnits.slice(0,12):sourceUnits);
+ // Preview contains at most a dozen whole units and a bounded text length.
+ const visibleUnits=projectPublicReaderUnits(isPreview?limitSemanticPreviewUnits(sourceUnits.slice(0,12)):sourceUnits);
  const ids=new Set(visibleUnits.flatMap(u=>u.source_atom_ids));
  const allowedVisuals=visuals.filter(v=>ids.has(v.anchor_atom_id))
   .map(({anchor_atom_id,storage_path,caption,sha256})=>({anchor_atom_id,storage_path,caption,sha256}));
