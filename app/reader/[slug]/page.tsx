@@ -1,12 +1,13 @@
 import { notFound, redirect } from "next/navigation";
 import ReaderClient from "@/components/reader/ReaderClient";
 import {getLegacyBlockStyles} from "@/lib/rendering/legacyBlockStyles.server";
-import { getWorkBySlug } from "@/lib/dbWorks";
-import { getPreviewBlocks, getPreviewFallbackContent } from "@/lib/workPreview";
+import { getCombinedContentBlocksForWorkId, getWorkBySlug } from "@/lib/dbWorks";
+import { sanitizeWorkBlocks } from "@/lib/blocks";
+import { getPreviewBlocks, getPreviewFallbackContent, projectPublicReaderBlocks } from "@/lib/workPreview";
 import { getCurrentProfile } from "@/lib/auth";
 import { canOpenFullReader } from "@/lib/entitlements";
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
-import {createClient} from "@/lib/supabase/server";
+import {createAdminClient} from "@/lib/supabase/admin";
 import SemanticPublicReader from "@/components/reader/SemanticPublicReader";
 import {verifySemanticRevision} from "@/lib/semantic/compose";
 import type {SemanticRevision} from "@/lib/semantic/model";
@@ -46,10 +47,13 @@ export default async function ReaderPage({
   }
 
   const isPreview = readerMode === "preview";
+  // This route is server-only and dynamic. The service client is never
+  // exposed to the browser; it reads the published source after the gate.
+  // Preview receives only its bounded display projection.
+  const db=createAdminClient();
   if (SEMANTIC_PIPELINE_ENABLED) {
-  const db=await createClient();
   const {data:semanticRelease,error:semanticError}=await db.from("artales_semantic_publications")
-    .select("candidate_id,semantic_revision,visual_manifest").eq("work_id",work.id).maybeSingle();
+    .select("candidate_id,semantic_revision,visual_manifest,works!inner(status)").eq("work_id",work.id).eq("works.status","published").maybeSingle();
   if(semanticError)throw new Error("semantic_publication_registry_unavailable");
   if(semanticRelease?.semantic_revision){
     const revision=semanticRelease.semantic_revision as SemanticRevision;
@@ -68,13 +72,23 @@ export default async function ReaderPage({
       visuals={semanticRelease.visual_manifest??[]}/>;
   }
   }
+  // Retrieve reader content only here, after the existing access decision.
+  const { data: legacy, error: legacyError } = await db.from("works")
+    .select("content,content_blocks").eq("id",work.id).eq("status","published").maybeSingle();
+  if (legacyError) throw new Error("published_legacy_content_unavailable");
+  if (!legacy) notFound();
+  const combined = await getCombinedContentBlocksForWorkId(db,work.id,sanitizeWorkBlocks(legacy.content_blocks),true);
+  const publicBlocks = projectPublicReaderBlocks(combined);
   const legacyStyles = await getLegacyBlockStyles();
-  const blocks = isPreview
-    ? getPreviewBlocks(work.content_blocks)
-    : work.content_blocks;
-  const fallbackContent = isPreview
-    ? getPreviewFallbackContent(work.content)
-    : work.content;
+  const blocks = isPreview ? getPreviewBlocks(publicBlocks) : publicBlocks;
+  // Do not ship an unused second copy of the complete work to the client.
+  // If a structured preview cannot fit, use only its public plain text.
+  const fallbackContent = blocks.length > 0 ? null
+    : isPreview
+      ? getPreviewFallbackContent(publicBlocks.length > 0
+        ? publicBlocks.filter(block=>block.type!=="image").map(block=>block.content).join("\n\n")
+        : String(legacy.content ?? ""))
+      : publicBlocks.length > 0 ? null : String(legacy.content ?? "");
 
   return (
     <ReaderClient
