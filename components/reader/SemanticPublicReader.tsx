@@ -1,8 +1,7 @@
 import type {SemanticRevision,SemanticPageUnit,SemanticTitlePage} from "@/lib/semantic/model";
 import type {SupportedLocale} from "@/lib/i18n/config";
-import {selectEditorialEdition} from "@/lib/semantic/editionProjection";
-import {getSemanticPageUnits,projectFlatChapterHeadings} from "@/lib/semantic/readerProjection";
-import {limitSemanticPreviewUnits,projectPublicReaderTerms,projectPublicReaderUnits} from "@/lib/semantic/publicDelivery";
+import {projectFlatChapterHeadings} from "@/lib/semantic/readerProjection";
+import {projectPublicReaderTerms,selectPublicSemanticDeliveryUnits,selectPublicSemanticVisuals} from "@/lib/semantic/publicDelivery";
 import type {ApprovedSemanticImage} from "@/components/reader/SemanticPageUnit";
 import SemanticReaderClient from "@/components/reader/SemanticReaderClient";
 
@@ -15,9 +14,6 @@ export default function SemanticPublicReader({revision,title,author,slug,locale,
  revision:SemanticRevision;title:string;author:string;slug:string;locale:SupportedLocale;
  isPreview:boolean;visuals?:ApprovedSemanticImage[];protectedTerms?:string[];
 }){
- const edition=selectEditorialEdition(revision.source.normalized_text);
- const sourceUnits=getSemanticPageUnits(revision,edition.range)
-  .filter(unit=>unit.kind!=="title_page");
  // Title is a layout-only, always separate page. The public catalog is
  // authoritative for public name/byline; no source Gutenberg title is altered.
  const cover:SemanticTitlePage={
@@ -32,10 +28,8 @@ export default function SemanticPublicReader({revision,title,author,slug,locale,
  };
  // Never send the whole revision or raw original Gutenberg source to preview.
  // Preview contains at most a dozen whole units and a bounded text length.
- const visibleUnits=projectPublicReaderUnits(isPreview?limitSemanticPreviewUnits(sourceUnits.slice(0,12)):sourceUnits);
- const ids=new Set(visibleUnits.flatMap(u=>u.source_atom_ids));
- const allowedVisuals=visuals.filter(v=>ids.has(v.anchor_atom_id))
-  .map(({anchor_atom_id,storage_path,caption,sha256})=>({anchor_atom_id,storage_path,caption,sha256}));
+ const visibleUnits=selectPublicSemanticDeliveryUnits(revision,isPreview);
+ const allowedVisuals=selectPublicSemanticVisuals(visibleUnits,visuals);
  return <SemanticReaderClient title={title} slug={slug} locale={locale}
   mode={isPreview?"preview":"full"}
   revisionSha={revision.revision_sha256}

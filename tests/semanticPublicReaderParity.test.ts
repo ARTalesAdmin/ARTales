@@ -32,7 +32,8 @@ test("public route selects published semantic Reader but retains legacy reader f
  assert.match(route,/verifySemanticRevision\(revision\)/);
  assert.match(route,/<SemanticPublicReader/);
  assert.match(route,/<ReaderClient/);
- assert.match(boundary,/sourceUnits\.slice\(0,12\)/);
+ assert.match(boundary,/selectPublicSemanticDeliveryUnits\(revision,isPreview\)/);
+ assert.match(read("lib/semantic/publicDelivery.ts"),/sourceUnits\.slice\(0,12\)/);
  assert.match(boundary,/paginateSemanticUnits|SemanticReaderClient/);
  assert.match(publicClient,/ReaderToolbar/);
  assert.match(publicClient,/import "\.\/reader\.css"/);
@@ -49,7 +50,7 @@ test("public route selects published semantic Reader but retains legacy reader f
 test("cover stays a single independent unit and edition flags remain filtered",()=>{
  const boundary=read("components/reader/SemanticPublicReader.tsx");
  assert.match(boundary,/kind:"title_page"/);
- assert.match(boundary,/\.filter\(unit=>unit.kind!=="title_page"\)/);
+ assert.match(read("lib/semantic/publicDelivery.ts"),/\.filter\(unit=>unit.kind!=="title_page"\)/);
  const projection=read("lib/semantic/readerProjection.ts");
  assert.match(projection,/revision\.editorial_exclusions\?\.includes\(id\)/);
  assert.match(projection,/classifyGutenbergApparatus/);
