@@ -2,7 +2,7 @@ import {strict as assert} from "node:assert";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
 import {authorizeMediaRequest,buildGuardedMediaUrl,imageContentType,isImageObjectPath,
-  MEDIA_NO_STORE_HEADERS,parseMediaRequest,type MediaAccessDependencies,type MediaRequest} from "../lib/media/access";
+  MEDIA_NO_STORE_HEADERS,MEDIA_PUBLIC_HEADERS,parseCatalogueMediaRequest,parseMediaRequest,type MediaAccessDependencies,type MediaRequest} from "../lib/media/access";
 import {canEditContent} from "../lib/permissions";
 import {selectPublicSemanticVisuals} from "../lib/semantic/publicDelivery";
 import type {SemanticPageUnit} from "../lib/semantic/model";
@@ -30,7 +30,8 @@ test("strict path and scope parsing: never normalize dangerous aliases",()=>{
     assert.ok(isImageObjectPath(p),p);
     const url=buildGuardedMediaUrl({scope:"catalogue",path:p});
     assert.ok(url);
-    assert.deepEqual(parseMediaRequest(new URL(url,"https://example.test").searchParams),{scope:"catalogue",path:p});
+    assert.deepEqual(parseCatalogueMediaRequest(new URL(url,"https://example.test").searchParams),{scope:"catalogue",path:p});
+    assert.match(url,/^\/api\/media\/catalogue\?/);
   }
   for(const p of ["", "https://example.test/a.png","/works/a/x.png","works//x.png","works/../x.png",
     "works/a/./x.png","works/a/%2e%2e/x.png","works/a/a%2fb.png","works/a/a\\b.png",
@@ -112,10 +113,13 @@ test("raster type/size checks and private cache contract",()=>{
   assert.match(MEDIA_NO_STORE_HEADERS["Cache-Control"],/private.*no-store/);
   const route=read("app/api/media/image/route.ts");
   assert.match(route,/dynamic="force-dynamic"/);
-  assert.ok(route.indexOf("if (!allowed)")<route.indexOf(".download(request.path)"));
+  assert.ok(route.indexOf("if (!allowed)")<route.indexOf("deliverImage(db,request.path,false)"));
+  assert.match(route,/request.scope==="catalogue"/);
   assert.match(route,/isPublicCatalogueAsset/);
   assert.match(route,/canOpenFullReader\(await getCurrentProfile\(\),id\)/);
-  assert.match(route,/MEDIA_NO_STORE_HEADERS/);
+  const delivery=read("lib/media/delivery.server.ts");
+  assert.match(delivery,/publicCatalogue\?MEDIA_PUBLIC_HEADERS:MEDIA_NO_STORE_HEADERS/);
+  assert.match(delivery,/new Response\(data.stream\(\)/);
   const readerSource=read("lib/media/readerImages.server.ts");
   assert.match(readerSource,/import "server-only"/);
   assert.match(readerSource,/verifySemanticRevision\(revision\)/);
@@ -126,4 +130,13 @@ test("raster type/size checks and private cache contract",()=>{
   const semantic=read("components/reader/SemanticPublicReader.tsx");
   assert.match(semantic,/selectPublicSemanticDeliveryUnits\(revision,isPreview\)/);
   assert.match(semantic,/selectPublicSemanticVisuals\(visibleUnits,visuals\)/);
+});
+
+test("public catalogue endpoint uses a sessionless exact reference boundary",()=>{
+  assert.equal(parseCatalogueMediaRequest(new URLSearchParams({path:catalogue,scope:"editor"})),null);
+  assert.equal(parseCatalogueMediaRequest(new URLSearchParams("path="+catalogue+"&path="+draft)),null);
+  assert.match(MEDIA_PUBLIC_HEADERS["Cache-Control"],/public, max-age=60, s-maxage=60/);
+  const route=read("app/api/media/catalogue/route.ts");
+  assert.doesNotMatch(route,/getCurrentProfile|createAdminClient|supabase\/server|cookies\(/);
+  assert.ok(route.indexOf("if (!await isPublicCatalogueAsset")<route.indexOf("deliverImage(db,request.path,true)"));
 });

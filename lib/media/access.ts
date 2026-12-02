@@ -37,7 +37,19 @@ export function parseMediaRequest(params: URLSearchParams): MediaRequest | null 
   return { scope, path, slug, mode };
 }
 
+/** The optimizer is allowed to request only this separate public endpoint. */
+export function parseCatalogueMediaRequest(params:URLSearchParams):MediaRequest | null {
+  const keys=Array.from(params.keys());
+  const path=params.get("path")??"";
+  return keys.length===1 && keys[0]==="path" && isImageObjectPath(path)
+    ? {scope:"catalogue",path}:null;
+}
+
 export function buildGuardedMediaUrl(request: MediaRequest): string | null {
+  if (request.scope==="catalogue") {
+    const params=new URLSearchParams({path:request.path});
+    return parseCatalogueMediaRequest(params)?"/api/media/catalogue?"+params.toString():null;
+  }
   const params = new URLSearchParams({scope:request.scope,path:request.path});
   if (request.scope === "reader") {
     params.set("slug",request.slug);
@@ -67,6 +79,13 @@ export async function authorizeMediaRequest(request:MediaRequest,deps:MediaAcces
   if (request.mode === "full" && !await deps.canReadFullWork(id)) return false;
   return deps.isDeliveredReaderAsset(id,request.path,request.mode);
 }
+
+// Public catalogue only. A requested short TTL is not revocation of
+// previously cached public copies.
+export const MEDIA_PUBLIC_HEADERS = {
+  "Cache-Control":"public, max-age=60, s-maxage=60, must-revalidate",
+  "X-Content-Type-Options":"nosniff",
+} as const;
 
 export const MEDIA_NO_STORE_HEADERS = {
   "Cache-Control":"private, no-store, max-age=0",
