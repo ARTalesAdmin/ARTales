@@ -105,9 +105,30 @@ await rawPublic(privatePaths[0],true,"public bucket raw exposure before policy")
 await download(anonymous,privatePaths[0],true,"authenticated endpoint legacy exposure");
 const source="ops/sql/artales_media_storage_boundary_v1_SOURCE_ONLY.sql";
 psql(["-1","-f",source]);
+// Verify the exact policy change took effect, without claiming downloads are
+// protected while the bucket is still public. Supabase serves public buckets
+// without RLS on BOTH public and authenticated download routes (observed).
+const policyRows=JSON.parse(psql(["-c",`select jsonb_agg(to_jsonb(p) order by policyname) from pg_policies p where schemaname='storage' and tablename='objects' and policyname in ('Public can read ARTales images','Active editors can read ARTales images')`]));
+assert.equal(policyRows.length,2);
+const cataloguePolicy=policyRows.find(p=>p.policyname==="Public can read ARTales images");
+assert.equal(cataloguePolicy.cmd,"SELECT");
+assert.deepEqual([...cataloguePolicy.roles].sort(),["anon","authenticated"]);
+assert.match(cataloguePolicy.qual,/allow_any_operation/);
+assert.match(cataloguePolicy.qual,/works.*cover_image_path/s);
+assert.match(cataloguePolicy.qual,/authors.*portrait_image_path/s);
+assert.match(cataloguePolicy.qual,/collections.*cover_image_path/s);
+const staffPolicy=policyRows.find(p=>p.policyname==="Active editors can read ARTales images");
+assert.deepEqual(staffPolicy.roles,["authenticated"]);
+assert.match(staffPolicy.qual,/is_active/);
+pass("restrictive catalogue and active-staff policies read back");
+await denyList(anonymous,"anon listing restricted by SQL before cutover");
+await denySign(anonymous,privatePaths[0],"anon signing restricted by SQL before cutover");
 await download(anonymous,publicPaths[0],true,"public reference still readable after SQL");
-await download(anonymous,privatePaths[0],false,"authenticated endpoint denies draft after SQL");
 await rawPublic(privatePaths[0],true,"public URL bypass persists until bucket setting changes");
+// The earlier run established authenticated download also bypasses this
+// policy while public. Do not require that exposure as a future invariant;
+// ALL negative download assertions below are mandatory AFTER private readback.
+
 ok(await service.storage.updateBucket(bucket,{public:false,fileSizeLimit:5242880,allowedMimeTypes:["image/png","image/jpeg","image/webp"]}),"supported local Storage API cutover");
 assert.equal(ok(await service.storage.getBucket(bucket),"bucket readback").public,false);
 pass("private bucket readback");
