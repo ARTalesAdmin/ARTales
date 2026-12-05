@@ -1,0 +1,43 @@
+name: ARTales B2 Storage authority isolated PostgreSQL 17
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'ops/sql/artales_media_storage_boundary_v1_SOURCE_ONLY.sql'
+      - 'supabase/migrations/*_artales_media_storage_boundary_v1.sql'
+      - 'tests/db/artalesMediaStorage*'
+      - '.github/workflows/artales-media-storage-boundary.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  storage-rls-pg17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-root-only
+          POSTGRES_DB: artales_media_fixture
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d artales_media_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Test exact source-only SQL with synthetic Storage operation context and nonowner roles
+        env:
+          ARTALES_LOCAL_PG17_ONLY: '1'
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGDATABASE: artales_media_fixture
+        run: |
+          test -f ops/sql/artales_media_storage_boundary_v1_SOURCE_ONLY.sql
+          bash tests/db/artalesMediaStorageIsolation.sh ops/sql/artales_media_storage_boundary_v1_SOURCE_ONLY.sql
