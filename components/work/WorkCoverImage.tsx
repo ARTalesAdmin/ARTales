@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import ArtalesBrand from "@/components/brand/ArtalesBrand";
-import { getPublicStorageImageUrl } from "@/lib/storageImages";
+import { getCatalogueStorageImageUrl,getEditorStorageImageUrl } from "@/lib/storageImages";
 
 type WorkCoverImageProps = {
   title: string;
@@ -11,6 +11,7 @@ type WorkCoverImageProps = {
   alt?: string | null;
   caption?: string | null;
   variant?: "detail" | "card";
+  scope?: "catalogue" | "editor";
 };
 
 function WorkCoverImageFrame({
@@ -19,12 +20,14 @@ function WorkCoverImageFrame({
   alt,
   caption,
   variant,
+  scope,
 }: {
   title: string;
   imageUrl: string | null;
   alt?: string | null;
   caption?: string | null;
   variant: "detail" | "card";
+  scope: "catalogue" | "editor";
 }) {
   const [hasImageError, setHasImageError] = useState(false);
   const isCard = variant === "card";
@@ -51,6 +54,7 @@ function WorkCoverImageFrame({
         {shouldShowImage && imageUrl ? (
           <Image
             src={imageUrl}
+            unoptimized={scope==="editor"}
             alt={alt?.trim() || `Cover image for ${title}`}
             fill
             sizes={
@@ -102,8 +106,9 @@ export default function WorkCoverImage({
   alt,
   caption,
   variant = "detail",
+  scope = "catalogue",
 }: WorkCoverImageProps) {
-  const imageUrl = getPublicStorageImageUrl(imagePath);
+  const imageUrl = scope==="editor"?getEditorStorageImageUrl(imagePath):getCatalogueStorageImageUrl(imagePath);
 
   return (
     <WorkCoverImageFrame
@@ -113,6 +118,7 @@ export default function WorkCoverImage({
       alt={alt}
       caption={caption}
       variant={variant}
+      scope={scope}
     />
   );
 }

@@ -3148,6 +3148,7 @@ export default function WorkEditorForm(props: Props) {
             >
               <div>
                 <WorkCoverImage
+                  scope="editor"
                   title={formState.title || "ARTales"}
                   imagePath={formState.cover_image_path}
                   alt={formState.cover_image_alt}

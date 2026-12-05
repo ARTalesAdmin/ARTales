@@ -5,7 +5,7 @@ import { getCollectionBySlug } from "@/lib/dbCollections";
 import { getCookieLocale } from "@/lib/i18n/server";
 import { getPublicDictionary } from "@/lib/i18n/public";
 import { pickLocalizedText } from "@/lib/localizedContent";
-import { getPublicStorageImageUrl } from "@/lib/storageImages";
+import { getCatalogueStorageImageUrl } from "@/lib/storageImages";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -42,7 +42,7 @@ export default async function CollectionDetailPage({ params }: PageProps) {
     cs: collection.curator_note_cs,
     en: collection.curator_note_en,
   });
-  const coverImageUrl = getPublicStorageImageUrl(collection.cover_image_path);
+  const coverImageUrl = getCatalogueStorageImageUrl(collection.cover_image_path);
 
   return (
     <div className="artales-public-shell">
@@ -144,7 +144,7 @@ export default async function CollectionDetailPage({ params }: PageProps) {
           ) : (
             <div className="artales-related-work-grid">
               {collection.works.map((work) => {
-                const workCoverImageUrl = getPublicStorageImageUrl(work.cover_image_path);
+                const workCoverImageUrl = getCatalogueStorageImageUrl(work.cover_image_path);
                 const workTitle = pickLocalizedText(locale, {
                   cs: work.title_cs,
                   en: work.title_en,

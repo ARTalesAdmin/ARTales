@@ -246,6 +246,7 @@ export default function EditorialImageUploadField({
         }}
       >
         <StorageImageDisplay
+          scope="editor"
           title={title}
           imagePath={imagePath}
           alt={altText}

@@ -4,7 +4,7 @@ import { getCollectionsForPublicGallery } from "@/lib/dbCollections";
 import { getCookieLocale } from "@/lib/i18n/server";
 import { getPublicDictionary } from "@/lib/i18n/public";
 import { pickLocalizedText } from "@/lib/localizedContent";
-import { getPublicStorageImageUrl } from "@/lib/storageImages";
+import { getCatalogueStorageImageUrl } from "@/lib/storageImages";
 import { getLocalizedCollectionTypeLabel } from "@/lib/collectionTypes";
 
 export default async function CollectionsPage() {
@@ -45,7 +45,7 @@ export default async function CollectionsPage() {
                 en: collection.description_en,
                 fallback: collection.description,
               });
-              const coverImageUrl = getPublicStorageImageUrl(collection.cover_image_path);
+              const coverImageUrl = getCatalogueStorageImageUrl(collection.cover_image_path);
 
               return (
                 <article key={collection.id} className="artales-gallery-card">
