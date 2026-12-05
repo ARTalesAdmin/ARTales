@@ -6,6 +6,7 @@ import type { WorkBlock } from "@/lib/blocks"
 type WorkReaderOverlayProps = {
   isOpen: boolean
   mode: "preview" | "full"
+  slug?: string
   title: string
   authorName?: string | null
   blocks: WorkBlock[]
@@ -17,6 +18,7 @@ type WorkReaderOverlayProps = {
 export default function WorkReaderOverlay({
   isOpen,
   mode,
+  slug,
   title,
   authorName,
   blocks,
@@ -127,7 +129,8 @@ export default function WorkReaderOverlay({
             padding: "clamp(24px, 5vw, 56px) clamp(18px, 6vw, 72px)",
           }}
         >
-          <WorkContentRenderer blocks={blocks} fallbackContent={fallbackContent} />
+          <WorkContentRenderer blocks={blocks} fallbackContent={fallbackContent}
+            imageAccess={slug?{scope:"reader",slug,mode}:undefined} />
 
           {isPreview ? (
             <div

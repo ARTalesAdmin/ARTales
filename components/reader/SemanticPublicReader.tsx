@@ -4,6 +4,7 @@ import {projectFlatChapterHeadings} from "@/lib/semantic/readerProjection";
 import {projectPublicReaderTerms,selectPublicSemanticDeliveryUnits,selectPublicSemanticVisuals} from "@/lib/semantic/publicDelivery";
 import type {ApprovedSemanticImage} from "@/components/reader/SemanticPageUnit";
 import SemanticReaderClient from "@/components/reader/SemanticReaderClient";
+import {getReaderStorageImageUrl} from "@/lib/storageImages";
 
 /** Published source of truth remains the sealed semantic revision. This server
  * boundary verifies and strips Gutenberg/source text before sending only
@@ -29,7 +30,8 @@ export default function SemanticPublicReader({revision,title,author,slug,locale,
  // Never send the whole revision or raw original Gutenberg source to preview.
  // Preview contains at most a dozen whole units and a bounded text length.
  const visibleUnits=selectPublicSemanticDeliveryUnits(revision,isPreview);
- const allowedVisuals=selectPublicSemanticVisuals(visibleUnits,visuals);
+ const allowedVisuals=selectPublicSemanticVisuals(visibleUnits,visuals)
+  .map(v=>({...v,delivery_url:getReaderStorageImageUrl(v.storage_path,slug,isPreview?"preview":"full")}));
  return <SemanticReaderClient title={title} slug={slug} locale={locale}
   mode={isPreview?"preview":"full"}
   revisionSha={revision.revision_sha256}

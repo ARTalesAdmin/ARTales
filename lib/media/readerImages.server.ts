@@ -2,6 +2,7 @@ import "server-only";
 import {createAdminClient} from "@/lib/supabase/admin";
 import {getCombinedContentBlocksForWorkId} from "@/lib/dbWorks";
 import {sanitizeWorkBlocks} from "@/lib/blocks";
+import {getStorageDeliveryPath} from "@/lib/storageImages";
 import {getPreviewBlocks,projectPublicReaderBlocks} from "@/lib/workPreview";
 import {verifySemanticRevision} from "@/lib/semantic/compose";
 import {selectPublicSemanticDeliveryUnits,selectPublicSemanticVisuals,type PublicSemanticVisual} from "@/lib/semantic/publicDelivery";
@@ -27,7 +28,7 @@ export async function isDeliveredReaderImage(workId:string,path:string,mode:Read
       verifySemanticRevision(revision);
       const visuals=Array.isArray(data.visual_manifest)?data.visual_manifest as PublicSemanticVisual[]:[];
       return selectPublicSemanticVisuals(selectPublicSemanticDeliveryUnits(revision,preview),visuals)
-        .some(v=>v.storage_path===path);
+        .some(v=>getStorageDeliveryPath(v.storage_path)===path);
     }
   }
   const {data,error}=await db.from("works").select("content_blocks")
@@ -37,5 +38,5 @@ export async function isDeliveredReaderImage(workId:string,path:string,mode:Read
   const blocks=projectPublicReaderBlocks(await getCombinedContentBlocksForWorkId(
     db,workId,sanitizeWorkBlocks(data.content_blocks),true));
   const delivered=preview?getPreviewBlocks(blocks):blocks;
-  return delivered.some(b=>b.type==="image" && String(b.fields?.storage_path??b.content??"")===path);
+  return delivered.some(b=>b.type==="image" && getStorageDeliveryPath(String(b.fields?.storage_path??b.content??""))===path);
 }
