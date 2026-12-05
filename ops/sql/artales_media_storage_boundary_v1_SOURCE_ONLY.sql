@@ -18,8 +18,9 @@ ALTER POLICY "Public can read ARTales images" ON storage.objects
     )
   );
 
-ALTER POLICY "Public can read ARTales images" ON storage.objects
-  RENAME TO "Public can download published ARTales catalogue images";
+-- Keep the existing provider policy name: ALTER POLICY RENAME requires
+-- table ownership on the actual Supabase platform, unlike updating USING.
+-- The name has no effect on access control. No role/owner changes.
 
 CREATE POLICY "Active editors can read ARTales images"
   ON storage.objects FOR SELECT TO authenticated
