@@ -4,6 +4,19 @@ on:
     branches: [main]
     paths:
       - 'lib/semantic/**'
+      - 'lib/media/**'
+      - 'app/api/media/**'
+      - 'tests/mediaAccessBoundary.test.ts'
+      - 'lib/storageImages.ts'
+      - 'next.config.ts'
+      - 'proxy.ts'
+      - 'public/sw.js'
+      - 'components/editor/WorkEditorForm.tsx'
+      - 'components/editor/WorkBlocksEditor.tsx'
+      - 'components/work/WorkReaderOverlay.tsx'
+      - 'app/collections/**'
+      - 'components/media/**'
+      - 'components/work/WorkCoverImage.tsx'
       - 'lib/dbWorks.ts'
       - 'lib/entitlements.ts'
       - 'lib/workPreview.ts'
@@ -33,6 +46,19 @@ on:
     branches: [main]
     paths:
       - 'lib/semantic/**'
+      - 'lib/media/**'
+      - 'app/api/media/**'
+      - 'tests/mediaAccessBoundary.test.ts'
+      - 'lib/storageImages.ts'
+      - 'next.config.ts'
+      - 'proxy.ts'
+      - 'public/sw.js'
+      - 'components/editor/WorkEditorForm.tsx'
+      - 'components/editor/WorkBlocksEditor.tsx'
+      - 'components/work/WorkReaderOverlay.tsx'
+      - 'app/collections/**'
+      - 'components/media/**'
+      - 'components/work/WorkCoverImage.tsx'
       - 'lib/dbWorks.ts'
       - 'lib/entitlements.ts'
       - 'lib/workPreview.ts'
@@ -139,6 +165,12 @@ jobs:
         run: npx tsc --noEmit
       - name: ESLint scoped files
         run: npx eslint lib/semantic lib/ingest/epubSemanticExtractor.ts components/editor/SemanticReaderLab.tsx components/editor/SemanticReaderNotesQa.tsx app/api/internal/editorial/ai-qa-jobs/route.ts app/member/admin/ai-usage/page.tsx components/editor/SemanticQaPanel.tsx 'app/member/semantic/[candidateId]/qa-actions.ts' 'app/member/semantic/[candidateId]/page.tsx' app/member/editorial-pipeline/actions.ts app/member/editorial-pipeline/page.tsx 'app/member/editorial-detail/[candidateId]/actions.ts' 'app/member/editorial-detail/[candidateId]/page.tsx' components/editor/CandidateCoverInput.tsx components/editor/CandidateBilingualAnnotationFields.tsx components/editor/BilingualProfileText.tsx components/member/MemberZoneNav.tsx components/member/MemberHelpButton.tsx app/member/editorial-help/actions.ts app/member/layout.tsx components/reader/ProtectedProseText.tsx components/reader/SemanticReaderClient.tsx components/reader/SemanticPageUnit.tsx 'app/reader/[slug]/page.tsx' 'app/api/member/semantic/[candidateId]/compose/route.ts'
+      - name: Scoped media authority and delivery contracts
+        run: |
+          npx eslint lib/media/access.ts lib/media/readerImages.server.ts lib/media/delivery.server.ts app/api/media/image/route.ts app/api/media/catalogue/route.ts tests/mediaAccessBoundary.test.ts next.config.ts proxy.ts
+          npx tsx --test tests/mediaAccessBoundary.test.ts
+          git grep -n -E 'get(Catalogue|Editor|Reader)StorageImageUrl|getPublicStorageImageUrl|publishedImageUrl|ARTALES_IMAGES_BUCKET|storage/v1/object/public/artales-images|artales-images|WorkCoverImage|StorageImageDisplay|WorkContentRenderer|WorkReaderOverlay|from "next/image"' -- '*.ts' '*.tsx'
+          if git grep -n -E 'getPublicStorageImageUrl|storage/v1/object/public/artales-images|publishedImageUrl' -- app components; then exit 1; fi
       - name: Public content delivery projection and source contracts
         run: |
           npx eslint lib/dbWorks.ts lib/workPreview.ts lib/semantic/publicDelivery.ts components/reader/SemanticPublicReader.tsx tests/contentDeliveryBoundary.test.ts

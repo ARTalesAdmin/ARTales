@@ -75,7 +75,8 @@ test("public semantic heading units do not carry the remaining source subtree", 
   assert.deepEqual(full.map(u=>u.source_atom_ids),all.map(u=>u.source_atom_ids));
   assert.ok(all.some(u=>(u.node.kind==="chapter"||u.node.kind==="section")&&u.node.children.length>0));
   assert.ok(full.every(u=>!(u.node.kind==="chapter"||u.node.kind==="section")||u.node.children.length===0));
-  assert.match(read("components/reader/SemanticPublicReader.tsx"),/projectPublicReaderUnits\(isPreview\?limitSemanticPreviewUnits\(sourceUnits\.slice\(0,12\)\):sourceUnits\)/);
+  assert.match(read("components/reader/SemanticPublicReader.tsx"),/selectPublicSemanticDeliveryUnits\(revision,isPreview\)/);
+  assert.match(read("lib/semantic/publicDelivery.ts"),/projectPublicReaderUnits\(isPreview\?limitSemanticPreviewUnits\(sourceUnits\.slice\(0,12\)\):sourceUnits\)/);
 });
 
 test("semantic preview does not serialize an oversized source unit or its following text", () => {

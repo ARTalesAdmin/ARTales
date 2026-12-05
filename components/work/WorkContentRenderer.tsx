@@ -11,7 +11,10 @@ import {
   getBlockFormatPreset,
   type BlockFormatPresetId,
 } from "@/lib/rendering/blockFormats";
-import { getPublicStorageImageUrl } from "@/lib/storageImages";
+import {getEditorStorageImageUrl,getReaderStorageImageUrl} from "@/lib/storageImages";
+import type {ReaderMediaMode} from "@/lib/media/access";
+
+type InlineImageAccess={scope:"editor"}|{scope:"reader";slug:string;mode:ReaderMediaMode};
 import "./work-content-renderer.css";
 import "./legacy-block-typography.css";
 
@@ -23,12 +26,14 @@ type Props = {
   footnotesLabel?: string;
   /** Opt-in: enforce staff-managed formats in the old Reader only. */
   legacyStyles?: LegacyBlockStyleMap;
+  imageAccess?: InlineImageAccess;
 };
 
 type RenderBlockProps = {
   block: WorkBlock;
   index: number;
   footnoteNumberByBlockId: Map<string, number>;
+  imageAccess?: InlineImageAccess;
 };
 
 function getBlockText(block: WorkBlock): string {
@@ -291,6 +296,7 @@ function renderBlock({
   block,
   index,
   footnoteNumberByBlockId,
+  imageAccess,
 }: RenderBlockProps) {
   const key = getStableBlockKey(block, index);
   const text = getBlockText(block);
@@ -434,7 +440,8 @@ function renderBlock({
 
     case "image": {
       const storagePath = getImageField(block, "storage_path") || text;
-      const imageUrl = getPublicStorageImageUrl(storagePath);
+      const imageUrl = imageAccess?.scope==="editor"?getEditorStorageImageUrl(storagePath)
+        :imageAccess?.scope==="reader"?getReaderStorageImageUrl(storagePath,imageAccess.slug,imageAccess.mode):null;
       const caption = getImageField(block, "caption");
       const alt = getImageField(block, "alt") || caption || "ARTales image";
       const alignment = getImageField(block, "alignment") || "center";
@@ -448,7 +455,7 @@ function renderBlock({
           className={`artales-block artales-image artales-image--${alignment} artales-image--${size}`}
           data-block-type={block.type}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element -- Rich text images use Supabase Storage URLs and keep their natural aspect ratio. */}
+          {/* eslint-disable-next-line @next/next/no-img-element -- Session-dependent Reader images bypass the shared optimizer and keep their natural aspect ratio. */}
           <img src={imageUrl} alt={alt} loading="lazy" />
           {caption ? (
             <figcaption>{renderInlineRichText(caption)}</figcaption>
@@ -541,6 +548,7 @@ export default function WorkContentRenderer({
   formatPreset = "defaultReader",
   footnotesLabel = "Footnotes",
   legacyStyles,
+  imageAccess,
 }: Props) {
   const preset = getBlockFormatPreset(formatPreset);
   const safeBlocks = Array.isArray(blocks) ? blocks : [];
@@ -589,7 +597,7 @@ export default function WorkContentRenderer({
       data-format-preset={preset.id}
     >
       {visibleBlocks.map((block, index) => {
-        const body=renderBlock({block,index,footnoteNumberByBlockId});
+        const body=renderBlock({block,index,footnoteNumberByBlockId,imageAccess});
         if(!legacyStyles)return body;
         const style=legacyStyles[block.type];
         return <div key={getStableBlockKey(block,index)}

@@ -1,3 +1,5 @@
+import {buildGuardedMediaUrl,isImageObjectPath,type ReaderMediaMode} from "@/lib/media/access"
+
 export const ARTALES_IMAGES_BUCKET = "artales-images"
 
 export type StorageImageSource = {
@@ -30,15 +32,36 @@ export function normalizeStoragePath(path?: string | null): string | null {
   return trimSlashes(trimmed)
 }
 
-export function getPublicStorageImageUrl(path?: string | null): string | null {
-  const normalizedPath = normalizeStoragePath(path)
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-
-  if (!normalizedPath || !supabaseUrl) return null
-
-  return `${supabaseUrl.replace(/\/+$/, "")}/storage/v1/object/public/${ARTALES_IMAGES_BUCKET}/${encodeURI(
-    normalizedPath
-  )}`
+/** Delivery accepts exact keys and historical URLs from our own Storage
+ * origin. These helpers never return a raw public Storage URL.
+ */
+export function getStorageDeliveryPath(path?:string|null):string|null {
+  if (!path) return null
+  let key=path.trim()
+  if (/^https?:\/\//i.test(key)) {
+    try {
+      const url=new URL(key)
+      const origin=process.env.NEXT_PUBLIC_SUPABASE_URL
+      if (!origin || url.origin!==new URL(origin).origin ||
+          url.username || url.password || url.hash) return null
+      const prefix="/storage/v1/object/public/"+ARTALES_IMAGES_BUCKET+"/"
+      if (!url.pathname.startsWith(prefix)) return null
+      key=decodeURIComponent(url.pathname.slice(prefix.length))
+    } catch { return null }
+  }
+  return isImageObjectPath(key)?key:null
+}
+export function getCatalogueStorageImageUrl(path?:string|null):string|null {
+  const key=getStorageDeliveryPath(path)
+  return key?buildGuardedMediaUrl({scope:"catalogue",path:key}):null
+}
+export function getEditorStorageImageUrl(path?:string|null):string|null {
+  const key=getStorageDeliveryPath(path)
+  return key?buildGuardedMediaUrl({scope:"editor",path:key}):null
+}
+export function getReaderStorageImageUrl(path:string|null|undefined,slug:string,mode:ReaderMediaMode):string|null {
+  const key=getStorageDeliveryPath(path)
+  return key?buildGuardedMediaUrl({scope:"reader",path:key,slug,mode}):null
 }
 
 export const ARTALES_IMAGE_MAX_UPLOAD_BYTES = 5 * 1024 * 1024

@@ -114,7 +114,9 @@ test("poem stays fully visible in QA and public edition even when one verse look
  // as QA, whose verse guard is poemInsideEditorialEdition. No independent
  // public filtering path may bypass this safety rule.
  const publicReader=readFileSync(new URL("../components/reader/SemanticPublicReader.tsx",import.meta.url),"utf8");
+ const publicDelivery=readFileSync(new URL("../lib/semantic/publicDelivery.ts",import.meta.url),"utf8");
  const projection=readFileSync(new URL("../lib/semantic/readerProjection.ts",import.meta.url),"utf8");
- assert.match(publicReader,/getSemanticPageUnits\(revision,edition\.range\)/);
+ assert.match(publicReader,/selectPublicSemanticDeliveryUnits\(revision,isPreview\)/);
+ assert.match(publicDelivery,/getSemanticPageUnits\(revision,edition\.range\)/);
  assert.match(projection,/poemInsideEditorialEdition\(unit\.node,editionRange\)/);
 });

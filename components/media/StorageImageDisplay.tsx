@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Image from "next/image"
 import ArtalesBrand from "@/components/brand/ArtalesBrand"
-import { getPublicStorageImageUrl } from "@/lib/storageImages"
+import { getCatalogueStorageImageUrl,getEditorStorageImageUrl } from "@/lib/storageImages"
 
 type StorageImageDisplayVariant = "author-portrait" | "collection-cover" | "editor-preview"
 
@@ -13,6 +13,7 @@ type StorageImageDisplayProps = {
   caption?: string | null
   title: string
   variant?: StorageImageDisplayVariant
+  scope?: "catalogue" | "editor"
 }
 
 function getVariantClassName(variant: StorageImageDisplayVariant) {
@@ -27,9 +28,10 @@ export default function StorageImageDisplay({
   caption,
   title,
   variant = "editor-preview",
+  scope = variant==="editor-preview"?"editor":"catalogue",
 }: StorageImageDisplayProps) {
   const [hasImageError, setHasImageError] = useState(false)
-  const imageUrl = getPublicStorageImageUrl(imagePath)
+  const imageUrl = scope==="editor"?getEditorStorageImageUrl(imagePath):getCatalogueStorageImageUrl(imagePath)
   const shouldShowImage = Boolean(imageUrl) && !hasImageError
 
   return (
@@ -38,6 +40,7 @@ export default function StorageImageDisplay({
         {shouldShowImage && imageUrl ? (
           <Image
             src={imageUrl}
+            unoptimized={scope==="editor"}
             alt={alt?.trim() || title}
             fill
             sizes={

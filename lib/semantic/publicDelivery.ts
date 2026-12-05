@@ -1,4 +1,6 @@
-import type { SemanticPageUnit } from "./model";
+import type { SemanticPageUnit, SemanticRevision } from "./model";
+import { selectEditorialEdition } from "./editionProjection";
+import { getSemanticPageUnits } from "./readerProjection";
 
 /** A heading is a single display unit, never its entire source subtree.
  * This projection is for public delivery only; QA and sealed revisions stay intact.
@@ -54,4 +56,27 @@ export function limitSemanticPreviewUnits(
     remaining -= size;
   }
   return selected;
+}
+
+/** One shared semantic display selection for the Reader and media authority.
+ * Do not change the preview boundary or the sealed revision in a media route.
+ */
+export function selectPublicSemanticDeliveryUnits(revision: SemanticRevision,isPreview:boolean):SemanticPageUnit[] {
+  const edition=selectEditorialEdition(revision.source.normalized_text);
+  const sourceUnits=getSemanticPageUnits(revision,edition.range)
+    .filter(unit=>unit.kind!=="title_page");
+  return projectPublicReaderUnits(isPreview?limitSemanticPreviewUnits(sourceUnits.slice(0,12)):sourceUnits);
+}
+
+export type PublicSemanticVisual = {
+  anchor_atom_id:string;
+  storage_path:string;
+  caption:string;
+  sha256:string;
+};
+
+export function selectPublicSemanticVisuals(units:readonly SemanticPageUnit[],visuals:readonly PublicSemanticVisual[]):PublicSemanticVisual[] {
+  const ids=new Set(units.flatMap(unit=>unit.source_atom_ids));
+  return visuals.filter(v=>ids.has(v.anchor_atom_id))
+    .map(({anchor_atom_id,storage_path,caption,sha256})=>({anchor_atom_id,storage_path,caption,sha256}));
 }
