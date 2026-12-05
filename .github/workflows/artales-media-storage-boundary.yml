@@ -6,6 +6,7 @@ on:
       - 'ops/sql/artales_media_storage_boundary_v1_SOURCE_ONLY.sql'
       - 'supabase/migrations/*_artales_media_storage_boundary_v1.sql'
       - 'tests/db/artalesMediaStorage*'
+      - 'tests/artalesMediaStorageHttp.mjs'
       - '.github/workflows/artales-media-storage-boundary.yml'
   workflow_dispatch:
 permissions:
@@ -41,3 +42,43 @@ jobs:
         run: |
           test -f ops/sql/artales_media_storage_boundary_v1_SOURCE_ONLY.sql
           bash tests/db/artalesMediaStorageIsolation.sh ops/sql/artales_media_storage_boundary_v1_SOURCE_ONLY.sql
+  storage-http-local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install PostgreSQL client
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Real private Storage API proof on a disposable local Supabase stack
+        env:
+          ARTALES_LOCAL_STORAGE_HTTP_ONLY: '1'
+          SUPABASE_EXPERIMENTAL_STACK: '0'
+        run: |
+          set -euo pipefail
+          repo="$PWD"
+          root="$(mktemp -d "$RUNNER_TEMP/artales-media-http.XXXXXX")"
+          cli() { npm exec --yes --package=supabase@2.122.0 -- supabase "$@"; }
+          cd "$root"
+          cli --version
+          cli init --help >/dev/null
+          cli start --help >/dev/null
+          cli status --help >/dev/null
+          cli init
+          trap 'cd "$root"; cli stop >/dev/null 2>&1 || true' EXIT
+          # Never link or load the repository's historical migrations.
+          # The CLI output includes disposable keys; keep it off public logs.
+          cli start >"$root/start.log" 2>&1 || { echo "Local Supabase start failed"; exit 1; }
+          cli status -o json >"$root/status.json"
+          cd "$repo"
+          ARTALES_LOCAL_SUPABASE_STATUS="$root/status.json" node tests/artalesMediaStorageHttp.mjs
+          cd "$root"
+          cli migration new --help >/dev/null
+          cli migration new artales_media_storage_boundary_v1
+          find supabase/migrations -maxdepth 1 -name '*_artales_media_storage_boundary_v1.sql' -printf 'ARTALES_B2_CANONICAL_FILENAME_CANDIDATE=%f\n'
