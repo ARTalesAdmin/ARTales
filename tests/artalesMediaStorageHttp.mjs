@@ -103,7 +103,7 @@ ok(await service.storage.createBucket("artales-raw-snapshots",{public:false}),"s
 ok(await service.storage.from("artales-raw-snapshots").upload(publicPaths[0],png,{contentType:"image/png"}),"unrelated bucket fixture");
 await rawPublic(privatePaths[0],true,"public bucket raw exposure before policy");
 await download(anonymous,privatePaths[0],true,"authenticated endpoint legacy exposure");
-const source="ops/sql/artales_media_storage_boundary_v1_SOURCE_ONLY.sql";
+const source="supabase/migrations/20261205134641_artales_media_storage_boundary_v1.sql";
 psql(["-1","-f",source]);
 // Verify the exact policy change took effect, without claiming downloads are
 // protected while the bucket is still public. Supabase serves public buckets
