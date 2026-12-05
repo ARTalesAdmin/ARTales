@@ -2204,6 +2204,7 @@ export default function WorkBlocksEditor({
                             }}
                           >
                             <StorageImageDisplay
+                              scope="editor"
                               title={
                                 imageCaption || sourceNote || "Obrázek v díle"
                               }

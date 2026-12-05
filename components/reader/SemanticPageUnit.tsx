@@ -1,6 +1,7 @@
 import type {CSSProperties,ReactNode} from "react";
 import ProtectedProseText from "@/components/reader/ProtectedProseText";
 import SemanticEditionTitlePage from "@/components/reader/SemanticEditionTitlePage";
+import {getEditorStorageImageUrl} from "@/lib/storageImages";
 import type {SemanticNode,SemanticAtom,SemanticPoem,SemanticBlockPresentation,SemanticPageUnit} from "@/lib/semantic/model";
 
 // Source-preserving rendering shared between editorial QA and the published Reader.
@@ -96,24 +97,17 @@ function coreUnitView(u:SemanticPageUnit,terms:readonly string[]=[]):ReactNode {
   return nodeView(u.node,terms);
 }
 
-export type ApprovedSemanticImage={anchor_atom_id:string;storage_path:string;caption:string;sha256:string};
-function publishedImageUrl(path:string){
- if(!/^works\/[a-f0-9-]{36}\/inline\/[a-f0-9-]{36}\.(png|jpg|webp)$/.test(path))return null;
- const base=process.env.NEXT_PUBLIC_SUPABASE_URL;
- if(!base||!/^https:\/\//.test(base))return null;
- return base.replace(/\/$/,"")+"/storage/v1/object/public/artales-images/"+
-  path.split("/").map(encodeURIComponent).join("/");
-}
+export type ApprovedSemanticImage={anchor_atom_id:string;storage_path:string;caption:string;sha256:string;delivery_url?:string|null};
 export function unitView(u:SemanticPageUnit,terms:readonly string[]=[],visuals:readonly ApprovedSemanticImage[]=[]):ReactNode{
  const content=coreUnitView(u,terms);
  if(!visuals.length||!u.source_atom_ids.length)return content;
  const illustrations=visuals.filter(image=>u.source_atom_ids.includes(image.anchor_atom_id));
  if(!illustrations.length)return content;
  return <>{content}{illustrations.map((image)=>{
-  const url=publishedImageUrl(image.storage_path);
+  const url=image.delivery_url===undefined?getEditorStorageImageUrl(image.storage_path):image.delivery_url;
   if(!url)return null;
   return <figure key={image.storage_path} className="semantic-reader__illustration">
-   {/* eslint-disable-next-line @next/next/no-img-element -- reviewed public Storage asset */}
+   {/* eslint-disable-next-line @next/next/no-img-element -- session-authorized Storage asset; never shared optimizer */}
    <img src={url} alt={image.caption||"Ilustrace díla"} loading="lazy"/>
    {image.caption?<figcaption>{image.caption}</figcaption>:null}
   </figure>;

@@ -4,7 +4,7 @@ import {useRouter} from "next/navigation";
 import {createClient} from "@/lib/supabase/client";
 import {saveCandidateCover,listCandidateCoverUploads} from "@/app/member/editorial-detail/[candidateId]/actions";
 import {ARTALES_IMAGES_BUCKET,ARTALES_IMAGE_MAX_UPLOAD_BYTES,
- isAllowedArtalesImageMimeType,getExtensionFromMimeType,getPublicStorageImageUrl} from "@/lib/storageImages";
+ isAllowedArtalesImageMimeType,getExtensionFromMimeType,getEditorStorageImageUrl} from "@/lib/storageImages";
 
 export default function CandidateCoverInput({candidateId,title,initialPath="",initialAlt="",initialCaption="",showAdvanced=false}:{
  candidateId:string;title:string;initialPath?:string;initialAlt?:string;initialCaption?:string;showAdvanced?:boolean
@@ -86,7 +86,7 @@ export default function CandidateCoverInput({candidateId,title,initialPath="",in
     {existing.map(p=><label key={p} style={{display:"block",marginBottom:8}}>
       <input type="radio" name="existingCoverPath" checked={path===p}
        onChange={()=>{setPath(p);setPendingFile(null);if(input.current)input.current.value="";setProblem(false);setMessage("Vybrána dříve nahraná obálka.");}}/>
-      {" "}<img src={getPublicStorageImageUrl(p)??""} alt="Náhled uložené obálky"
+      {" "}<img src={getEditorStorageImageUrl(p)??""} alt="Náhled uložené obálky"
        width={52} height={68} style={{objectFit:"contain",verticalAlign:"middle",marginInline:8}}/>
       {p.split("/").at(-1)}
     </label>)}

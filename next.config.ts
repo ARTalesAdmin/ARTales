@@ -1,8 +1,3 @@
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseHostname = supabaseUrl
-  ? new URL(supabaseUrl).hostname
-  : "**.supabase.co";
-
 const nextConfig = {
   experimental: {
     serverActions: {
@@ -13,13 +8,24 @@ const nextConfig = {
     },
   },
   images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: supabaseHostname,
-        pathname: "/storage/v1/object/public/artales-images/**",
-      },
+    // No raw Storage URL or private media route is optimizer-admissible.
+    // Only session-independent catalogue images and bundled static assets.
+    localPatterns: [
+      { pathname: "/api/media/catalogue" },
+      { pathname: "/brand/**", search: "" },
+      { pathname: "/icons/**", search: "" },
+      { pathname: "/_next/static/media/**", search: "" },
+      { pathname: "/app-icon-192x192.png", search: "" },
+      { pathname: "/app-icon-512x512.png", search: "" },
+      { pathname: "/apple-touch-icon.png", search: "" },
+      { pathname: "/apple-touch-icon-180x180.png", search: "" },
+      { pathname: "/favicon-16x16.png", search: "" },
+      { pathname: "/favicon-32x32.png", search: "" },
+      { pathname: "/favicon-48x48.png", search: "" },
+      { pathname: "/favicon.svg", search: "" },
     ],
+    remotePatterns: [],
+    minimumCacheTTL: 60,
   },
 };
 

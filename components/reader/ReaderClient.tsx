@@ -818,6 +818,7 @@ export default function ReaderClient({
         ) : null}
 
         <WorkContentRenderer
+          imageAccess={editorPreview?{scope:"editor"}:{scope:"reader",slug,mode}}
           blocks={page?.blocks ?? []}
           legacyStyles={legacyStyles}
           fallbackContent={page?.blocks.length ? null : fallbackContent}
@@ -952,6 +953,7 @@ export default function ReaderClient({
               <header className="artales-reader__page-header"><span>{title}</span><span>1</span></header>
               <div className="artales-reader__page-content">
                 <WorkContentRenderer
+                  imageAccess={editorPreview?{scope:"editor"}:{scope:"reader",slug,mode}}
                   blocks={fragments}
                   legacyStyles={legacyStyles}
                   formatPreset={settings.density === "compact" ? "readerCompact" : "readerComfort"}
