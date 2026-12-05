@@ -32,17 +32,6 @@ export function normalizeStoragePath(path?: string | null): string | null {
   return trimSlashes(trimmed)
 }
 
-export function getPublicStorageImageUrl(path?: string | null): string | null {
-  const normalizedPath = normalizeStoragePath(path)
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-
-  if (!normalizedPath || !supabaseUrl) return null
-
-  return `${supabaseUrl.replace(/\/+$/, "")}/storage/v1/object/public/${ARTALES_IMAGES_BUCKET}/${encodeURI(
-    normalizedPath
-  )}`
-}
-
 /** Delivery accepts exact keys and historical URLs from our own Storage
  * origin. These helpers never return a raw public Storage URL.
  */

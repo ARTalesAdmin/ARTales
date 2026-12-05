@@ -42,6 +42,10 @@ self.addEventListener("fetch", (event) => {
   // `cache: no-store`; keeping it out of Cache Storage is an extra safeguard.
   if (url.pathname === "/version.json") return;
 
+  // Protected media must always follow network authorization and HTTP cache
+  // headers. Never add media or optimized image responses to offline Cache Storage.
+  if (url.pathname.startsWith("/api/media/") || url.pathname === "/_next/image") return;
+
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).catch(() => caches.match("/offline.html"))

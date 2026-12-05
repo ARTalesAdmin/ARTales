@@ -140,3 +140,23 @@ test("public catalogue endpoint uses a sessionless exact reference boundary",()=
   assert.doesNotMatch(route,/getCurrentProfile|createAdminClient|supabase\/server|cookies\(/);
   assert.ok(route.indexOf("if (!await isPublicCatalogueAsset")<route.indexOf("deliverImage(db,request.path,true)"));
 });
+
+test("public image optimizer cannot resolve session-scoped media",()=>{
+  const config=read("next.config.ts");
+  assert.match(config,/pathname: "\/api\/media\/catalogue"/);
+  assert.doesNotMatch(config,/pathname: "\/api\/media\/image|pathname: "\/\*\*|object\/public\/artales-images/);
+  assert.match(config,/remotePatterns: \[\]/);
+  assert.match(config,/minimumCacheTTL: 60/);
+  assert.match(read("proxy.ts"),/pathname==="\/api\/media\/catalogue"\) return NextResponse.next\(\)/);
+  assert.match(read("public/sw.js"),/pathname.startsWith\("\/api\/media\/"\).*pathname === "\/_next\/image"\) return;/);
+  assert.match(read("components/work/WorkCoverImage.tsx"),/unoptimized=\{scope==="editor"\}/);
+  assert.match(read("components/media/StorageImageDisplay.tsx"),/unoptimized=\{scope==="editor"\}/);
+  assert.match(read("components/editor/WorkEditorForm.tsx"),/<WorkCoverImage\s+scope="editor"/);
+  assert.match(read("components/media/EditorialImageUploadField.tsx"),/<StorageImageDisplay\s+scope="editor"/);
+  assert.match(read("components/editor/WorkBlocksEditor.tsx"),/<StorageImageDisplay\s+scope="editor"/);
+  assert.match(read("components/editor/CandidateCoverInput.tsx"),/getEditorStorageImageUrl\(p\)/);
+  const legacy=read("components/reader/ReaderClient.tsx");
+  assert.equal((legacy.match(/imageAccess=\{editorPreview\?\{scope:"editor"\}:\{scope:"reader",slug,mode\}\}/g)??[]).length,2);
+  assert.match(read("components/reader/SemanticPublicReader.tsx"),/delivery_url:getReaderStorageImageUrl/);
+  assert.doesNotMatch(read("lib/storageImages.ts"),/function getPublicStorageImageUrl/);
+});
