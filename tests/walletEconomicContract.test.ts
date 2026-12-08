@@ -1,0 +1,34 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parseWalletTotals, readGrantOutcome } from "../lib/walletEconomicContract";
+const valid = {ok:true,at_credit_balance:"1101",member_unlock_balance:"1102",gifted_at:"3",patronage_total_at:"204",membership:null};
+test("wallet reads require complete exact safe aggregates", () => {
+  assert.deepEqual(parseWalletTotals(valid), {creditBalance:1101,memberUnlockBalance:1102,giftedAt:3,patronageTotalAt:204,membership:null});
+  for (const bad of [null, {}, {...valid,ok:false}, {...valid,at_credit_balance:0}, {...valid,at_credit_balance:"-1"},
+    {...valid,member_unlock_balance:"9007199254740992"}, {...valid,gifted_at:null}, {...valid,membership:undefined}]) {
+    assert.throws(() => parseWalletTotals(bad));
+  }
+  const m = {starts_at:"2026-12-08T00:00:00Z",expires_at:null,metadata:{plan:"basic"}};
+  assert.deepEqual(parseWalletTotals({...valid,membership:m}).membership,m);
+});
+test("grant and review results fail closed on false, malformed or conflicting outcomes", () => {
+  const id="c2400000-0000-4000-8000-000000000002";
+  assert.deepEqual(readGrantOutcome({ok:true,code:"already_granted",entitlement_id:id},["granted","already_granted"],"entitlement_id"),{code:"already_granted",id});
+  for (const bad of [{ok:false,code:"approved",request_id:id},{ok:true,code:"request_already_reviewed",request_id:id},{ok:true,code:"approved",request_id:"unknown"}]) {
+    assert.throws(() => readGrantOutcome(bad,["approved"],"request_id"));
+  }
+});
+test("internal grant paths are RPC-only and balances no longer sum truncated ledger reads", () => {
+  const read=(path:string)=>readFileSync(path,"utf8");
+  const action=read("app/member/entitlements/actions.ts");
+  assert.doesNotMatch(action,/\.from\("reader_entitlement_requests"\)/);
+  assert.match(action,/\.rpc\("artales_review_entitlement_request"/);
+  assert.match(action,/\.rpc\("artales_request_online_read_grant"/);
+  assert.doesNotMatch(action,/\.or\(/);
+  const entitlements=read("lib/entitlements.ts");
+  assert.match(entitlements,/\.rpc\("artales_grant_manual_online_read"/);
+  assert.doesNotMatch(entitlements,/\.from\("reader_credit_ledger"\)/);
+  for (const path of ["lib/readerMembership.ts","lib/readerCommerce.ts","lib/entitlements.ts"]) assert.match(read(path),/readWalletTotals\(/);
+  assert.doesNotMatch(read("lib/readerMembership.ts"),/\.from\("reader_(?:credit|member_unlock)_ledger"\)/);
+});

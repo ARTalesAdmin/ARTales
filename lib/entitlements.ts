@@ -1,6 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { GalleryWorkItem } from "@/lib/dbWorks";
+import { readWalletTotals } from "@/lib/walletEconomicServer";
+import { readGrantOutcome } from "@/lib/walletEconomicContract";
 
 export type ReaderEntitlementType =
   | "online_read"
@@ -283,20 +285,7 @@ export type CreditUnlockResult =
   | { status: "error"; message: string };
 
 export async function getAtCreditBalance(userId: string) {
-  const admin = createAdminClient();
-
-  const { data, error } = await admin
-    .from("reader_credit_ledger")
-    .select("amount")
-    .eq("user_id", userId)
-    .eq("credit_type", "at_credit");
-
-  if (error) {
-    console.error("AT credit balance check failed:", error);
-    return 0;
-  }
-
-  return (data ?? []).reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
+  return (await readWalletTotals(userId)).creditBalance;
 }
 
 export async function unlockOnlineReadWithCredit(params: {
@@ -411,10 +400,7 @@ export async function getReaderLibrarySummary(
       .from("reader_library_items")
       .select("item_type", { count: "exact", head: false })
       .eq("user_id", userId),
-    supabase
-      .from("reader_credit_ledger")
-      .select("amount")
-      .eq("user_id", userId),
+    readWalletTotals(userId),
     getWelcomeUnlockStatus(userId),
   ]);
 
@@ -422,11 +408,9 @@ export async function getReaderLibrarySummary(
     console.error("Library entitlement summary failed:", entitlements.error);
   if (libraryItems.error)
     console.error("Library item summary failed:", libraryItems.error);
-  if (credits.error) console.error("Credit summary failed:", credits.error);
 
   const entitlementRows = entitlements.data ?? [];
   const itemRows = libraryItems.data ?? [];
-  const creditRows = credits.data ?? [];
 
   return {
     onlineEntitlements: entitlementRows.filter(
@@ -440,10 +424,7 @@ export async function getReaderLibrarySummary(
     ).length,
     savedItems: itemRows.filter((row) => row.item_type === "saved").length,
     recentItems: itemRows.filter((row) => row.item_type === "recent").length,
-    atCreditBalance: creditRows.reduce(
-      (sum, row) => sum + Number(row.amount ?? 0),
-      0,
-    ),
+    atCreditBalance: credits.creditBalance,
     welcomeUnlockAvailable: welcome.available,
     welcomeUnlockUsed: welcome.used,
   };
@@ -714,66 +695,15 @@ export async function grantOnlineReadEntitlement(params: {
   grantedByUserId?: string | null;
   note?: string | null;
 }) {
-  const admin = createAdminClient();
-
-  const now = new Date().toISOString();
-
-  const { data: existing, error: loadError } = await admin
-    .from("reader_entitlements")
-    .select("id")
-    .eq("user_id", params.userId)
-    .eq("work_id", params.workId)
-    .eq("entitlement_type", "online_read")
-    .maybeSingle();
-
-  if (loadError) {
-    throw new Error(
-      `Failed to inspect online read entitlement: ${loadError.message}`,
-    );
+  if ((params.source && params.source !== "manual_grant") || !params.grantedByUserId) {
+    throw new Error("Manual grant requires explicit admin actor");
   }
-
-  if (existing?.id) {
-    const { error } = await admin
-      .from("reader_entitlements")
-      .update({
-        source: params.source ?? "manual_grant",
-        granted_by_user_id: params.grantedByUserId ?? null,
-        note: params.note ?? null,
-        is_active: true,
-        updated_at: now,
-      })
-      .eq("id", existing.id);
-
-    if (error) {
-      throw new Error(
-        `Failed to update online read entitlement: ${error.message}`,
-      );
-    }
-
-    return existing.id as string;
-  }
-
-  const { data, error } = await admin
-    .from("reader_entitlements")
-    .insert({
-      user_id: params.userId,
-      work_id: params.workId,
-      entitlement_type: "online_read",
-      source: params.source ?? "manual_grant",
-      granted_by_user_id: params.grantedByUserId ?? null,
-      note: params.note ?? null,
-      is_active: true,
-    })
-    .select("id")
-    .single();
-
-  if (error) {
-    throw new Error(
-      `Failed to grant online read entitlement: ${error.message}`,
-    );
-  }
-
-  return String(data.id);
+  const { data, error } = await createAdminClient().rpc("artales_grant_manual_online_read", {
+    p_actor_id: params.grantedByUserId, p_user_id: params.userId, p_work_id: params.workId,
+    p_note: params.note ?? null,
+  });
+  if (error) throw new Error("Manual grant RPC failed");
+  return readGrantOutcome(data, ["granted", "already_granted"], "entitlement_id");
 }
 
 export async function matchesPublishedWork(slug: string, workId: string) {

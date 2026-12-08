@@ -6,6 +6,10 @@ on:
       - 'tests/db/artalesEconomicRpc*'
       - 'lib/entitlements.ts'
       - 'lib/readerMembership.ts'
+      - 'lib/readerCommerce.ts'
+      - 'lib/walletEconomic*.ts'
+      - 'tests/walletEconomicContract.test.ts'
+      - 'app/member/entitlements/**'
       - 'lib/memberPricebook.ts'
       - 'app/account/credits/**'
       - 'app/account/membership/**'
@@ -109,6 +113,11 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2bVerification.sql
           bash tests/db/artalesEconomicRpcC2bConcurrency.sh
           sha256sum tests/db/artalesEconomicRpcC2bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2cFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2cCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2cVerification.sql
+          bash tests/db/artalesEconomicRpcC2cConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2cCandidate.sql
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true
@@ -127,15 +136,17 @@ jobs:
       - run: npx tsc --noEmit
       - name: Scoped lint
         run: npx eslint lib/economicRequest.ts lib/readerMembership.ts lib/entitlements.ts app/account/credits/actions.ts app/account/credits/page.tsx app/account/membership/actions.ts app/account/membership/page.tsx 'app/account/credit-unlock/[slug]/actions.ts' 'app/account/unlock/[slug]/actions.ts'
+      - name: C2c wallet and entitlement adapters lint
+        run: npx eslint lib/walletEconomicContract.ts lib/walletEconomicServer.ts lib/readerCommerce.ts app/member/entitlements/actions.ts app/member/entitlements/page.tsx tests/walletEconomicContract.test.ts
       - name: Reporting lint
         run: npx eslint lib/economicReporting.ts lib/economicReportingServer.ts lib/purchases.ts app/member/admin/economics/page.tsx app/member/admin/economics/export/route.ts app/member/admin/dashboard/page.tsx app/member/admin/dashboard/export/route.ts app/member/admin/payments/page.tsx tests/economicReporting.test.ts
       - name: QR adapter lint
         run: npx eslint lib/manualQrEconomicContract.ts lib/manualQrAdmin.ts lib/manualQrPayments.ts tests/manualQrEconomicContract.test.ts app/member/admin/payments/actions.ts app/member/admin/payments/page.tsx app/checkout/credits/actions.ts app/checkout/credits/page.tsx app/checkout/support/actions.ts app/checkout/support/page.tsx app/checkout/qr/actions.ts app/checkout/qr/page.tsx 'app/api/payments/qr/[orderId]/route.ts'
-      - run: npx tsx --test tests/economicRequest.test.ts tests/economicReporting.test.ts tests/manualQrEconomicContract.test.ts
+      - run: npx tsx --test tests/economicRequest.test.ts tests/economicReporting.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts
       - name: QR writer boundary
         run: |
           if grep -En '\.(insert|update|upsert|delete)\(' lib/manualQrAdmin.ts lib/manualQrPayments.ts; then echo 'Unexpected direct QR write'; exit 1; fi
           if git grep -n -E 'markManualQrOrderPaid|markManualQrPaymentPaidAction' -- '*.ts' '*.tsx'; then echo 'Legacy staged confirmation remains'; exit 1; fi
       - name: Inspect economic server call sites
         run: |
-          git grep -n -E 'activateMembershipWithCredits|grantWelcomeUnlock|hasUsedWelcomeUnlock|artales_gift_reader_credit|unlockOnlineReadWithCredit' -- '*.ts' '*.tsx'
+          git grep -n -E 'activateMembershipWithCredits|grantWelcomeUnlock|hasUsedWelcomeUnlock|artales_gift_reader_credit|unlockOnlineReadWithCredit|grantOnlineReadEntitlement|artales_read_wallet_totals|reader_entitlement_requests|reader_credit_ledger|reader_member_unlock_ledger|reader_entitlements' -- '*.ts' '*.tsx'
