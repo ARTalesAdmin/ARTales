@@ -1128,8 +1128,8 @@ begin
         return jsonb_build_object('ok',false,'code','invalid_extension'); end if;
       v_due:=p_observed_at;
     elsif p_kind='review_completed' then
-      if exists(select 1 from artales_economic_private.membership_pauses p where p.case_id=c.id
-        and not exists(select 1 from artales_economic_private.membership_resumptions r where r.pause_id=p.id)) then
+      if exists(select 1 from artales_economic_private.membership_pauses mp where mp.case_id=c.id
+        and not exists(select 1 from artales_economic_private.membership_resumptions mr where mr.pause_id=mp.id)) then
         return jsonb_build_object('ok',false,'code','membership_pause_open'); end if;
       if not artales_economic_private.care_case_economically_closed(c.id) then
         return jsonb_build_object('ok',false,'code','economic_case_open'); end if;

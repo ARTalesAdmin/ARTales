@@ -51,7 +51,8 @@ export default async function CareTaskPage({params,searchParams}:{params:Promise
       {t.state!=="review_completed"?<section className="artales-member-panel"><h2>Další vývoj</h2>
         {t.state!=="reply_received"?<EventForm task={t} kind="contact_failed" description="Kontakt selhal nebo bylo oznámení nedoručitelné. Případ zůstává k posouzení."/>:null}
         <EventForm task={t} kind="reply_received" description="Eviduji skutečné přijetí odpovědi. Tento záznam sám o sobě není souhlas s odečtem ani vypořádáním."/>
-        {t.economicClosed?<EventForm task={t} kind="review_completed" description="Ekonomický případ je vyřešen a administrativní práci lze uzavřít."/>:null}
+        {t.economicClosed&&t.membershipPending?<p role="status">Platba je vypořádána, ale členství ještě není obnoveno. <Link href={`/member/admin/payments/corrections/${t.caseId}`}>Dokončit členství</Link></p>:null}
+        {t.economicClosed&&!t.membershipPending?<EventForm task={t} kind="review_completed" description="Ekonomický případ je vyřešen a administrativní práci lze uzavřít."/>:null}
       </section>:null}
       <section className="artales-member-panel"><h2>Historie (nejvýše 100 nejnovějších záznamů)</h2>
         {t.events.map(e=><article key={e.id}><p><strong>{e.revision}. {careLabels[e.kind]}</strong> · {careDate(e.recordedAt)}</p>

@@ -7,9 +7,9 @@ import {chooseReconciliationAction} from "./actions";
 export const dynamic="force-dynamic";
 const labels={
  cs:{alternative_at:"Použít jiné AT",replacement_payment:"Zaplatit znovu",unwind_review:"Zrušit dotčené nákupy",
- awaiting_choice:"Čeká na vaše rozhodnutí",recorded:"Čeká na potvrzení ARTales",stale:"Čeká na aktualizaci",closed:"Vyřešeno"},
+ awaiting_choice:"Čeká na vaše rozhodnutí",recorded:"Čeká na potvrzení ARTales",stale:"Čeká na aktualizaci",closed:"Platba vyřešena"},
  en:{alternative_at:"Use other AT",replacement_payment:"Make a new payment",unwind_review:"Cancel affected purchases",
- awaiting_choice:"Awaiting your decision",recorded:"Awaiting ARTales confirmation",stale:"Awaiting an update",closed:"Resolved"},
+ awaiting_choice:"Awaiting your decision",recorded:"Awaiting ARTales confirmation",stale:"Awaiting an update",closed:"Payment resolved"},
 };
 function OfferCard({offer:f,available,locale}:{offer:Offer;available:number;locale:"cs"|"en"}){
  const cs=locale==="cs";const t=labels[locale];
@@ -24,6 +24,7 @@ function OfferCard({offer:f,available,locale}:{offer:Offer;available:number;loca
  {f.creditFollowup?<p>{cs?`Použili jsme ${f.creditFollowup.settledAtCredit} AT z vašeho účtu.`:`We used ${f.creditFollowup.settledAtCredit} AT from your account.`}</p>:null}
  {f.creditFollowup&&f.creditFollowup.removedAt>0?<p>{cs?`${f.creditFollowup.removedAt} nepoužitých AT z původní platby bylo odečteno.`:`${f.creditFollowup.removedAt} unused AT from the original payment was removed.`}</p>:null}
  {f.paymentFollowup?<p>{cs?`Potvrzená platba: ${money}.`:`Confirmed payment: ${money}.`}</p>:null}
+ {f.status==="closed"&&f.membershipPending?<p role="status">{cs?"Členství je ještě pozastavené. Jeho obnovení vám potvrdíme zvlášť.":"Your membership is still paused. We will confirm its restoration separately."} <Link href="/account/membership">{cs?"Zobrazit členství":"View membership"}</Link></p>:null}
  {f.choice?<p>{cs?"Vaše volba":"Your choice"}: {t[f.choice]}. {f.status==="recorded"?(cs?"Počkejte prosím na naše potvrzení.":"Please wait for our confirmation."):null}</p>:null}
  {f.status==="awaiting_choice"?<><p>{cs?"Dostupné AT":"Available AT"}: {available}</p>
  {choices.map(c=><form action={chooseReconciliationAction} key={c} className="artales-account-actions">

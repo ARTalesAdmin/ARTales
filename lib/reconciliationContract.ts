@@ -16,7 +16,7 @@ export function parseOffer(v:unknown){
  const version=n(r.version);if(version<1)throw new Error("Invalid offer version");
  const paymentFollowup=r.payment_followup===null?null:parsePaymentFollowup(r.payment_followup);
  const creditFollowup=r.credit_followup===null?null:parseCreditFollowup(r.credit_followup);
- if(typeof r.alternative_supported!=="boolean")throw new Error("Invalid alternative AT eligibility");
+ if(typeof r.alternative_supported!=="boolean"||typeof r.membership_pending!=="boolean")throw new Error("Invalid alternative AT eligibility");
  const alternativeAvailable=count(r.alternative_available_at);
  if(creditFollowup&&(paymentFollowup||r.status!=="closed"||r.choice!=="alternative_at"||creditFollowup.settledAtCredit!==consumed||
    creditFollowup.removedAt!==held))throw new Error("Inconsistent credit follow-up");
@@ -25,7 +25,7 @@ export function parseOffer(v:unknown){
  return {id:id(r.id),caseId:id(r.case_id),version,createdAt:date(r.created_at),issued,held,reversed,consumed,
   replacementMinor:r.replacement_minor===null?null:n(r.replacement_minor),currency:r.currency,
   books:n(r.books),memberships:n(r.memberships),memberBooks:n(r.member_books),choice:r.choice as Choice|null,
-  status:r.status as OfferStatus,paymentFollowup,creditFollowup,alternativeAvailable,alternativeSupported:r.alternative_supported,recordedAt:r.recorded_at===null?null:date(r.recorded_at)};
+  status:r.status as OfferStatus,paymentFollowup,creditFollowup,alternativeAvailable,alternativeSupported:r.alternative_supported,membershipPending:r.membership_pending,recordedAt:r.recorded_at===null?null:date(r.recorded_at)};
 }
 export type Offer=ReturnType<typeof parseOffer>;
 export function parseOwnOffers(v:unknown){

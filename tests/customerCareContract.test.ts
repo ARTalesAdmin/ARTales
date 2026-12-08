@@ -20,8 +20,8 @@ test("manual event input uses explicit UTC, rejects invalid date",()=>{
 
 test("queue uses exact counters and database overdue flags, not render-time clock",()=>{
   const id="c4210000-0000-4000-8000-000000000001";
-  const sample={ok:true,open_count:"1101",closed_count:"2",overdue_count:"1",waiting_count:"1",missing_notice_count:"2",unavailable_contact_count:"1",missing_task_count:"0",
-    tasks:[{id,case_id:id,state:"delivery_attested",reason:"payment_failure",review_due_at:"2026-12-01T10:00:00Z",created_at:"2026-11-01T10:00:00Z",revision:3,overdue:true,notice_exists:true,contact_available:true,customer_choice:null}]};
+  const sample={ok:true,open_count:"1101",closed_count:"2",overdue_count:"1",waiting_count:"1",missing_notice_count:"2",unavailable_contact_count:"1",missing_task_count:"0",membership_restore_count:"0",
+    tasks:[{id,case_id:id,state:"delivery_attested",reason:"payment_failure",review_due_at:"2026-12-01T10:00:00Z",created_at:"2026-11-01T10:00:00Z",revision:3,overdue:true,notice_exists:true,contact_available:true,customer_choice:null,membership_ready_to_restore:false}]};
   const q=parseCareQueue(sample);
   assert.equal(q.open,1101);
   assert.equal(q.tasks[0].overdue,true);
@@ -30,4 +30,13 @@ test("queue uses exact counters and database overdue flags, not render-time cloc
   assert.equal(parseCareTaskForCase({ok:true,task_id:id}),id);
   assert.equal(parseCareTaskForCase({ok:true,task_id:null}),null);
   assert.throws(()=>parseCareTaskForCase({ok:false,task_id:id}));
+});
+
+test("membership restoration is a separate open task",()=>{
+ const id="c5400000-0000-4000-8000-000000000001";
+ const data={ok:true,open_count:"1",closed_count:"0",overdue_count:"0",waiting_count:"0",missing_notice_count:"0",unavailable_contact_count:"0",missing_task_count:"0",membership_restore_count:"1",
+  tasks:[{id,case_id:id,state:"reply_received",reason:"payment_failure",review_due_at:null,created_at:"2026-12-08T12:00:00Z",revision:1,overdue:false,notice_exists:true,contact_available:true,customer_choice:"alternative_at",membership_ready_to_restore:true}]};
+ assert.equal(parseCareQueue(data).membershipRestore,1);
+ assert.equal(parseCareQueue(data).tasks[0].membershipReadyToRestore,true);
+ assert.throws(()=>parseCareQueue({...data,membership_restore_count:"2"}));
 });

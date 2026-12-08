@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {parseOffer,parseOwnOffers,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseReconciliationDependencies} from "../lib/reconciliationContract";
 const id="c5100000-0000-4000-8000-000000000001";
 const sample={id,case_id:id,version:1,created_at:"2026-12-08T12:00:00Z",issued_at:5,held_at:4,reversed_at:0,consumed_at:1,
- replacement_minor:500,currency:"EUR",books:1,memberships:0,member_books:0,choice:null,recorded_at:null,status:"awaiting_choice",payment_followup:null,credit_followup:null,alternative_supported:true,alternative_available_at:"3"};
+ replacement_minor:500,currency:"EUR",books:1,memberships:0,member_books:0,choice:null,recorded_at:null,status:"awaiting_choice",payment_followup:null,credit_followup:null,alternative_supported:true,alternative_available_at:"3",membership_pending:false};
 test("immutable offer quantities and response contract",()=>{
  assert.equal(parseOffer(sample).consumed,1);
  assert.throws(()=>parseOffer({...sample,held_at:5}));
@@ -34,4 +34,9 @@ test("alternative AT receipt preserves exact used and removed quantity",()=>{
  assert.equal(parseConfirmedCredit(result,id,id).settledAtCredit,1);
  assert.throws(()=>parseConfirmedCredit({...result,settled_at_credit:0},id,id));
  assert.equal(parseReconciliationDependencies({ok:true,case_id:id,links:[{settlement_case_id:id,original_debit_id:id,entitlement_id:id,allowance_id:null,quantity:1}]},id)[0].quantity,1);
+});
+
+test("a resolved payment can still have an open membership pause",()=>{
+ assert.equal(parseOffer({...sample,status:"closed",membership_pending:true}).membershipPending,true);
+ assert.throws(()=>parseOffer({...sample,membership_pending:undefined}));
 });

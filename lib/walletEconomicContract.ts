@@ -64,3 +64,11 @@ export function readGrantOutcome(value: unknown, allowedCodes: readonly string[]
   }
   return {code: result.code, id: result[idKey] as string};
 }
+
+export function parseEffectiveReaderAccess(value:unknown,userId:string,workId:string){
+ const r=record(value);
+ if(!r||r.ok!==true||r.user_id!==userId||r.work_id!==workId||
+   typeof r.internal_access!=="boolean"||typeof r.direct_access!=="boolean"||typeof r.library_access!=="boolean")
+   throw new Error("Effective access unavailable");
+ return {internalAccess:r.internal_access,directAccess:r.direct_access,libraryAccess:r.library_access};
+}

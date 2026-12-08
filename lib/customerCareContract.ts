@@ -24,24 +24,24 @@ function locale(v:unknown):CareLocale{if(v!=="cs"&&v!=="en")throw new Error("Inv
 export function parseCareQueue(v:unknown){
   const r=row(v);if(r.ok!==true||!Array.isArray(r.tasks)||r.tasks.length>40)throw new Error("Care queue unavailable");
   const open=count(r.open_count),closed=count(r.closed_count),overdue=count(r.overdue_count),waiting=count(r.waiting_count);
-  const missingNotice=count(r.missing_notice_count),unavailableContact=count(r.unavailable_contact_count),missingTask=count(r.missing_task_count);
-  if(overdue>open||waiting>open||missingNotice>open||unavailableContact>open)throw new Error("Invalid care counters");
-  return {open,closed,overdue,waiting,missingNotice,unavailableContact,missingTask,tasks:r.tasks.map(value=>{
+  const missingNotice=count(r.missing_notice_count),unavailableContact=count(r.unavailable_contact_count),missingTask=count(r.missing_task_count),membershipRestore=count(r.membership_restore_count);
+  if(overdue>open||waiting>open||missingNotice>open||unavailableContact>open||membershipRestore>open)throw new Error("Invalid care counters");
+  return {open,closed,overdue,waiting,missingNotice,unavailableContact,missingTask,membershipRestore,tasks:r.tasks.map(value=>{
     const t=row(value);
-    if(typeof t.overdue!=="boolean"||typeof t.notice_exists!=="boolean"||typeof t.contact_available!=="boolean")throw new Error("Invalid care flags");
+    if(typeof t.overdue!=="boolean"||typeof t.notice_exists!=="boolean"||typeof t.contact_available!=="boolean"||typeof t.membership_ready_to_restore!=="boolean")throw new Error("Invalid care flags");
     const dueAt=optionalDate(t.review_due_at);
     if(t.overdue&&!dueAt)throw new Error("Overdue without review date");
-    return {id:id(t.id),caseId:id(t.case_id),state:state(t.state),reason:str(t.reason),dueAt,overdue:t.overdue,customerChoice:customerChoice(t.customer_choice),
+    return {id:id(t.id),caseId:id(t.case_id),state:state(t.state),reason:str(t.reason),dueAt,overdue:t.overdue,customerChoice:customerChoice(t.customer_choice),membershipReadyToRestore:t.membership_ready_to_restore,
       noticeExists:t.notice_exists,contactAvailable:t.contact_available,createdAt:date(t.created_at),revision:rev(t.revision)};})};
 }
 export function parseCareDetail(v:unknown,taskId:string){
   const r=row(v);if(r.ok!==true||r.task_id!==taskId||!Array.isArray(r.events)||r.events.length>100||
-    typeof r.draft_recipient_matches!=="boolean"||typeof r.economic_closed!=="boolean")throw new Error("Care task unavailable");
+    typeof r.draft_recipient_matches!=="boolean"||typeof r.economic_closed!=="boolean"||typeof r.membership_pending!=="boolean")throw new Error("Care task unavailable");
   const draftLocale=r.draft_locale===null?null:locale(r.draft_locale);
   if(draftLocale===null?r.draft_template_version!==null:r.draft_template_version!==1)throw new Error("Invalid care template");
   return {id:id(r.task_id),caseId:id(r.case_id),reason:str(r.reason),state:state(r.state),revision:rev(r.revision),
     dueAt:optionalDate(r.review_due_at),customerChoice:customerChoice(r.customer_choice),preferredLocale:locale(r.preferred_locale),draftLocale,recipient:optional(r.recipient),
-    draftRecipientMatches:r.draft_recipient_matches,economicClosed:r.economic_closed,
+    draftRecipientMatches:r.draft_recipient_matches,economicClosed:r.economic_closed,membershipPending:r.membership_pending,
     events:r.events.map(value=>{const e=row(value);if(!isCareKind(e.kind))throw new Error("Invalid care event");return {
       id:id(e.id),revision:rev(e.revision),kind:e.kind,actorId:id(e.actor_id),evidenceRef:optional(e.evidence_ref),
       observedAt:optionalDate(e.observed_at),locale:e.locale===null?null:locale(e.locale),recordedAt:date(e.recorded_at),

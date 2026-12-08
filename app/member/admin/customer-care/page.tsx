@@ -16,6 +16,7 @@ export default async function CustomerCarePage({searchParams}:{searchParams?:Pro
       <Link className="artales-button-secondary" href="/member/admin/dashboard">Dashboard</Link></div>
     {!queue?<p role="alert">Úkoly se nepodařilo načíst. Počty nejsou dostupné.</p>:<>
       <section className="artales-member-panel"><p>Otevřeno: <strong>{queue.open}</strong> · Čeká na kontakt/odpověď: <strong>{queue.waiting}</strong> · Po termínu posouzení: <strong>{queue.overdue}</strong> · Uzavřeno: <strong>{queue.closed}</strong></p>
+        <p>Čeká na obnovení členství: <strong>{queue.membershipRestore}</strong></p>
         <p>Bez zprávy v Inboxu: {queue.missingNotice} · Nedostupný kontakt: {queue.unavailableContact}</p>
         {queue.missingTask>0?<p role="alert">Ekonomické případy bez úkolu: {queue.missingTask}. Vyžadují kontrolu.</p>:null}
         <div className="artales-account-actions artales-account-actions--inline">
@@ -23,7 +24,7 @@ export default async function CustomerCarePage({searchParams}:{searchParams?:Pro
           <Link className="artales-button-secondary" href="/member/admin/customer-care?status=closed">Uzavřené</Link>
         </div></section>
       {queue.tasks.length===0?<p>Na této stránce nejsou {closed?"uzavřené":"otevřené"} úkoly.</p>:queue.tasks.map(task=><article key={task.id} className="artales-member-panel">
-        <h2>{task.customerChoice&&!closed?"Zpracovat zákaznické rozhodnutí":careLabels[task.state]}</h2><p>{task.reason} · případ {task.caseId}</p>
+        <h2>{task.membershipReadyToRestore&&!closed?"Obnovit členství":task.customerChoice&&!closed?"Zpracovat zákaznické rozhodnutí":careLabels[task.state]}</h2><p>{task.reason} · případ {task.caseId}</p>
         <p>Termín posouzení: {careDate(task.dueAt)}{task.overdue?" · Po termínu – prověřit":""}</p>
         {!closed&&!task.noticeExists?<p>Inbox oznámení zatím nevytvořeno.</p>:null}
         {!closed&&!task.contactAvailable?<p>Kontakt nedostupný – individuální posouzení.</p>:null}

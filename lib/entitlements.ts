@@ -2,7 +2,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { GalleryWorkItem } from "@/lib/dbWorks";
 import { readWalletTotals } from "@/lib/walletEconomicServer";
-import { readGrantOutcome } from "@/lib/walletEconomicContract";
+import { readGrantOutcome, parseEffectiveReaderAccess } from "@/lib/walletEconomicContract";
+import { getCurrentUser } from "@/lib/auth";
 
 export type ReaderEntitlementType =
   | "online_read"
@@ -307,18 +308,30 @@ export async function unlockOnlineReadWithCredit(params: {
   return { status: "error", message: result.code ?? "Credit unlock failed." };
 }
 
+// All paid-reader and full-media requests share one DB snapshot. Bind the
+// service-only lookup to the verified session, never to a form-supplied ID.
+async function readEffectiveReaderAccess(userId: string, workId: string) {
+  try {
+    const user = await getCurrentUser();
+    if (!user || user.id !== userId) return null;
+    const { data, error } = await createAdminClient().rpc("artales_read_effective_reader_access", {
+      p_user_id: user.id, p_work_id: workId,
+    });
+    if (error) return null;
+    return parseEffectiveReaderAccess(data, user.id, workId);
+  } catch {
+    return null;
+  }
+}
+
 export async function canReadWorkOnline(
   userId: string | null | undefined,
   workId: string,
 ) {
   if (!userId) return false;
 
-  const [hasDirectEntitlement, hasLibraryMembership] = await Promise.all([
-    hasOnlineReadEntitlement(userId, workId),
-    hasActiveLibraryMembership(userId),
-  ]);
-
-  return hasDirectEntitlement || hasLibraryMembership;
+  const access = await readEffectiveReaderAccess(userId, workId);
+  return Boolean(access && (access.directAccess || access.libraryAccess));
 }
 
 export async function isWorkSavedForUser(userId: string, workId: string) {
@@ -830,13 +843,6 @@ export async function canOpenFullReader(
 ) {
   if (!profile || profile.is_active !== true) return false;
 
-  if (
-    profile.role === "admin" ||
-    profile.role === "editor" ||
-    profile.role === "member"
-  ) {
-    return true;
-  }
-
-  return canReadWorkOnline(profile.id, workId);
+  const access = await readEffectiveReaderAccess(profile.id, workId);
+  return Boolean(access && (access.internalAccess || access.directAccess || access.libraryAccess));
 }
