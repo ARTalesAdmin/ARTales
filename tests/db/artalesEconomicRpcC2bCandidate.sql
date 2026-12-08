@@ -804,7 +804,7 @@ begin
   elsif (tg_table_name='reader_credit_ledger' and kind='online_unlock_spend')
      or (tg_table_name='reader_member_unlock_ledger' and kind='member_online_unlock_spend') then
     if new.amount<>-1 or entitlement.entitlement_type<>'online_read'
-      or entitlement.source is distinct from case when tg_table_name='reader_credit_ledger' then 'credit_spend' else 'subscription_monthly' end
+      or entitlement.source is distinct from (case when tg_table_name='reader_credit_ledger' then 'credit_spend' else 'subscription_monthly' end)
       or entitlement.work_id::text is distinct from new.metadata->>'work_id'
       or entitlement.expires_at is not null
       or entitlement.starts_at is distinct from (b->>'granted_at')::timestamptz
