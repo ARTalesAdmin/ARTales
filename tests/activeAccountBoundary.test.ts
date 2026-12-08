@@ -58,13 +58,24 @@ test("account mutations retain the active profile guard before privileged work",
 });
 test("payment service entry points retain active identity before service access", () => {
   const source = read("lib/manualQrPayments.ts");
-  for (const name of ["createManualQrOrder", "reportManualQrPaymentSent", "cancelManualQrOrderForUser"]) {
-    const body = source.split(`export async function ${name}(`)[1]?.split("export async function ")[0];
-    assert.ok(body, name);
+  const create = source.split("export async function createManualQrOrder(")[1]?.split("export async function ")[0];
+  const pending = source.split("async function userQrPendingAction(")[1]?.split("export async function ")[0];
+  for (const body of [create,pending]) {
+    assert.ok(body);
     assert.match(body, /await getCurrentProfile\(\)/);
     assert.match(body, /!user \|\| !isActiveProfile\(user\)/);
-    assert.ok(body.indexOf("!isActiveProfile(user)") < body.indexOf("createAdminClient()"), name);
+    assert.ok(body.indexOf("createAdminClient()") >= 0);
+    assert.ok(body.indexOf("!isActiveProfile(user)") < body.indexOf("createAdminClient()"));
+    assert.match(body, /p_(?:user|actor)_id:\s*user\.id/);
   }
+  assert.match(pending!, /\.rpc\("artales_manual_qr_pending_action"/);
+  assert.match(create!, /\.rpc\("artales_create_manual_qr_order"/);
+  const report=source.split("export async function reportManualQrPaymentSent(")[1]?.split("export async function ")[0];
+  const cancel=source.split("export async function cancelManualQrOrderForUser(")[1]?.split("export async function ")[0];
+  assert.ok(report && cancel);
+  assert.match(report, /return userQrPendingAction\(orderId,"user_report"\)/);
+  assert.match(cancel, /return userQrPendingAction\(orderId,"user_cancel"\)/);
+  assert.doesNotMatch(report+cancel,/createAdminClient\(\)/);
 });
 test("notes and QR handlers retain account checks; signout and public locale remain available", () => {
   const notes = read("app/api/reader/notes/route.ts");
@@ -75,7 +86,13 @@ test("notes and QR handlers retain account checks; signout and public locale rem
   }
   const qr = read("app/api/payments/qr/[orderId]/route.ts");
   assert.ok(qr.indexOf("!isActiveProfile(user)") >= 0);
-  assert.ok(qr.indexOf("!isActiveProfile(user)") < qr.indexOf("createAdminClient()"));
+  assert.ok(qr.indexOf("getManualQrOrderSummary(user.id,orderId)") >= 0);
+  assert.ok(qr.indexOf("!isActiveProfile(user)") < qr.indexOf("getManualQrOrderSummary(user.id,orderId)"));
+  assert.doesNotMatch(qr,/createAdminClient\(\)/);
+  const summary=read("lib/manualQrPayments.ts").split("export async function getManualQrOrderSummary(")[1]?.split("async function userQrPendingAction(")[0];
+  assert.ok(summary);
+  assert.match(summary,/\.eq\("user_id", userId\)/);
+  assert.match(summary,/\.eq\("provider", "manual_qr"\)/);
   const locale = read("lib/i18n/actions.ts");
   assert.match(locale, /if \(profile && isActiveProfile\(profile\)\)/);
   assert.ok(locale.indexOf("cookieStore.set(") < locale.indexOf("if (profile && isActiveProfile(profile))"));

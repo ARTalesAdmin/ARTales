@@ -89,6 +89,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcReportingCandidate.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcReportingVerification.sql
           sha256sum tests/db/artalesEconomicRpcReportingCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1bVerification.sql
+          sha256sum tests/db/artalesEconomicRpcC1bCandidate.sql
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true
@@ -114,7 +117,7 @@ jobs:
       - run: npx tsx --test tests/economicRequest.test.ts tests/economicReporting.test.ts tests/manualQrEconomicContract.test.ts
       - name: QR writer boundary
         run: |
-          if grep -En '\\.(insert|update|upsert|delete)\\(' lib/manualQrAdmin.ts lib/manualQrPayments.ts; then echo 'Unexpected direct QR write'; exit 1; fi
+          if grep -En '\.(insert|update|upsert|delete)\(' lib/manualQrAdmin.ts lib/manualQrPayments.ts; then echo 'Unexpected direct QR write'; exit 1; fi
           if git grep -n -E 'markManualQrOrderPaid|markManualQrPaymentPaidAction' -- '*.ts' '*.tsx'; then echo 'Legacy staged confirmation remains'; exit 1; fi
       - name: Inspect economic server call sites
         run: |
