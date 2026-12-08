@@ -113,4 +113,4 @@ begin
 end;
 $$;
 reset role;
-do $ begin raise notice 'PASS: Inbox role separation, active-profile boundary, once-only welcome, no economic effects'; end; $;
+do $$ begin raise notice 'PASS: Inbox role separation, active-profile boundary, once-only welcome, no economic effects'; end; $$;
