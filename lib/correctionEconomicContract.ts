@@ -9,8 +9,10 @@ export type CorrectionDossier = {
   caseId:string; orderId:string; reason:CorrectionReason; originalOutcome:"review_required"|"internal_corrected";
   provenance:"allocated"|"unclassified_history"|"no_proven_emission"; emissionId:string|null;
   issuedAt:number|null; remainingAt:number|null; heldAt:number; allocations:CorrectionAllocation[];
-  resolutionId:string|null; resolution:"dismissed_after_review"|null; reviewReference:string|null;
-  heldAtReleased:number|null; resolvedAt:string|null; canDismiss:boolean;
+  resolutionId:string|null; resolution:"dismissed_after_review"|"replacement_verified"|"remaining_reversed"|null; reviewReference:string|null;
+  heldAtReleased:number|null; resolvedAt:string|null; canDismiss:boolean; canReplace:boolean; canReverse:boolean;
+  replacementAmountMinor:number|null; replacementCurrency:string|null; reversalId:string|null;
+  reversedAtCredit:number|null; unsettledAtCredit:number|null;
 };
 function obj(value:unknown):Record<string,unknown> {
   if (!value || typeof value!=="object" || Array.isArray(value)) throw new Error("Malformed correction evidence");
@@ -31,7 +33,8 @@ export function parseCorrectionDossier(value:unknown,caseId:string):CorrectionDo
   if (d.ok!==true || d.case_id!==caseId || d.external_refund!=="not_performed" || !isCorrectionReason(d.reason)
     || (d.original_outcome!=="review_required" && d.original_outcome!=="internal_corrected")
     || (d.provenance!=="allocated" && d.provenance!=="unclassified_history" && d.provenance!=="no_proven_emission")
-    || (d.resolution!==null && d.resolution!=="dismissed_after_review") || typeof d.can_dismiss!=="boolean") throw new Error("Correction dossier unavailable");
+    || (d.resolution!==null && d.resolution!=="dismissed_after_review" && d.resolution!=="replacement_verified" && d.resolution!=="remaining_reversed")
+    || typeof d.can_dismiss!=="boolean" || typeof d.can_replace!=="boolean" || typeof d.can_reverse!=="boolean") throw new Error("Correction dossier unavailable");
   const allocations=array(d.allocations).map(value=>{
     const a=obj(value);
     const result={debitId:id(a.debit_id),source:str(a.source),kind:maybeStr(a.kind),allocatedAt:total(a.allocated_at),debitAt:total(a.debit_at),
@@ -43,7 +46,9 @@ export function parseCorrectionDossier(value:unknown,caseId:string):CorrectionDo
   const result:CorrectionDossier={caseId:id(d.case_id),orderId:id(d.order_id),reason:d.reason,originalOutcome:d.original_outcome,provenance:d.provenance,
     emissionId:maybeId(d.emission_id),issuedAt:maybeTotal(d.issued_at),remainingAt:maybeTotal(d.remaining_at),heldAt:total(d.held_at),allocations,
     resolutionId:maybeId(d.resolution_id),resolution:d.resolution,reviewReference:maybeStr(d.review_reference),heldAtReleased:maybeTotal(d.held_at_released),
-    resolvedAt:maybeStr(d.resolved_at),canDismiss:d.can_dismiss};
+    resolvedAt:maybeStr(d.resolved_at),canDismiss:d.can_dismiss,canReplace:d.can_replace,canReverse:d.can_reverse,
+    replacementAmountMinor:maybeTotal(d.replacement_amount_minor),replacementCurrency:maybeStr(d.replacement_currency),
+    reversalId:maybeId(d.reversal_id),reversedAtCredit:maybeTotal(d.reversed_at_credit),unsettledAtCredit:maybeTotal(d.unsettled_at_credit)};
   if(result.provenance==="allocated"){
     if(!result.emissionId || result.issuedAt===null || result.remainingAt===null || result.remainingAt>result.issuedAt ||
       allocations.reduce((sum,a)=>sum+a.allocatedAt,0)!==result.issuedAt-result.remainingAt || result.heldAt>result.remainingAt)
@@ -51,8 +56,18 @@ export function parseCorrectionDossier(value:unknown,caseId:string):CorrectionDo
   } else if(result.remainingAt!==null || result.heldAt!==0 || allocations.length!==0 ||
     (result.provenance==="no_proven_emission" && (result.emissionId!==null || result.issuedAt!==null))) throw new Error("Unproven allocation");
   if(result.resolution===null ? (result.resolutionId!==null || result.reviewReference!==null || result.heldAtReleased!==null || result.resolvedAt!==null)
-    : (!result.resolutionId || !result.reviewReference || result.heldAtReleased===null || !result.resolvedAt || result.heldAt!==0 || result.canDismiss))
+    : (!result.resolutionId || !result.reviewReference || result.heldAtReleased===null || !result.resolvedAt || result.heldAt!==0 || result.canDismiss || result.canReplace || result.canReverse))
     throw new Error("Inconsistent resolution evidence");
+  if(result.resolution==="replacement_verified"){
+    if(result.reason!=="payment_failure" || !result.replacementAmountMinor || !["CZK","EUR"].includes(result.replacementCurrency??""))
+      throw new Error("Invalid replacement evidence");
+  } else if(result.replacementAmountMinor!==null || result.replacementCurrency!==null) throw new Error("Unexpected replacement evidence");
+  if(result.resolution==="remaining_reversed"){
+    if(!result.reversalId || !result.reversedAtCredit || result.unsettledAtCredit===null || result.issuedAt===null ||
+       result.reversedAtCredit+result.unsettledAtCredit!==result.issuedAt || result.remainingAt!==0 || result.heldAtReleased!==0 ||
+       !result.allocations.some(a=>a.debitId===result.reversalId && a.source==="admin_adjustment" && a.allocatedAt===result.reversedAtCredit))
+      throw new Error("Invalid reversal evidence");
+  } else if(result.reversalId!==null || result.reversedAtCredit!==null || result.unsettledAtCredit!==null) throw new Error("Unexpected reversal evidence");
   return result;
 }
 export function normalizeCorrectionReviewReference(value:unknown):string|null {
@@ -63,4 +78,17 @@ export function parseCorrectionDismissal(value:unknown,caseId:string){
   if(r.ok!==true || r.code!=="dismissed_after_review" || r.case_id!==caseId || r.external_refund!=="not_performed")
     throw new Error("Resolution not confirmed");
   return {resolutionId:id(r.resolution_id),heldAtReleased:total(r.held_at_released)};
+}
+
+export function parseCorrectionSettlement(value:unknown,caseId:string,decision:"replacement_verified"|"remaining_reversed"){
+  const r=obj(value);
+  if(r.ok!==true || r.code!==decision || r.case_id!==caseId || r.external_refund!=="not_performed") throw new Error("Settlement not confirmed");
+  const resolutionId=id(r.resolution_id);
+  const heldAtReleased=total(r.held_at_released);
+  if(decision==="replacement_verified"){
+    if(!total(r.replacement_amount_minor) || !["CZK","EUR"].includes(String(r.replacement_currency))
+      || r.reversal_id!==null || r.reversed_at_credit!==null || r.unsettled_at_credit!==null) throw new Error("Invalid replacement result");
+  }else if(heldAtReleased!==0 || !id(r.reversal_id) || !total(r.reversed_at_credit) || !Number.isSafeInteger(total(r.unsettled_at_credit))
+    || r.replacement_amount_minor!==null || r.replacement_currency!==null) throw new Error("Invalid reversal result");
+  return {resolutionId,heldAtReleased};
 }

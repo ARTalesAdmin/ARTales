@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import { readCorrectionDossier } from "@/lib/correctionEconomicServer";
 import type { CorrectionDossier } from "@/lib/correctionEconomicContract";
-import { dismissCorrectionAction } from "./actions";
+import { dismissCorrectionAction, settleCorrectionAction } from "./actions";
 export const dynamic="force-dynamic";
 export default async function CorrectionDetailPage({params,searchParams}:{
   params:Promise<{caseId:string}>;searchParams?:Promise<Record<string,string|string[]|undefined>>;
@@ -23,10 +23,14 @@ export default async function CorrectionDetailPage({params,searchParams}:{
       <section className="artales-member-panel">
         <h2>Případ {d.caseId}</h2>
         <p>Objednávka: {d.orderId} · důvod: {d.reason}</p>
-        <p>Stav: {d.resolution ? "Uzavřen jako neopodstatněný po posouzení" : d.originalOutcome==="internal_corrected" ? "Interní korekce" : "K posouzení"}</p>
+        <p>Stav: {d.resolution==="dismissed_after_review" ? "Uzavřen jako neopodstatněný po posouzení" :
+          d.resolution==="replacement_verified" ? "Náhradní platba doložena" :
+          d.resolution==="remaining_reversed" ? (d.unsettledAtCredit ? "Částečná korekce · čerpaná hodnota nevyřešena" : "Interní korekce zbývajících AT") : d.originalOutcome==="internal_corrected" ? "Interní korekce" : "K posouzení"}</p>
         <p>Emise: {d.emissionId??"Nedoložená"} · vydáno {d.issuedAt??"?"} AT · zbývá {d.remainingAt??"?"} AT · blokováno {d.heldAt} AT</p>
         {d.provenance!=="allocated" ? <p>Historická alokace není prokázána. Nelze z ní odvodit odebrání hodnoty ani nároků.</p> : null}
         {d.resolution ? <p>Rozhodnutí: {d.resolutionId} · reference {d.reviewReference} · uvolněno {d.heldAtReleased} AT · {d.resolvedAt}</p> : null}
+        {d.resolution==="replacement_verified" ? <p>Doložená náhradní platba: {(d.replacementAmountMinor??0)/100} {d.replacementCurrency}. Bez nové emise AT.</p> : null}
+        {d.resolution==="remaining_reversed" ? <p>Odečteno {d.reversedAtCredit} AT · kompenzační záznam {d.reversalId} · nevyřešené čerpání {d.unsettledAtCredit} AT. Nejde o dluh ani provedenou refundaci.</p> : null}
       </section>
       <section className="artales-member-panel"><h2>Doložené historické čerpání</h2>
         <p>Vazba na nárok neprokazuje, že jej dnes lze odejmout. Čerpání může být financováno i z jiné emise.</p>
@@ -48,7 +52,29 @@ export default async function CorrectionDetailPage({params,searchParams}:{
           <label><input type="checkbox" name="review_attested" value="yes" required/> Potvrzuji, že původní platba je platná a korekční případ je neopodstatněný.</label>
           <button type="submit" className="artales-button-secondary">Zaznamenat rozhodnutí a uvolnit blokaci</button>
         </form></section> : null}
-      {d.originalOutcome==="review_required" && !d.resolution ? <p>Jiné případy (náhradní platba, navrácení již čerpané hodnoty, odstoupení) nejsou touto operací uzavírány.</p> : null}
+      {d.canReplace ? <section className="artales-member-panel">
+        <h2>Doložit náhradní platbu</h2>
+        <p>Ověř novou příchozí platbu přesně podle původní částky a měny. Původní záznam zůstane beze změny; nevzniknou nové AT.</p>
+        <form action={settleCorrectionAction} className="artales-member-inline-form">
+          <input type="hidden" name="case_id" value={d.caseId}/>
+          <input type="hidden" name="decision" value="replacement_verified"/>
+          <label>Interní reference posouzení<input name="review_reference" minLength={8} maxLength={100} required autoComplete="off"/></label>
+          <label>Identifikátor nové bankovní transakce<input name="bank_transaction_id" maxLength={200} required autoComplete="off"/></label>
+          <label>Skutečně přijatá částka<input name="received_amount" inputMode="decimal" required/></label>
+          <label>Měna<select name="received_currency" required defaultValue=""><option value="" disabled>Vyber</option><option value="EUR">EUR</option><option value="CZK">CZK</option></select></label>
+          <label><input type="checkbox" name="settlement_attested" value="yes" required/> Ověřil/a jsem novou transakci, souhlas zákazníka s vypořádáním a shodu s původní objednávkou.</label>
+          <button type="submit" className="artales-button-secondary">Zaznamenat náhradní platbu</button>
+        </form></section> : null}
+      {d.canReverse ? <section className="artales-member-panel">
+        <h2>Odečíst prokazatelně zbývající sporné AT</h2>
+        <p>Odečet se týká pouze {d.heldAt} blokovaných AT. Již čerpaná hodnota zůstává k posouzení, ostatní nároky se nemění.</p>
+        <form action={settleCorrectionAction} className="artales-member-inline-form">
+          <input type="hidden" name="case_id" value={d.caseId}/><input type="hidden" name="decision" value="remaining_reversed"/>
+          <label>Interní reference rozhodnutí<input name="review_reference" minLength={8} maxLength={100} required autoComplete="off"/></label>
+          <label><input type="checkbox" name="settlement_attested" value="yes" required/> Potvrzuji oprávněnost korekce a u selhání platby doloženou volbu zákazníka. Nejde o vrácení peněz ani odnětí již čerpaných benefitů.</label>
+          <button type="submit" className="artales-button-secondary">Zaznamenat interní odečet</button>
+        </form></section> : null}
+      {(d.originalOutcome==="review_required" && !d.resolution) || (d.unsettledAtCredit??0)>0 ? <p>Odstoupení, nevratné či sporné již čerpané benefity a další peněžní vypořádání vyžadují samostatné posouzení.</p> : null}
     </>}
   </main>;
 }
