@@ -16,6 +16,7 @@ export default async function CorrectionDetailPage({params,searchParams}:{
     <div className="artales-admin-dashboard__header"><div><h1>Posouzení ekonomického případu</h1>
       <p>Historické alokace a doložená blokace původní emise. Nejde o automatickou refundaci ani odnímání přístupu.</p></div>
       <Link href="/member/admin/payments?status=all" className="artales-button-secondary">Zpět na platby</Link>
+      <Link href="/member/admin/customer-care" className="artales-button-secondary">Zákaznická péče</Link>
     </div>
     {!d ? <p role="alert">Důkazní stav není dostupný nebo konzistentní. Žádné rozhodnutí nelze potvrdit.</p> : <>
       {notice.error ? <p role="alert">Výsledek rozhodnutí nebyl potvrzen. Zkontroluj aktuální stav před opakováním stejného rozhodnutí.</p> : null}

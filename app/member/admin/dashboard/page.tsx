@@ -54,6 +54,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps) {
             QR platby
           </Link>
           <Link className="artales-button-secondary" href="/member/admin/economics">Ekonomika a účetní podklady</Link>
+          <Link className="artales-button-secondary" href="/member/admin/customer-care">Zákaznická péče</Link>
           <Link className="artales-button" href={`/member/admin/dashboard/export?range=${range}`}>
             Stáhnout CSV
           </Link>

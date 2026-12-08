@@ -121,6 +121,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
         <div className="artales-admin-dashboard__actions">
           <Link className="artales-button-secondary" href="/member/admin/dashboard">Dashboard</Link>
           <Link className="artales-button-secondary" href="/member/admin/economics">Ekonomika a účetní podklady</Link>
+          <Link className="artales-button-secondary" href="/member/admin/customer-care">Zákaznická péče</Link>
           <Link className="artales-button-secondary" href="/checkout/credits">Dobití kreditu</Link>
         </div>
       </div>
