@@ -23,6 +23,9 @@ function OfferCard({offer:f,available,locale}:{offer:Offer;available:number;loca
  {f.reversed>0?<p>{cs?`${f.reversed} nepoužitých AT bylo odečteno.`:`${f.reversed} unused AT was removed.`}</p>:null}
  {f.creditFollowup?<p>{cs?`Použili jsme ${f.creditFollowup.settledAtCredit} AT z vašeho účtu.`:`We used ${f.creditFollowup.settledAtCredit} AT from your account.`}</p>:null}
  {f.creditFollowup&&f.creditFollowup.removedAt>0?<p>{cs?`${f.creditFollowup.removedAt} nepoužitých AT z původní platby bylo odečteno.`:`${f.creditFollowup.removedAt} unused AT from the original payment was removed.`}</p>:null}
+ {f.membershipUnwind?<p>{cs?"Dotčené členství a související nákupy jsme zrušili. Ostatní nákupy jsme nezměnili.":"We cancelled the affected membership and related purchases. Your other purchases are unchanged."}</p>:null}
+ {f.membershipUnwind&&f.membershipUnwind.removedUnlocks>0?<p>{cs?`Odečetli jsme ${f.membershipUnwind.removedUnlocks} nevyužitých členských odemčení.`:`We removed ${f.membershipUnwind.removedUnlocks} unused member unlocks.`}</p>:null}
+ {f.membershipUnwind&&f.membershipUnwind.removedAt>0?<p>{cs?`Odečetli jsme ${f.membershipUnwind.removedAt} nepoužitých AT z původní platby.`:`We removed ${f.membershipUnwind.removedAt} unused AT from the original payment.`}</p>:null}
  {f.bookUnwind?<p>{cs?`Dotčené knižní nákupy jsme zrušili (${f.bookUnwind.bookCount}). Knihy si můžete znovu odemknout.`:`We cancelled the affected book purchases (${f.bookUnwind.bookCount}). You can unlock the books again.`}</p>:null}
  {f.bookUnwind&&f.bookUnwind.removedAt>0?<p>{cs?`Odečetli jsme ${f.bookUnwind.removedAt} nepoužitých AT z původní platby.`:`We removed ${f.bookUnwind.removedAt} unused AT from the original payment.`}</p>:null}
  {f.paymentFollowup?<p>{cs?`Potvrzená platba: ${money}.`:`Confirmed payment: ${money}.`}</p>:null}

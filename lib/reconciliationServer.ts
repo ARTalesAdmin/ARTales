@@ -6,7 +6,7 @@ import {parseQrPaymentEvidence} from "@/lib/manualQrEconomicContract";
 import {readCorrectionDossier} from "@/lib/correctionEconomicServer";
 import {isInboxId} from "@/lib/inboxContract";
 import {parseCaseMembershipPauses,parseMembershipPauseResult} from "@/lib/membershipPauseContract";
-import {parseOwnOffers,parseAdminOffer,parsePublishedOffer,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseConfirmedBookUnwind,parseReconciliationDependencies,type Choice} from "@/lib/reconciliationContract";
+import {parseOwnOffers,parseAdminOffer,parsePublishedOffer,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseConfirmedBookUnwind,parseConfirmedMembershipUnwind,parseReconciliationDependencies,type Choice} from "@/lib/reconciliationContract";
 // Identity is always derived here from the authenticated server session,
 // never a form-supplied user or admin UUID.
 export async function readOwnOffers(offset:number){
@@ -89,4 +89,12 @@ export async function confirmAdminBookUnwind(caseId:string,offerId:string,refere
  const {data,error}=await createAdminClient().rpc("artales_confirm_book_unwind",{p_actor_id:actor.id,p_case_id:caseId,p_offer_id:offerId,p_review_ref:reference});
  if(error)throw new Error("Book cancellation not confirmed");
  return parseConfirmedBookUnwind(data,caseId,offerId);
+}
+
+export async function confirmAdminMembershipUnwind(caseId:string,offerId:string,reference:string){
+ const actor=await requireAdmin();
+ if(!isInboxId(caseId)||!isInboxId(offerId)||!/^[A-Za-z0-9._:-]{8,100}$/.test(reference))throw new Error("Invalid cancellation reference");
+ const {data,error}=await createAdminClient().rpc("artales_confirm_membership_unwind",{p_actor_id:actor.id,p_case_id:caseId,p_offer_id:offerId,p_review_ref:reference});
+ if(error)throw new Error("Membership cancellation not confirmed");
+ return parseConfirmedMembershipUnwind(data,caseId,offerId);
 }

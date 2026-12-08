@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/guards";
 import { readCorrectionDossier } from "@/lib/correctionEconomicServer";
 import { findCustomerCareTask } from "@/lib/customerCareServer";
 import { readAdminOffer, readReconciliationDependencies, readCaseMembershipPauses } from "@/lib/reconciliationServer";
-import { publishOfferAction, confirmReconciliationPaymentAction, confirmReconciliationCreditAction, changeMembershipPauseAction, confirmBookUnwindAction } from "./offerActions";
+import { publishOfferAction, confirmReconciliationPaymentAction, confirmReconciliationCreditAction, changeMembershipPauseAction, confirmBookUnwindAction, confirmMembershipUnwindAction } from "./offerActions";
 import type { CorrectionDossier } from "@/lib/correctionEconomicContract";
 import { dismissCorrectionAction, settleCorrectionAction } from "./actions";
 export const dynamic="force-dynamic";
@@ -35,7 +35,7 @@ export default async function CorrectionDetailPage({params,searchParams}:{
       <section className="artales-member-panel">
         <h2>Případ {d.caseId}</h2>
         <p>Objednávka: {d.orderId} · důvod: {d.reason}</p>
-        <p>Stav: {offer?.bookUnwind?"Dotčené knihy zrušeny":offer?.creditFollowup?"Vypořádáno jinými AT":d.resolution==="dismissed_after_review" ? "Uzavřen jako neopodstatněný po posouzení" :
+        <p>Stav: {offer?.membershipUnwind?"Dotčené členství a nákupy zrušeny":offer?.bookUnwind?"Dotčené knihy zrušeny":offer?.creditFollowup?"Vypořádáno jinými AT":d.resolution==="dismissed_after_review" ? "Uzavřen jako neopodstatněný po posouzení" :
           d.resolution==="replacement_verified" ? "Náhradní platba doložena" :
           d.resolution==="remaining_reversed" ? (offer?.paymentFollowup ? "Následná náhradní platba doložena" : d.unsettledAtCredit ? "Částečná korekce · čerpaná hodnota nevyřešena" : "Interní korekce zbývajících AT") : d.originalOutcome==="internal_corrected" ? "Interní korekce" : "K posouzení"}</p>
         <p>Emise: {d.emissionId??"Nedoložená"} · vydáno {d.issuedAt??"?"} AT · zbývá {d.remainingAt??"?"} AT · blokováno {d.heldAt} AT</p>
@@ -58,8 +58,8 @@ export default async function CorrectionDetailPage({params,searchParams}:{
         <h2>Pozastavení a obnovení členství</h2>
         {membershipPauses===undefined?<p role="alert">Stav členství není dostupný.</p>:<>
           <p>Ruční krok pouze u jednoznačně financovaných období. Původní granty zůstávají beze změny. Smíšená nebo překrývající se období vyžadují posouzení.</p>
-          {membershipPauses.pauses.map(p=><article key={p.id}><p>{p.plan} · {p.resumedAt?"Obnoveno":"Pozastaveno"} · {p.pausedAt} · zbývající čas {(p.remainingUs/86400000000).toFixed(3)} dne</p>
-            {p.resumedAt?<p>Obnovené období: {p.effectiveStart} – {p.effectiveEnd}</p>:membershipPauses.economicClosed?<form action={changeMembershipPauseAction} className="artales-member-inline-form">
+          {membershipPauses.pauses.map(p=><article key={p.id}><p>{p.plan} · {p.cancelledAt?"Zrušeno":p.resumedAt?"Obnoveno":"Pozastaveno"} · {p.pausedAt} · zbývající čas {(p.remainingUs/86400000000).toFixed(3)} dne</p>
+            {p.cancelledAt?<p>Zrušeno {p.cancelledAt}. Zbývající doba se neobnovuje.</p>:p.resumedAt?<p>Obnovené období: {p.effectiveStart} – {p.effectiveEnd}</p>:membershipPauses.economicClosed?<form action={changeMembershipPauseAction} className="artales-member-inline-form">
               <input type="hidden" name="case_id" value={d.caseId}/><input type="hidden" name="target_id" value={p.id}/><input type="hidden" name="kind" value="resume"/>
               <label>Reference posouzení<input name="review_ref" minLength={8} maxLength={100} required/></label>
               <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji obnovení zbývající doby po doloženém vypořádání.</label>
@@ -132,6 +132,7 @@ export default async function CorrectionDetailPage({params,searchParams}:{
           <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji ověřenou příchozí transakci odpovídající aktuální nabídce a souhlasu zákazníka.</label>
           <button type="submit" className="artales-button-secondary">Potvrdit doplatek</button>
         </form>:null}
+        {offer?.membershipUnwind?<p>Zrušeno {offer.membershipUnwind.membershipCount} období, {offer.membershipUnwind.bookCount} knižních nákupů a {offer.membershipUnwind.removedUnlocks} nevyužitých členských odemčení · nově odečteno {offer.membershipUnwind.removedAt} AT · záznam {offer.membershipUnwind.id}.</p>:null}
         {offer?.bookUnwind?<p>Zrušeno {offer.bookUnwind.bookCount} knižních nákupů · nově odečteno {offer.bookUnwind.removedAt} AT · záznam {offer.bookUnwind.id}.</p>:null}
         {offer?.status==="recorded"&&offer.choice==="unwind_review"?offer.bookUnwindEligible?<form action={confirmBookUnwindAction} className="artales-member-inline-form">
           <h3>Zrušit {offer.books} přímo financovaných knižních nákupů</h3>
@@ -140,8 +141,15 @@ export default async function CorrectionDetailPage({params,searchParams}:{
           <label>Interní reference posouzení<input name="review_ref" minLength={8} maxLength={100} required autoComplete="off"/></label>
           <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji oprávněnost zrušení podle aktuálního rozhodnutí zákazníka a prověřených podmínek.</label>
           <button type="submit" className="artales-button-secondary">Potvrdit zrušení knih</button>
-        </form>:<p role="status">Zrušení zahrnuje členství, smíšené či změněné nároky. Vyžaduje samostatné posouzení; žádný automatický zásah.</p>:null}
-        {!offer?.paymentFollowup&&!offer?.creditFollowup&&!offer?.bookUnwind?<p>Volba zákazníka je podklad pro další ověřený krok, nikoli již provedené vypořádání.</p>:null}
+        </form>:offer.membershipUnwindEligible?<form action={confirmMembershipUnwindAction} className="artales-member-inline-form">
+          <h3>Zrušit {offer.memberships} období členství a {offer.books+offer.memberBooks} knižních nákupů</h3>
+          <p>Odečtou se pouze příslušná nevyužitá členská odemčení a zbývající {offer.held} AT z dotčené platby. Ostatní období, nákupy a historie zůstávají. Bez peněžní refundace.</p>
+          <input type="hidden" name="case_id" value={d.caseId}/><input type="hidden" name="offer_id" value={offer.id}/>
+          <label>Interní reference posouzení<input name="review_ref" minLength={8} maxLength={100} required autoComplete="off"/></label>
+          <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji oprávněnost zrušení podle aktuálního rozhodnutí zákazníka a prověřených podmínek.</label>
+          <button type="submit" className="artales-button-secondary">Potvrdit zrušení členství a nákupů</button>
+        </form>:<p role="status">Smíšené či změněné nároky vyžadují samostatné posouzení. Žádný automatický zásah.</p>:null}
+        {!offer?.paymentFollowup&&!offer?.creditFollowup&&!offer?.bookUnwind&&!offer?.membershipUnwind?<p>Volba zákazníka je podklad pro další ověřený krok, nikoli již provedené vypořádání.</p>:null}
       </section>:null}
       {d.canReverse ? <section className="artales-member-panel">
         <h2>Odečíst prokazatelně zbývající sporné AT</h2>
@@ -152,7 +160,7 @@ export default async function CorrectionDetailPage({params,searchParams}:{
           <label><input type="checkbox" name="settlement_attested" value="yes" required/> Potvrzuji oprávněnost korekce a u selhání platby doloženou volbu zákazníka. Nejde o vrácení peněz ani odnětí již čerpaných benefitů.</label>
           <button type="submit" className="artales-button-secondary">Zaznamenat interní odečet</button>
         </form></section> : null}
-      {!offer?.paymentFollowup&&!offer?.creditFollowup&&!offer?.bookUnwind&&((d.originalOutcome==="review_required" && !d.resolution) || (d.unsettledAtCredit??0)>0) ? <p>Odstoupení, nevratné či sporné již čerpané benefity a další peněžní vypořádání vyžadují samostatné posouzení.</p> : null}
+      {!offer?.paymentFollowup&&!offer?.creditFollowup&&!offer?.bookUnwind&&!offer?.membershipUnwind&&((d.originalOutcome==="review_required" && !d.resolution) || (d.unsettledAtCredit??0)>0) ? <p>Odstoupení, nevratné či sporné již čerpané benefity a další peněžní vypořádání vyžadují samostatné posouzení.</p> : null}
     </>}
   </main>;
 }

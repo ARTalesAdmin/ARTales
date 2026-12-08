@@ -17,6 +17,11 @@ export function parseOffer(v:unknown){
  const paymentFollowup=r.payment_followup===null?null:parsePaymentFollowup(r.payment_followup);
  const creditFollowup=r.credit_followup===null?null:parseCreditFollowup(r.credit_followup);
  const bookUnwind=r.book_unwind===null?null:parseBookUnwind(r.book_unwind);
+ const membershipUnwind=r.membership_unwind===null?null:parseMembershipUnwind(r.membership_unwind);
+ if(typeof r.membership_unwind_eligible!=="boolean")throw new Error("Invalid membership cancellation eligibility");
+ if(membershipUnwind&&(paymentFollowup||creditFollowup||bookUnwind||r.status!=="closed"||r.choice!=="unwind_review"||
+    membershipUnwind.membershipCount!==r.memberships||membershipUnwind.bookCount!==n(r.books)+n(r.member_books)||
+    membershipUnwind.removedAt!==held||r.membership_pending!==false))throw new Error("Inconsistent membership cancellation");
  if(typeof r.book_unwind_eligible!=="boolean")throw new Error("Invalid book cancellation eligibility");
  if(bookUnwind&&(paymentFollowup||creditFollowup||r.status!=="closed"||r.choice!=="unwind_review"||
     bookUnwind.bookCount!==consumed||bookUnwind.bookCount!==r.books||bookUnwind.removedAt!==held||r.membership_pending!==false))
@@ -30,7 +35,7 @@ export function parseOffer(v:unknown){
  return {id:id(r.id),caseId:id(r.case_id),version,createdAt:date(r.created_at),issued,held,reversed,consumed,
   replacementMinor:r.replacement_minor===null?null:n(r.replacement_minor),currency:r.currency,
   books:n(r.books),memberships:n(r.memberships),memberBooks:n(r.member_books),choice:r.choice as Choice|null,
-  status:r.status as OfferStatus,paymentFollowup,creditFollowup,bookUnwind,bookUnwindEligible:r.book_unwind_eligible,alternativeAvailable,alternativeSupported:r.alternative_supported,membershipPending:r.membership_pending,recordedAt:r.recorded_at===null?null:date(r.recorded_at)};
+  status:r.status as OfferStatus,paymentFollowup,creditFollowup,bookUnwind,membershipUnwind,membershipUnwindEligible:r.membership_unwind_eligible,bookUnwindEligible:r.book_unwind_eligible,alternativeAvailable,alternativeSupported:r.alternative_supported,membershipPending:r.membership_pending,recordedAt:r.recorded_at===null?null:date(r.recorded_at)};
 }
 export type Offer=ReturnType<typeof parseOffer>;
 export function parseOwnOffers(v:unknown){
@@ -86,4 +91,16 @@ export function parseConfirmedBookUnwind(v:unknown,caseId:string,offerId:string)
  if(r.ok!==true||r.code!=="books_cancelled"||r.case_id!==caseId||r.offer_id!==offerId||
    r.external_refund!=="not_performed"||!n(r.book_count))throw new Error("Book cancellation not confirmed");
  return {id:id(r.unwind_id),bookCount:n(r.book_count),removedAt:n(r.removed_at)};
+}
+
+function parseMembershipUnwind(v:unknown){
+ const r=obj(v);const membershipCount=n(r.membership_count);
+ if(!membershipCount)throw new Error("Invalid membership cancellation");
+ return {id:id(r.id),membershipCount,bookCount:n(r.book_count),removedUnlocks:n(r.removed_unlocks),removedAt:n(r.removed_at),recordedAt:date(r.recorded_at)};
+}
+export function parseConfirmedMembershipUnwind(v:unknown,caseId:string,offerId:string){
+ const r=obj(v);
+ if(r.ok!==true||r.code!=="membership_cancelled"||r.case_id!==caseId||r.offer_id!==offerId||
+   r.external_refund!=="not_performed"||!n(r.membership_count))throw new Error("Membership cancellation not confirmed");
+ return {id:id(r.unwind_id),membershipCount:n(r.membership_count),bookCount:n(r.book_count),removedUnlocks:n(r.removed_unlocks),removedAt:n(r.removed_at)};
 }

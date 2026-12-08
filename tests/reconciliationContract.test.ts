@@ -1,9 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {parseOffer,parseOwnOffers,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseReconciliationDependencies,parseConfirmedBookUnwind} from "../lib/reconciliationContract";
+import {parseOffer,parseOwnOffers,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseReconciliationDependencies,parseConfirmedBookUnwind,parseConfirmedMembershipUnwind} from "../lib/reconciliationContract";
 const id="c5100000-0000-4000-8000-000000000001";
 const sample={id,case_id:id,version:1,created_at:"2026-12-08T12:00:00Z",issued_at:5,held_at:4,reversed_at:0,consumed_at:1,
- replacement_minor:500,currency:"EUR",books:1,memberships:0,member_books:0,choice:null,recorded_at:null,status:"awaiting_choice",payment_followup:null,credit_followup:null,alternative_supported:true,alternative_available_at:"3",membership_pending:false,book_unwind:null,book_unwind_eligible:true};
+ replacement_minor:500,currency:"EUR",books:1,memberships:0,member_books:0,choice:null,recorded_at:null,status:"awaiting_choice",payment_followup:null,credit_followup:null,alternative_supported:true,alternative_available_at:"3",membership_pending:false,book_unwind:null,book_unwind_eligible:true,membership_unwind:null,membership_unwind_eligible:false};
 test("immutable offer quantities and response contract",()=>{
  assert.equal(parseOffer(sample).consumed,1);
  assert.throws(()=>parseOffer({...sample,held_at:5}));
@@ -48,4 +48,13 @@ test("book cancellation is exact and excludes membership and replacement receipt
  assert.throws(()=>parseOffer({...offer,book_unwind:{...receipt,book_count:2}}));
  assert.throws(()=>parseOffer({...offer,membership_pending:true}));
  assert.equal(parseConfirmedBookUnwind({ok:true,code:"books_cancelled",case_id:id,offer_id:id,unwind_id:id,book_count:1,removed_at:4,external_refund:"not_performed"},id,id).removedAt,4);
+});
+
+test("membership cancellation receipt requires exact counts and terminal pause",()=>{
+ const receipt={id,membership_count:1,book_count:1,removed_unlocks:1,removed_at:3,recorded_at:sample.created_at};
+ const offer={...sample,held_at:3,consumed_at:2,books:0,memberships:1,member_books:1,status:"closed",choice:"unwind_review",recorded_at:sample.created_at,membership_unwind:receipt};
+ assert.equal(parseOffer(offer).membershipUnwind?.removedUnlocks,1);
+ assert.throws(()=>parseOffer({...offer,membership_pending:true}));
+ assert.throws(()=>parseOffer({...offer,membership_unwind:{...receipt,book_count:2}}));
+ assert.equal(parseConfirmedMembershipUnwind({ok:true,code:"membership_cancelled",case_id:id,offer_id:id,unwind_id:id,membership_count:1,book_count:1,removed_unlocks:1,removed_at:3,external_refund:"not_performed"},id,id).removedUnlocks,1);
 });
