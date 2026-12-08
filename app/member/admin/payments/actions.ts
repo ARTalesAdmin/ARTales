@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/guards";
-import { cancelManualQrOrderAsAdmin, fulfillManualQrOrder } from "@/lib/manualQrAdmin";
+import { cancelManualQrOrderAsAdmin, fulfillManualQrOrder, openManualQrCorrection } from "@/lib/manualQrAdmin";
 
 function textField(form: FormData,key: string): string {
   const value=form.get(key);
@@ -31,4 +31,14 @@ export async function cancelManualQrPaymentAction(formData: FormData): Promise<v
   const result=await cancelManualQrOrderAsAdmin({orderId,adminUserId:profile.id});
   if (!result.ok) redirect("/member/admin/payments?error="+encodeURIComponent(result.reason));
   redirect("/member/admin/payments?success=cancelled");
+}
+
+export async function openManualQrCorrectionAction(formData:FormData):Promise<void> {
+  const profile=await requireAdmin();
+  const orderId=textField(formData,"order_id");
+  if (!orderId) redirect("/member/admin/payments?error=missing_order");
+  if (textField(formData,"correction_confirmed")!=="yes") redirect("/member/admin/payments?error=invalid_action");
+  const result=await openManualQrCorrection({orderId,adminUserId:profile.id,reason:textField(formData,"correction_reason")});
+  if (!result.ok) redirect("/member/admin/payments?error="+encodeURIComponent(result.reason));
+  redirect("/member/admin/payments?status=all&success="+result.outcome);
 }

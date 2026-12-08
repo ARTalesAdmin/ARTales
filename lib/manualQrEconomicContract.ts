@@ -34,6 +34,7 @@ const denialCodes = new Set([
   "reference_unavailable","invalid_payment_evidence","invalid_actor","order_not_found",
   "order_changed","payment_terms_mismatch","payment_identity_conflict","invalid_order_state",
   "invalid_order_items","invalid_order_terms","invalid_credit_terms","invalid_action","not_pending",
+  "invalid_correction_reason","correction_reason_conflict",
 ]);
 type Failure = { ok: false; reason: string };
 function resultObject(raw: unknown): Record<string,unknown> | null {
@@ -71,4 +72,47 @@ export function qrRetrySelection(input: { package?: unknown; country?: unknown; 
       typeof input.country!=="string" || !/^[A-Z]{2}$/.test(input.country)) return null;
   const key=normalizeQrRequestKey(input.retry);
   return key ? {packageCode:input.package,country:input.country,key} : null;
+}
+
+export const correctionReasons=["fraud","customer_withdrawal","payment_failure","admin_error"] as const;
+export type CorrectionReason=typeof correctionReasons[number];
+export function isCorrectionReason(value:unknown):value is CorrectionReason {
+  return typeof value==="string" && correctionReasons.some(reason=>reason===value);
+}
+const reviewReasons=["withdrawal_policy_review","replacement_payment_or_unwind_review","unproven_payment_or_fulfillment","no_at_emission_to_reverse","unproven_emission","allocation_or_consumption_review"] as const;
+type ReviewReason=typeof reviewReasons[number];
+export type CorrectionOutcome={
+  caseId:string; orderId:string; outcome:"internal_corrected"|"review_required";
+  reviewReason:ReviewReason|null; emissionId:string|null; reversalId:string|null; reversedAt:number;
+};
+export type CorrectionCase=CorrectionOutcome & { reason:CorrectionReason; createdAt:string };
+
+export function parseQrCorrectionResult(raw:unknown,orderId:string):Failure|({ok:true}&CorrectionOutcome) {
+  const r=resultObject(raw);
+  if (!r || r.ok!==true) return failure(r);
+  if (r.order_id!==orderId || !isQrOrderId(orderId) || !isQrOrderId(r.case_id) ||
+      r.external_refund!=="not_performed" || typeof r.reversed_at_credit!=="number" ||
+      !Number.isSafeInteger(r.reversed_at_credit) || r.reversed_at_credit<0 ||
+      !(r.emission_id===null || isQrOrderId(r.emission_id))) return failure(null);
+  if (r.code==="internal_corrected" && r.review_reason===null && isQrOrderId(r.emission_id) &&
+      isQrOrderId(r.reversal_id) && r.reversed_at_credit>0) {
+    return {ok:true,caseId:r.case_id,orderId,outcome:r.code,reviewReason:null,emissionId:r.emission_id,reversalId:r.reversal_id,reversedAt:r.reversed_at_credit};
+  }
+  if (r.code==="review_required" && reviewReasons.some(reason=>reason===r.review_reason) &&
+      r.reversal_id===null && r.reversed_at_credit===0) {
+    return {ok:true,caseId:r.case_id,orderId,outcome:r.code,reviewReason:r.review_reason as ReviewReason,
+      emissionId:r.emission_id as string|null,reversalId:null,reversedAt:0};
+  }
+  return failure(null);
+}
+export function parseCorrectionCase(raw:unknown):CorrectionCase|null {
+  const r=resultObject(raw);
+  if (!r || !isQrOrderId(r.order_id) || !isCorrectionReason(r.reason) ||
+      typeof r.created_at!=="string" || !Number.isFinite(Date.parse(r.created_at))) return null;
+  const parsed=parseQrCorrectionResult({ok:true,code:r.outcome,case_id:r.id,order_id:r.order_id,
+    review_reason:r.review_reason,emission_id:r.emission_id,reversal_id:r.reversal_id,
+    reversed_at_credit:r.reversed_at_credit,external_refund:"not_performed"},r.order_id);
+  if (!parsed.ok) return null;
+  return {caseId:parsed.caseId,orderId:parsed.orderId,outcome:parsed.outcome,reviewReason:parsed.reviewReason,
+    emissionId:parsed.emissionId,reversalId:parsed.reversalId,reversedAt:parsed.reversedAt,reason:r.reason,createdAt:r.created_at};
 }

@@ -1,5 +1,5 @@
 import "server-only";
-import { isQrOrderId, parseQrPaymentEvidence, parseQrFulfillmentResult, parseQrPendingResult } from "@/lib/manualQrEconomicContract";
+import { isQrOrderId, parseQrPaymentEvidence, parseQrFulfillmentResult, parseQrPendingResult, isCorrectionReason, parseQrCorrectionResult, parseCorrectionCase, type CorrectionCase } from "@/lib/manualQrEconomicContract";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatManualPaymentAmount } from "@/lib/manualQrPayments";
 
@@ -29,6 +29,7 @@ export type ManualQrAdminOrder = {
   userCancelledAt: string | null;
   manualCancelledAt: string | null;
   creditReversedAt: string | null;
+  correction: CorrectionCase | null;
 };
 
 type OrderMetadata = {
@@ -48,6 +49,7 @@ type OrderMetadata = {
   manual_cancelled_by_user_id?: string;
   manual_cancellation_note?: string | null;
   manual_credit_reversed_at?: string;
+  economic_correction_case_id?: string;
 };
 
 type ItemMetadata = {
@@ -91,6 +93,7 @@ export type ManualQrAdminOrderList = {
   total: number;
   page: number;
   pageSize: number;
+  available: boolean;
 };
 
 export async function listManualQrAdminOrders(options: {
@@ -121,15 +124,14 @@ export async function listManualQrAdminOrders(options: {
     .range(from, to);
 
   if (error) {
-    console.error("Manual QR admin orders load failed:", error);
-    return { orders: [], total: 0, page, pageSize };
+    return { orders: [], total: 0, page, pageSize, available: false };
   }
 
   const orderRows = (orders ?? []) as OrderRow[];
   const orderIds = orderRows.map((order) => order.id);
   const userIds = Array.from(new Set(orderRows.map((order) => order.user_id).filter(Boolean))) as string[];
 
-  const [itemsResult, profilesResult] = await Promise.all([
+  const [itemsResult, profilesResult, casesResult] = await Promise.all([
     orderIds.length > 0
       ? admin
           .from("order_items")
@@ -142,10 +144,29 @@ export async function listManualQrAdminOrders(options: {
           .select("id, email, display_name, handle")
           .in("id", userIds)
       : Promise.resolve({ data: [], error: null }),
+    orderIds.length > 0
+      ? admin.from("artales_economic_correction_cases")
+          .select("id,order_id,reason,outcome,review_reason,emission_id,reversal_id,reversed_at_credit,created_at")
+          .in("order_id",orderIds)
+      : Promise.resolve({data:[],error:null}),
   ]);
 
-  if (itemsResult.error) console.error("Manual QR admin items load failed:", itemsResult.error);
-  if (profilesResult.error) console.error("Manual QR admin profiles load failed:", profilesResult.error);
+  let available=!itemsResult.error && !profilesResult.error && !casesResult.error;
+  const casesByOrder=new Map<string,CorrectionCase>();
+  for (const raw of casesResult.data ?? []) {
+    const parsed=parseCorrectionCase(raw);
+    if (!parsed || !orderIds.includes(parsed.orderId) || casesByOrder.has(parsed.orderId)) {
+      available=false;
+      continue;
+    }
+    casesByOrder.set(parsed.orderId,parsed);
+  }
+  for (const order of orderRows) {
+    const marker=asMetadata(order.metadata).economic_correction_case_id;
+    const c=casesByOrder.get(order.id);
+    // Separate REST reads can race a correction; fail closed and ask to reload.
+    if ((marker ?? null)!==(c?.caseId ?? null)) available=false;
+  }
 
   const itemByOrderId = new Map<string, OrderItemRow>();
   for (const item of ((itemsResult.data ?? []) as OrderItemRow[])) {
@@ -193,10 +214,11 @@ export async function listManualQrAdminOrders(options: {
       userCancelledAt: orderMetadata.user_cancelled_at ?? null,
       manualCancelledAt: orderMetadata.manual_cancelled_at ?? null,
       creditReversedAt: orderMetadata.manual_credit_reversed_at ?? null,
+      correction: casesByOrder.get(order.id) ?? null,
     };
   });
 
-  return { orders: mappedOrders, total: count ?? mappedOrders.length, page, pageSize };
+  return { orders: mappedOrders, total: count ?? mappedOrders.length, page, pageSize, available };
 }
 
 // Called only by server actions after requireAdmin. SQL checks the same actor
@@ -240,6 +262,25 @@ export async function cancelManualQrOrderAsAdmin(params:{orderId:string;adminUse
     });
     if (error) return {ok:false as const,reason:"unknown_result"};
     return parseQrPendingResult(data,"admin_cancel_pending");
+  } catch {
+    return {ok:false as const,reason:"unknown_result"};
+  }
+}
+
+// Admin server action supplies the authenticated actor; C1b checks it again.
+export async function openManualQrCorrection(params:{orderId:string;adminUserId:string;reason:unknown}) {
+  if (!isQrOrderId(params.orderId)) return {ok:false as const,reason:"order_not_found"};
+  if (!isCorrectionReason(params.reason)) return {ok:false as const,reason:"invalid_correction_reason"};
+  try {
+    const client=createAdminClient();
+    const {data:order,error:loadError}=await client.from("orders").select("id").eq("id",params.orderId).eq("provider","manual_qr").maybeSingle();
+    if (loadError) return {ok:false as const,reason:"unknown_result"};
+    if (!order) return {ok:false as const,reason:"order_not_found"};
+    const {data,error}=await client.rpc("artales_open_economic_correction",{
+      p_order_id:params.orderId,p_actor_id:params.adminUserId,p_reason:params.reason,
+    });
+    if (error) return {ok:false as const,reason:"unknown_result"};
+    return parseQrCorrectionResult(data,params.orderId);
   } catch {
     return {ok:false as const,reason:"unknown_result"};
   }

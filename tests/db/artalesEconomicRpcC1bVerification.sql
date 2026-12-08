@@ -29,7 +29,7 @@ begin
     or not exists(select 1 from public.reader_credit_ledger where id=e and amount=5)
     or not exists(select 1 from public.reader_credit_ledger where id=(original->>'reversal_id')::uuid and amount=-5
        and metadata->>'reversed_emission_id'=e::text)
-    or not exists(select 1 from public.orders where id=o and status='fulfilled' and payment_status='paid')
+    or not exists(select 1 from public.orders where id=o and status='fulfilled' and payment_status='paid' and metadata->>'economic_correction_case_id'=original->>'case_id')
     then raise exception 'Correction did not preserve original facts: %',original; end if;
   r:=public.artales_open_economic_correction(o,a,'fraud');
   if r is distinct from original then raise exception 'Correction replay changed'; end if;
@@ -99,6 +99,7 @@ begin
     if sqlerrm<>'CI correction write failure' then raise; end if;
   end;
   if exists(select 1 from public.artales_economic_correction_cases where order_id=o)
+     or exists(select 1 from public.orders where id=o and metadata ? 'economic_correction_case_id')
      or (select sum(amount) from public.reader_credit_ledger where user_id=u)<>5 then
     raise exception 'Partial correction survived';
   end if;
@@ -115,6 +116,28 @@ begin
   r:=public.artales_open_economic_correction(o,a,'fraud');
   if r->>'code' is distinct from 'internal_corrected' then raise exception 'Retry failed: %',r; end if;
   raise notice 'PASS: correction rollback and safe retry';
+end;
+$$;
+reset role;
+
+-- A dispute about a paid but not fulfilled order must prevent a new issuance.
+set role service_role;
+do $$
+declare a uuid:='c1000000-0000-4000-8000-000000000001'; u uuid:='c1100000-0000-4000-8000-000000000002'; o uuid; r jsonb;
+begin
+  r:=public.artales_create_manual_qr_order(u,'correction-paid-pending','credit_topup','credit_5','DE','sepa_qr','EUR',500,500,5,'Synthetic');
+  o:=(r->>'order_id')::uuid;
+  update public.orders set status='paid',payment_status='paid',paid_at=clock_timestamp() where id=o;
+  r:=public.artales_open_economic_correction(o,a,'payment_failure');
+  if r->>'code' is distinct from 'review_required'
+    or r->>'review_reason' is distinct from 'replacement_payment_or_unwind_review' then raise exception 'Missing review case'; end if;
+  r:=public.artales_fulfill_verified_payment(o,'manual_qr','correction-disputed-proof',500,'EUR',a);
+  if r->>'code' is distinct from 'reconciliation_required'
+    or exists(select 1 from public.reader_credit_ledger where metadata->>'order_id'=o::text)
+    or not exists(select 1 from public.orders where id=o and status='paid' and payment_status='paid') then
+    raise exception 'Disputed order was settled: %',r;
+  end if;
+  raise notice 'PASS: correction case fences paid/unfulfilled order without altering payment fact';
 end;
 $$;
 reset role;

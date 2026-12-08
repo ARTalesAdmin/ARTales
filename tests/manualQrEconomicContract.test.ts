@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {normalizeQrRequestKey,parseQrPaymentEvidence,parseQrCheckoutResult,parseQrPendingResult,parseQrFulfillmentResult,qrRetrySelection} from "../lib/manualQrEconomicContract";
+import {normalizeQrRequestKey,parseQrPaymentEvidence,parseQrCheckoutResult,parseQrPendingResult,parseQrFulfillmentResult,qrRetrySelection,isCorrectionReason,parseQrCorrectionResult,parseCorrectionCase} from "../lib/manualQrEconomicContract";
 const orderId="c2000000-0000-4000-8000-000000000001";
 const emissionId="c2000000-0000-4000-8000-000000000002";
 const evidence={reference:"BANK-unique-identifier",amount:"125,00",currency:"CZK",attested:"yes"};
@@ -36,4 +36,27 @@ test("strict RPC outcomes and fail-closed error mapping",()=>{
   assert.deepEqual(parseQrFulfillmentResult({ok:true,code:"fulfilled",order_id:orderId,emission_id:null,issued_at_credit:5},orderId),{ok:false,reason:"unknown_result"});
   assert.deepEqual(parseQrFulfillmentResult({ok:false,code:"payment_identity_conflict"},orderId),{ok:false,reason:"payment_identity_conflict"});
   assert.deepEqual(parseQrFulfillmentResult({ok:false,code:"untrusted secret"},orderId),{ok:false,reason:"unknown_result"});
+});
+
+test("correction result binds case, order, original emission and actual internal effect",()=>{
+  const caseId="c2000000-0000-4000-8000-000000000003";
+  const reversalId="c2000000-0000-4000-8000-000000000004";
+  const raw={ok:true,code:"internal_corrected",case_id:caseId,order_id:orderId,review_reason:null,emission_id:emissionId,reversal_id:reversalId,reversed_at_credit:5,external_refund:"not_performed"};
+  assert.ok(isCorrectionReason("fraud"));
+  assert.equal(isCorrectionReason(""),false);
+  assert.equal(isCorrectionReason("other"),false);
+  const corrected=parseQrCorrectionResult(raw,orderId);
+  assert.ok(corrected.ok && corrected.outcome==="internal_corrected" && corrected.reversedAt===5);
+  for (const changed of [{external_refund:"completed"},{order_id:emissionId},{reversed_at_credit:0},{reversal_id:null},{review_reason:"unproven_emission"}]) {
+    assert.deepEqual(parseQrCorrectionResult({...raw,...changed},orderId),{ok:false,reason:"unknown_result"});
+  }
+  const review={...raw,code:"review_required",review_reason:"allocation_or_consumption_review",reversal_id:null,reversed_at_credit:0};
+  const pending=parseQrCorrectionResult(review,orderId);
+  assert.ok(pending.ok && pending.outcome==="review_required" && pending.reversedAt===0);
+  assert.deepEqual(parseQrCorrectionResult({...review,reversed_at_credit:1},orderId),{ok:false,reason:"unknown_result"});
+  assert.deepEqual(parseQrCorrectionResult({ok:false,code:"correction_reason_conflict"},orderId),{ok:false,reason:"correction_reason_conflict"});
+  const row={...review,id:caseId,outcome:review.code,reason:"fraud",created_at:"2025-01-01T10:00:00Z"};
+  assert.equal(parseCorrectionCase(row)?.caseId,caseId);
+  assert.equal(parseCorrectionCase({...row,reason:"unknown"}),null);
+  assert.equal(parseCorrectionCase({...row,created_at:"bad"}),null);
 });

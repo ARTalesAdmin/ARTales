@@ -86,6 +86,9 @@ begin
   if v_order.status='fulfilled' then
     return jsonb_build_object('ok',false,'code','reconciliation_required');
   end if;
+  if v_order.metadata ? 'economic_correction_case_id' then
+    return jsonb_build_object('ok',false,'code','reconciliation_required');
+  end if;
   if not ((v_order.status='pending_payment' and v_order.payment_status='pending')
        or (v_order.status='paid' and v_order.payment_status='paid'))
     or v_order.fulfilled_at is not null or v_order.cancelled_at is not null

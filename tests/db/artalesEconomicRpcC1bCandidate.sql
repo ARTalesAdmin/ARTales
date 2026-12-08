@@ -121,8 +121,14 @@ begin
   if not found or v_order.user_id is distinct from v_user_id then return jsonb_build_object('ok',false,'code','order_changed'); end if;
   select * into v_case from public.artales_economic_correction_cases where order_id=p_order_id;
   if found then
+    if v_order.metadata->>'economic_correction_case_id' is distinct from v_case.id::text then
+      return jsonb_build_object('ok',false,'code','reconciliation_required');
+    end if;
     if v_case.reason<>p_reason then return jsonb_build_object('ok',false,'code','correction_reason_conflict'); end if;
   else
+    if v_order.metadata ? 'economic_correction_case_id' then
+      return jsonb_build_object('ok',false,'code','reconciliation_required');
+    end if;
     if v_order.status not in ('paid','fulfilled','refunded')
       or v_order.payment_status not in ('paid','refunded','partially_refunded') then
       return jsonb_build_object('ok',false,'code','invalid_order_state');
@@ -160,6 +166,8 @@ begin
     insert into public.artales_economic_correction_cases(order_id,actor_id,reason,outcome,review_reason,emission_id,reversal_id,reversed_at_credit)
     values(p_order_id,p_actor_id,p_reason,case when v_reason is null then 'internal_corrected' else 'review_required' end,
       v_reason,v_emission_id,v_reversal_id,v_quantity) returning * into v_case;
+    update public.orders set metadata=metadata||jsonb_build_object('economic_correction_case_id',v_case.id),updated_at=clock_timestamp()
+      where id=p_order_id;
     if v_case.outcome='internal_corrected' then
       insert into public.reader_credit_ledger(id,user_id,credit_type,amount,source,note,metadata)
       values(v_case.reversal_id,v_user_id,'at_credit',-v_case.reversed_at_credit,'admin_adjustment','AT emission correction',
