@@ -1003,7 +1003,8 @@ $$;
 create or replace function public.artales_read_wallet_totals(p_user_id uuid)
 returns jsonb language sql stable security invoker set search_path=pg_catalog
 as $$
-  with account as (
+  with observed as materialized (select clock_timestamp() as at),
+  account as (
     select id from public.profiles where id=p_user_id and is_active
   ), at_totals as (
     select coalesce(sum(l.amount::numeric),0) as balance,
@@ -1029,13 +1030,13 @@ as $$
     'member_unlock_balance',(m.balance-artales_economic_private.paused_member_allowance(account.id))::text,
     'held_member_unlocks',artales_economic_private.paused_member_allowance(account.id)::text,
     'library_access',exists(select 1 from artales_economic_private.effective_membership_periods(account.id) e
-      where e.starts_at<=statement_timestamp() and (e.expires_at is null or e.expires_at>statement_timestamp()) and e.metadata->>'plan'='library'),
+      where e.starts_at<=(select at from observed) and (e.expires_at is null or e.expires_at>(select at from observed)) and e.metadata->>'plan'='library'),
     'membership_pause_count',(select count(*)::text from artales_economic_private.membership_pauses p where p.user_id=account.id
       and not exists(select 1 from artales_economic_private.membership_resumptions r where r.pause_id=p.id)),
     'gifted_at',a.gifted::text,'patronage_total_at',floor(a.gifted+s.minor/100)::text,
     'membership',(select jsonb_build_object('starts_at',e.starts_at,'expires_at',e.expires_at,'metadata',e.metadata)
        from artales_economic_private.effective_membership_periods(account.id) e
-       where e.starts_at<=statement_timestamp() and (e.expires_at is null or e.expires_at>statement_timestamp())
+       where e.starts_at<=(select at from observed) and (e.expires_at is null or e.expires_at>(select at from observed))
        order by e.expires_at desc nulls last,e.id limit 1))
     from account cross join at_totals a cross join member_totals m cross join support s
       cross join lateral (select artales_economic_private.at_held_total(account.id) as quantity) h),

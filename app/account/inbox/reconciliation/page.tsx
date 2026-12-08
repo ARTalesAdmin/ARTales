@@ -23,6 +23,8 @@ function OfferCard({offer:f,available,locale}:{offer:Offer;available:number;loca
  {f.reversed>0?<p>{cs?`${f.reversed} nepoužitých AT bylo odečteno.`:`${f.reversed} unused AT was removed.`}</p>:null}
  {f.creditFollowup?<p>{cs?`Použili jsme ${f.creditFollowup.settledAtCredit} AT z vašeho účtu.`:`We used ${f.creditFollowup.settledAtCredit} AT from your account.`}</p>:null}
  {f.creditFollowup&&f.creditFollowup.removedAt>0?<p>{cs?`${f.creditFollowup.removedAt} nepoužitých AT z původní platby bylo odečteno.`:`${f.creditFollowup.removedAt} unused AT from the original payment was removed.`}</p>:null}
+ {f.bookUnwind?<p>{cs?`Dotčené knižní nákupy jsme zrušili (${f.bookUnwind.bookCount}). Knihy si můžete znovu odemknout.`:`We cancelled the affected book purchases (${f.bookUnwind.bookCount}). You can unlock the books again.`}</p>:null}
+ {f.bookUnwind&&f.bookUnwind.removedAt>0?<p>{cs?`Odečetli jsme ${f.bookUnwind.removedAt} nepoužitých AT z původní platby.`:`We removed ${f.bookUnwind.removedAt} unused AT from the original payment.`}</p>:null}
  {f.paymentFollowup?<p>{cs?`Potvrzená platba: ${money}.`:`Confirmed payment: ${money}.`}</p>:null}
  {f.status==="closed"&&f.membershipPending?<p role="status">{cs?"Členství je ještě pozastavené. Jeho obnovení vám potvrdíme zvlášť.":"Your membership is still paused. We will confirm its restoration separately."} <Link href="/account/membership">{cs?"Zobrazit členství":"View membership"}</Link></p>:null}
  {f.choice?<p>{cs?"Vaše volba":"Your choice"}: {t[f.choice]}. {f.status==="recorded"?(cs?"Počkejte prosím na naše potvrzení.":"Please wait for our confirmation."):null}</p>:null}

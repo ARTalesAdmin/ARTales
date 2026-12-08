@@ -2,7 +2,7 @@
 import {redirect} from "next/navigation";
 import {requireAdmin} from "@/lib/guards";
 import {isInboxId} from "@/lib/inboxContract";
-import {publishAdminOffer,confirmAdminReconciliationPayment,confirmAdminReconciliationCredit,changeCaseMembership} from "@/lib/reconciliationServer";
+import {publishAdminOffer,confirmAdminReconciliationPayment,confirmAdminReconciliationCredit,changeCaseMembership,confirmAdminBookUnwind} from "@/lib/reconciliationServer";
 export async function publishOfferAction(formData:FormData):Promise<void>{
  await requireAdmin();const caseId=formData.get("case_id"),reference=formData.get("review_ref");
  if(!isInboxId(caseId))redirect("/member/admin/payments");
@@ -39,4 +39,13 @@ export async function changeMembershipPauseAction(formData:FormData):Promise<voi
  if(!isInboxId(targetId)||(kind!=="pause"&&kind!=="resume")||typeof reference!=="string"||!/^[A-Za-z0-9._:-]{8,100}$/.test(reference.trim())||formData.get("confirmed")!=="yes")redirect(href+"?error=invalid_membership");
  try{await changeCaseMembership({caseId,targetId,kind,reference:reference.trim()});}catch{redirect(href+"?error=membership_unconfirmed");}
  redirect(href+"?success=membership_"+kind);
+}
+
+export async function confirmBookUnwindAction(formData:FormData):Promise<void>{
+ await requireAdmin();const caseId=formData.get("case_id"),offerId=formData.get("offer_id"),reference=formData.get("review_ref");
+ if(!isInboxId(caseId))redirect("/member/admin/payments");
+ const href=`/member/admin/payments/corrections/${caseId}`;
+ if(!isInboxId(offerId)||typeof reference!=="string"||!/^[A-Za-z0-9._:-]{8,100}$/.test(reference.trim())||formData.get("confirmed")!=="yes")redirect(href+"?error=invalid_unwind");
+ try{await confirmAdminBookUnwind(caseId,offerId,reference.trim());}catch{redirect(href+"?error=unwind_unconfirmed");}
+ redirect(href+"?success=books_cancelled");
 }

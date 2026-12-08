@@ -20,13 +20,14 @@ grant execute on function artales_economic_private.membership_case_pending(uuid)
 create function public.artales_read_effective_reader_access(p_user_id uuid,p_work_id uuid)
 returns jsonb language sql stable security invoker set search_path=pg_catalog
 as $$
+ with observed as materialized (select clock_timestamp() as at)
  select coalesce((select jsonb_build_object('ok',true,'user_id',p.id,'work_id',w.id,
    'internal_access',p.role::text in ('admin','editor','member'),
    'direct_access',exists(select 1 from public.reader_entitlements e where e.user_id=p.id and e.work_id=w.id
-     and e.entitlement_type='online_read' and e.is_active and e.starts_at<=statement_timestamp()
-     and (e.expires_at is null or e.expires_at>statement_timestamp())),
+     and e.entitlement_type='online_read' and e.is_active and e.starts_at<=(select at from observed)
+     and (e.expires_at is null or e.expires_at>(select at from observed))),
    'library_access',exists(select 1 from artales_economic_private.effective_membership_periods(p.id) m
-     where m.starts_at<=statement_timestamp() and (m.expires_at is null or m.expires_at>statement_timestamp())
+     where m.starts_at<=(select at from observed) and (m.expires_at is null or m.expires_at>(select at from observed))
        and m.metadata->>'plan'='library'))
  from public.profiles p cross join public.works w where p.id=p_user_id and p.is_active
    and w.id=p_work_id and w.status::text='published'),
@@ -118,7 +119,7 @@ as $$
     where exists(select 1 from permitted)
   ), open_tasks as (select * from states where state<>'review_completed'),
   closed_tasks as (select * from states where state='review_completed'),
-  page as (select * from states where (state='review_completed')=p_closed order by overdue desc,created_at,id limit 40 offset greatest(coalesce(p_offset,0),0))
+  page as (select * from states where (state='review_completed')=p_closed order by membership_ready_to_restore desc,overdue desc,created_at,id limit 40 offset greatest(coalesce(p_offset,0),0))
   select case when exists(select 1 from permitted) then jsonb_build_object('ok',true,
     'open_count',(select count(*)::text from open_tasks),
     'closed_count',(select count(*)::text from closed_tasks),
@@ -131,7 +132,7 @@ as $$
       where (c.outcome='internal_corrected' or not artales_economic_private.care_case_economically_closed(c.id)
         or artales_economic_private.membership_case_pending(c.id))
         and not exists(select 1 from public.artales_customer_care_tasks t where t.case_id=c.id)),
-    'tasks',coalesce((select jsonb_agg(to_jsonb(page) order by overdue desc,created_at,id) from page),'[]'::jsonb))
+    'tasks',coalesce((select jsonb_agg(to_jsonb(page) order by membership_ready_to_restore desc,overdue desc,created_at,id) from page),'[]'::jsonb))
   else jsonb_build_object('ok',false,'code','invalid_actor_or_offset') end
 $$;
 
