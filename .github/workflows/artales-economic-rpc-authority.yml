@@ -62,6 +62,12 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcRollbackVerification.sql
           bash tests/db/artalesEconomicRpcConcurrency.sh
           sha256sum "$migration" "$integrity"
+          # Candidate only; never loaded by production migration workflows.
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aVerification.sql
+          bash tests/db/artalesEconomicRpcC1aConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC1aCandidate.sql
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true
