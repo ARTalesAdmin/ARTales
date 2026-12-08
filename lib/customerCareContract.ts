@@ -21,10 +21,16 @@ function optionalDate(v:unknown){return v===null?null:date(v);}
 function locale(v:unknown):CareLocale{if(v!=="cs"&&v!=="en")throw new Error("Invalid care language");return v;}
 export function parseCareQueue(v:unknown){
   const r=row(v);if(r.ok!==true||!Array.isArray(r.tasks)||r.tasks.length>40)throw new Error("Care queue unavailable");
-  const open=count(r.open_count),overdue=count(r.overdue_count),waiting=count(r.waiting_count);
-  if(overdue>open||waiting>open)throw new Error("Invalid care counters");
-  return {open,overdue,waiting,tasks:r.tasks.map(value=>{const t=row(value);return {id:id(t.id),caseId:id(t.case_id),
-    state:state(t.state),reason:str(t.reason),dueAt:optionalDate(t.review_due_at),createdAt:date(t.created_at),revision:rev(t.revision)};})};
+  const open=count(r.open_count),closed=count(r.closed_count),overdue=count(r.overdue_count),waiting=count(r.waiting_count);
+  const missingNotice=count(r.missing_notice_count),unavailableContact=count(r.unavailable_contact_count),missingTask=count(r.missing_task_count);
+  if(overdue>open||waiting>open||missingNotice>open||unavailableContact>open)throw new Error("Invalid care counters");
+  return {open,closed,overdue,waiting,missingNotice,unavailableContact,missingTask,tasks:r.tasks.map(value=>{
+    const t=row(value);
+    if(typeof t.overdue!=="boolean"||typeof t.notice_exists!=="boolean"||typeof t.contact_available!=="boolean")throw new Error("Invalid care flags");
+    const dueAt=optionalDate(t.review_due_at);
+    if(t.overdue&&!dueAt)throw new Error("Overdue without review date");
+    return {id:id(t.id),caseId:id(t.case_id),state:state(t.state),reason:str(t.reason),dueAt,overdue:t.overdue,
+      noticeExists:t.notice_exists,contactAvailable:t.contact_available,createdAt:date(t.created_at),revision:rev(t.revision)};})};
 }
 export function parseCareDetail(v:unknown,taskId:string){
   const r=row(v);if(r.ok!==true||r.task_id!==taskId||!Array.isArray(r.events)||r.events.length>100||
@@ -49,4 +55,9 @@ export function parseCareObservedAt(v:unknown){
   const normalized=v.length===16?v+":00":v;
   const d=new Date(normalized+"Z");
   return Number.isFinite(d.getTime())&&d.toISOString().slice(0,19)===normalized?d.toISOString():null;
+}
+
+export function parseCareTaskForCase(v:unknown){
+  const r=row(v);if(r.ok!==true)throw new Error("Care task unavailable");
+  return r.task_id===null?null:id(r.task_id);
 }

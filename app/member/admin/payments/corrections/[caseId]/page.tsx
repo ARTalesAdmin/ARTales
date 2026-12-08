@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import { readCorrectionDossier } from "@/lib/correctionEconomicServer";
+import { findCustomerCareTask } from "@/lib/customerCareServer";
 import type { CorrectionDossier } from "@/lib/correctionEconomicContract";
 import { dismissCorrectionAction, settleCorrectionAction } from "./actions";
 export const dynamic="force-dynamic";
@@ -12,11 +13,13 @@ export default async function CorrectionDetailPage({params,searchParams}:{
   const notice=(await searchParams)??{};
   let d:CorrectionDossier|null=null;
   try { d=await readCorrectionDossier(caseId,actor.id); } catch { /* fail closed */ }
+  let careTaskId:string|null=null;
+  if(d){try{careTaskId=await findCustomerCareTask(actor.id,d.caseId);}catch{/* task state unavailable */}}
   return <main className="artales-admin-dashboard">
     <div className="artales-admin-dashboard__header"><div><h1>Posouzení ekonomického případu</h1>
       <p>Historické alokace a doložená blokace původní emise. Nejde o automatickou refundaci ani odnímání přístupu.</p></div>
       <Link href="/member/admin/payments?status=all" className="artales-button-secondary">Zpět na platby</Link>
-      <Link href="/member/admin/customer-care" className="artales-button-secondary">Zákaznická péče</Link>
+      <Link href={careTaskId?`/member/admin/customer-care/${careTaskId}`:"/member/admin/customer-care"} className="artales-button-secondary">{careTaskId?"Komunikační úkol":"Zákaznická péče"}</Link>
     </div>
     {!d ? <p role="alert">Důkazní stav není dostupný nebo konzistentní. Žádné rozhodnutí nelze potvrdit.</p> : <>
       {notice.error ? <p role="alert">Výsledek rozhodnutí nebyl potvrzen. Zkontroluj aktuální stav před opakováním stejného rozhodnutí.</p> : null}
