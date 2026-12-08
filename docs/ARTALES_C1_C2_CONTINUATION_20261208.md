@@ -21,3 +21,7 @@ Work directly on ARTales, without Nexus, using the existing draft PR #394 and br
 4. Production preflight and release only after scoped owner authorization. Use canonical migration workflow (CLI 2.122.0; exact main; PLAN with exact filename/hash; separate APPLY approval). Recheck auto-deploy coupling and rollback compatibility. No direct production SQL writes, destructive changes, Env mutations, ledger repair, history replay or release bypass. Verify privacy/retention with existing FK cascades and effective grants before activation. Authenticated admin/customer smoke on approved test environment. Keep B2 reader preview/editorial issue out of this scope.
 
 This checkpoint is a continuation aid, not a release authorization. No Nexus writes.
+
+
+## Later checkpoint — C2d.2 and owner C2e/C4 direction (2026-12-08)
+C1b.2, C2a, C2b, C2c, C2d.1 and C2d.2 subsequently passed isolated exact-head CI. Last validated implementation HEAD 1da545996ecb00c2e330f659d5475f4c5f7a40d5 (economic 48051589151, identity 48051589196, editorial 48051589200). Do not infer CI of subsequent commits from this. New owner direction and proposed implementation sequence: [C2e / C4 customer reconciliation, membership time and Inbox](ARTALES_C2E_C4_CUSTOMER_RECONCILIATION_DESIGN_20261208.md). C2d.2 does not settle previously consumed benefits or replacement after partial reversal; new follow-up work explicitly includes that gap. This pointer is design-only, no new migration, merge, or release authorization.
