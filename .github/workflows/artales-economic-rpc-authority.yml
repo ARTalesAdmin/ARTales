@@ -12,9 +12,11 @@ on:
       - 'app/account/unlock/**'
       - 'lib/economicRequest.ts'
       - 'lib/economicReporting.ts'
+      - 'lib/economicReportingServer.ts'
       - 'tests/economicReporting.test.ts'
       - 'app/member/admin/economics/**'
       - 'app/member/admin/dashboard/**'
+      - 'app/member/admin/payments/**'
       - 'lib/purchases.ts'
       - 'tests/economicRequest.test.ts'
       - 'app/account/credit-unlock/**'
@@ -99,7 +101,9 @@ jobs:
       - run: npx tsc --noEmit
       - name: Scoped lint
         run: npx eslint lib/economicRequest.ts lib/readerMembership.ts lib/entitlements.ts app/account/credits/actions.ts app/account/credits/page.tsx app/account/membership/actions.ts app/account/membership/page.tsx 'app/account/credit-unlock/[slug]/actions.ts' 'app/account/unlock/[slug]/actions.ts'
-      - run: npx tsx --test tests/economicRequest.test.ts
+      - name: Reporting lint
+        run: npx eslint lib/economicReporting.ts lib/economicReportingServer.ts lib/purchases.ts app/member/admin/economics/page.tsx app/member/admin/economics/export/route.ts app/member/admin/dashboard/page.tsx app/member/admin/dashboard/export/route.ts app/member/admin/payments/page.tsx tests/economicReporting.test.ts
+      - run: npx tsx --test tests/economicRequest.test.ts tests/economicReporting.test.ts
       - name: Inspect economic server call sites
         run: |
           git grep -n -E 'activateMembershipWithCredits|grantWelcomeUnlock|hasUsedWelcomeUnlock|artales_gift_reader_credit|unlockOnlineReadWithCredit' -- '*.ts' '*.tsx'

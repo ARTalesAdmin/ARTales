@@ -38,7 +38,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps) {
     <main className="artales-admin-dashboard">
       <div className="artales-admin-dashboard__header">
         <div>
-          <p className="artales-admin-dashboard__eyebrow">Admin · analytika a účetní přehled</p>
+          <p className="artales-admin-dashboard__eyebrow">Admin · analytika</p>
           <h1>Centrální dashboard</h1>
           <p>
             Raw eventy zůstávají jako hrubý puls systému. Nad nimi se teď ukazují sessions, prostředí, čtení děl, nákupní zájem a základy budoucích autorských KPI.
@@ -53,6 +53,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps) {
           <Link className="artales-button-secondary" href="/member/admin/payments">
             QR platby
           </Link>
+          <Link className="artales-button-secondary" href="/member/admin/economics">Ekonomika a účetní podklady</Link>
           <Link className="artales-button" href={`/member/admin/dashboard/export?range=${range}`}>
             Stáhnout CSV
           </Link>
@@ -72,7 +73,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps) {
         <StatCard label="Reader opens" value={metrics.readerOpens} note="otevření readeru" />
         <StatCard label="Zájem o nákup" value={metrics.purchaseIntents} note="kliknutí na checkout/product CTA" />
         <StatCard label="Objednávky" value={metrics.ordersTotal} />
-        <StatCard label="Přijato plateb" value={metrics.paymentsReceivedFormatted} note="zatím 0 před checkoutem" />
+        <StatCard label="Objednávky se stavem paid/fulfilled" value={metrics.paidOrders} note="podle vytvoření objednávky; nikoli účetní inkaso" />
       </section>
 
       <section className="artales-admin-dashboard__columns">

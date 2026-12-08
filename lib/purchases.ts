@@ -66,8 +66,6 @@ export type AdminDashboardMetrics = {
   purchaseIntents: number;
   ordersTotal: number;
   paidOrders: number;
-  paymentsReceivedCents: number;
-  paymentsReceivedFormatted: string;
   onlineReadsPurchased: number;
   pdfsPurchased: number;
   epubsPurchased: number;
@@ -84,10 +82,6 @@ export type AdminDashboardMetrics = {
 function getMonthStart() {
   const now = new Date();
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-}
-
-function formatEuroCents(cents: number) {
-  return `€${(cents / 100).toFixed(2)}`;
 }
 
 function rangeStart(range: DashboardRange) {
@@ -327,18 +321,6 @@ export async function getAdminDashboardMetrics(range: DashboardRange): Promise<A
     roleMap.set(role, (roleMap.get(role) ?? 0) + 1);
   }
 
-  let ordersPaidSumQuery = admin
-    .from("orders")
-    .select("total_amount_cents, created_at")
-    .in("status", ["paid", "fulfilled"]);
-  if (start) ordersPaidSumQuery = ordersPaidSumQuery.gte("created_at", start);
-  const { data: paidRows, error: paidError } = await ordersPaidSumQuery;
-  if (paidError) console.error("Dashboard payment sum failed:", paidError);
-  const paymentsReceivedCents = (paidRows ?? []).reduce(
-    (sum, row) => sum + Number(row.total_amount_cents ?? 0),
-    0,
-  );
-
   let orderItemsQuery = admin.from("order_items").select("product_type, quantity, created_at");
   if (start) orderItemsQuery = orderItemsQuery.gte("created_at", start);
   const { data: orderItems, error: orderItemsError } = await orderItemsQuery;
@@ -400,8 +382,6 @@ export async function getAdminDashboardMetrics(range: DashboardRange): Promise<A
     purchaseIntents,
     ordersTotal,
     paidOrders,
-    paymentsReceivedCents,
-    paymentsReceivedFormatted: formatEuroCents(paymentsReceivedCents),
     onlineReadsPurchased: productMap.get("online_unlock") ?? 0,
     pdfsPurchased: productMap.get("pdf_download") ?? 0,
     epubsPurchased: productMap.get("epub_download") ?? 0,
@@ -439,7 +419,7 @@ export function metricsToCsv(metrics: AdminDashboardMetrics) {
     ["Purchase intents", String(metrics.purchaseIntents)],
     ["Orders total", String(metrics.ordersTotal)],
     ["Paid orders", String(metrics.paidOrders)],
-    ["Payments received", metrics.paymentsReceivedFormatted],
+    ["Financial report", "See /member/admin/economics; monetary totals not included"],
     ["Online reads purchased", String(metrics.onlineReadsPurchased)],
     ["PDFs purchased", String(metrics.pdfsPurchased)],
     ["EPUBs purchased", String(metrics.epubsPurchased)],
