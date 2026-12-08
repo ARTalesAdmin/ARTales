@@ -1,3 +1,5 @@
+import "server-only";
+import { isQrOrderId, normalizeQrRequestKey, parseQrCheckoutResult, parseQrPendingResult } from "@/lib/manualQrEconomicContract";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentProfile } from "@/lib/auth";
 import { isActiveProfile } from "@/lib/permissions";
@@ -213,16 +215,6 @@ function shortOrderCode(orderId: string) {
   return orderId.replace(/-/g, "").slice(0, 10).toUpperCase();
 }
 
-function createNumericReference(orderId: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < orderId.length; index += 1) {
-    hash ^= orderId.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-
-  return String(Math.abs(hash) % 10000000000).padStart(10, "0");
-}
-
 function normalizeCountry(value: string) {
   const country = value.trim().toUpperCase();
   return MANUAL_QR_COUNTRY_CODES.has(country) ? country : null;
@@ -235,11 +227,6 @@ function getPackage(kind: ManualQrCheckoutKind, packageCode: string) {
 
 function normalizePackageCode(value: string) {
   return value.trim().toLowerCase();
-}
-
-function normalizeSubmissionKey(value: string | null | undefined) {
-  const normalized = String(value ?? "").trim();
-  return normalized.length >= 8 && normalized.length <= 120 ? normalized : null;
 }
 
 function normalizeCheckoutKind(value: string): ManualQrCheckoutKind | null {
@@ -328,246 +315,46 @@ export function createQrPaymentPayload(params: {
   ].join("*");
 }
 
-async function findExistingManualQrOrder(params: {
-  userId: string;
-  kind: ManualQrCheckoutKind;
-  packageCode: string;
-  billingCountry: string;
-  amountCents: number;
-  currency: string;
-  paymentRail: string;
-  submissionKey: string | null;
-}) {
-  if (!params.submissionKey) return null;
-
-  const admin = createAdminClient();
-  const recentCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-
-  const { data, error } = await admin
-    .from("orders")
-    .select("id, status, payment_status, total_amount_cents, currency, metadata, created_at")
-    .eq("user_id", params.userId)
-    .eq("provider", "manual_qr")
-    .gte("created_at", recentCutoff)
-    .order("created_at", { ascending: false })
-    .limit(10);
-
-  if (error) {
-    console.error("Manual QR duplicate check failed:", error);
-    return null;
-  }
-
-  for (const row of data ?? []) {
-    const typed = row as OrderRow;
-    const metadata = (typed.metadata ?? {}) as OrderMetadata;
-    const status = String(typed.status ?? "");
-    const paymentStatus = String(typed.payment_status ?? "");
-
-    if (metadata.idempotency_key !== params.submissionKey) continue;
-    if (metadata.checkout_kind !== params.kind) continue;
-    if (metadata.billing_country !== params.billingCountry) continue;
-    if (metadata.payment_rail !== params.paymentRail) continue;
-    if (String(typed.currency ?? "") !== params.currency) continue;
-    if (Number(typed.total_amount_cents ?? 0) !== params.amountCents) continue;
-    if (["cancelled", "refunded", "fulfilled"].includes(status)) continue;
-    if (["paid", "failed", "refunded"].includes(paymentStatus)) continue;
-
-    return String(typed.id);
-  }
-
-  return null;
-}
-
 export async function createManualQrOrder(params: {
   kind: ManualQrCheckoutKind;
   packageCode: string;
   billingCountry: string;
   submissionKey?: string | null;
 }) {
-  const kind = normalizeCheckoutKind(params.kind);
-  const packageCode = normalizePackageCode(params.packageCode);
-  const billingCountry = normalizeCountry(params.billingCountry);
-
-  if (!kind) return { ok: false as const, reason: "invalid_kind" };
-  if (!billingCountry) return { ok: false as const, reason: "unsupported_country" };
-
-  const selectedPackage = getPackage(kind, packageCode);
-  if (!selectedPackage || selectedPackage.amountCents <= 0) {
-    return { ok: false as const, reason: "invalid_package" };
+  const kind=normalizeCheckoutKind(params.kind);
+  const packageCode=normalizePackageCode(params.packageCode);
+  const billingCountry=normalizeCountry(params.billingCountry);
+  if (!kind) return {ok:false as const,reason:"invalid_kind"};
+  if (!billingCountry) return {ok:false as const,reason:"unsupported_country"};
+  const selectedPackage=getPackage(kind,packageCode);
+  if (!selectedPackage || selectedPackage.amountCents<=0) return {ok:false as const,reason:"invalid_package"};
+  const submissionKey=normalizeQrRequestKey(params.submissionKey);
+  if (!submissionKey) return {ok:false as const,reason:"invalid_request_key"};
+  const user=await getCurrentProfile();
+  if (!user || !isActiveProfile(user)) return {ok:false as const,reason:"not_authenticated"};
+  const paymentAmount=resolveManualQrAmount(selectedPackage,billingCountry);
+  if (!Number.isSafeInteger(paymentAmount.amountCents) || paymentAmount.amountCents<=0 || paymentAmount.amountCents>2147483647) {
+    return {ok:false as const,reason:"invalid_checkout_terms"};
   }
-
-  const paymentAmount = resolveManualQrAmount(selectedPackage, billingCountry);
-  const submissionKey = normalizeSubmissionKey(params.submissionKey);
-
-  const user = await getCurrentProfile();
-
-  if (!user || !isActiveProfile(user)) {
-    return { ok: false as const, reason: "not_authenticated" };
-  }
-
-  const admin = createAdminClient();
-
-  const profile = user;
-
-  const existingOrderId = await findExistingManualQrOrder({
-    userId: user.id,
-    kind,
-    packageCode: selectedPackage.code,
-    billingCountry,
-    amountCents: paymentAmount.amountCents,
-    currency: paymentAmount.currency,
-    paymentRail: paymentAmount.paymentRail,
-    submissionKey,
-  });
-
-  if (existingOrderId) {
-    return { ok: true as const, orderId: existingOrderId, reused: true as const };
-  }
-
-  const { data: intent, error: intentError } = await admin
-    .from("purchase_intents")
-    .insert({
-      user_id: user.id,
-      product_id: null,
-      work_id: null,
-      status: "captured",
-      source_context: kind === "credit_topup" ? "manual_qr_credit_topup" : "manual_qr_support",
-      user_role: profile?.role ? String(profile.role) : null,
-      metadata: {
-        checkout_method: "manual_qr",
-        checkout_kind: kind,
-        idempotency_key: submissionKey,
-        package_code: selectedPackage.code,
-        amount_cents: paymentAmount.amountCents,
-        base_amount_eur_cents: selectedPackage.amountCents,
-        credit_amount: selectedPackage.creditAmount ?? null,
-        currency: paymentAmount.currency,
-        billing_country: billingCountry,
-        payment_rail: paymentAmount.paymentRail,
-      },
-    })
-    .select("id")
-    .single();
-
-  if (intentError || !intent) {
-    console.error("Manual QR purchase intent creation failed:", intentError);
-    return { ok: false as const, reason: "intent_failed" };
-  }
-
-  const { data: order, error: orderError } = await admin
-    .from("orders")
-    .insert({
-      user_id: user.id,
-      status: "pending_payment",
-      payment_status: "pending",
-      currency: paymentAmount.currency,
-      subtotal_amount_cents: paymentAmount.amountCents,
-      discount_amount_cents: 0,
-      total_amount_cents: paymentAmount.amountCents,
-      provider: "manual_qr",
-      provider_session_id: String(intent.id),
-      metadata: {
-        checkout_method: "manual_qr",
-        checkout_kind: kind,
-        idempotency_key: submissionKey,
-        purchase_intent_id: String(intent.id),
-        package_code: selectedPackage.code,
-        credit_amount: selectedPackage.creditAmount ?? null,
-        billing_country: billingCountry,
-        tax_scope: "eu_oss_launch_only",
-        payment_rail: paymentAmount.paymentRail,
-        base_amount_eur_cents: selectedPackage.amountCents,
-      },
-    })
-    .select("id")
-    .single();
-
-  if (orderError || !order) {
-    console.error("Manual QR order creation failed:", orderError);
-    return { ok: false as const, reason: "order_failed" };
-  }
-
-  const orderId = String(order.id);
-  const variableSymbol = createNumericReference(orderId);
-  const paymentMessage = createManualQrPaymentMessage(orderId, kind);
-  const title = kind === "credit_topup"
-    ? `Dobití kreditu ARTales · ${selectedPackage.creditAmount ?? selectedPackage.amountCents / 100} kreditů`
+  const title=kind==="credit_topup"
+    ? `Dobití kreditu ARTales · ${selectedPackage.creditAmount} kreditů`
     : `Podpora ARTales · ${selectedPackage.title}`;
-
-  const { error: itemError } = await admin.from("order_items").insert({
-    order_id: orderId,
-    product_id: null,
-    work_id: null,
-    product_type: kind,
-    title,
-    quantity: 1,
-    unit_amount_cents: paymentAmount.amountCents,
-    total_amount_cents: paymentAmount.amountCents,
-    currency: paymentAmount.currency,
-    entitlement_type: null,
-    fulfillment_status: kind === "credit_topup" ? "manual_required" : "not_ready",
-    metadata: {
-      checkout_method: "manual_qr",
-      checkout_kind: kind,
-      package_code: selectedPackage.code,
-      credit_amount: selectedPackage.creditAmount ?? null,
-      billing_country: billingCountry,
-      fulfillment_kind: kind === "credit_topup" ? "credit_topup" : "none",
-      payment_rail: paymentAmount.paymentRail,
-      base_amount_eur_cents: selectedPackage.amountCents,
-    },
-  });
-
-  if (itemError) {
-    console.error("Manual QR order item creation failed:", itemError);
-    return { ok: false as const, reason: "item_failed" };
+  try {
+    const {data,error}=await createAdminClient().rpc("artales_create_manual_qr_order",{
+      p_user_id:user.id,p_request_key:submissionKey,p_kind:kind,p_package_code:selectedPackage.code,
+      p_country:billingCountry,p_rail:paymentAmount.paymentRail,p_currency:paymentAmount.currency,
+      p_amount_cents:paymentAmount.amountCents,p_base_eur_cents:selectedPackage.amountCents,
+      p_credit_amount:selectedPackage.creditAmount??null,p_title:title,
+    });
+    if (error) return {ok:false as const,reason:"unknown_result"};
+    return parseQrCheckoutResult(data);
+  } catch {
+    return {ok:false as const,reason:"unknown_result"};
   }
-
-  await Promise.all([
-    admin
-      .from("orders")
-      .update({
-        metadata: {
-          checkout_method: "manual_qr",
-          checkout_kind: kind,
-          idempotency_key: submissionKey,
-          purchase_intent_id: String(intent.id),
-          package_code: selectedPackage.code,
-          credit_amount: selectedPackage.creditAmount ?? null,
-          billing_country: billingCountry,
-          tax_scope: "eu_oss_launch_only",
-          payment_rail: paymentAmount.paymentRail,
-          base_amount_eur_cents: selectedPackage.amountCents,
-          manual_qr_reference: variableSymbol,
-          manual_qr_message: paymentMessage,
-        },
-      })
-      .eq("id", orderId),
-    admin
-      .from("purchase_intents")
-      .update({
-        status: "converted",
-        metadata: {
-          checkout_method: "manual_qr",
-          checkout_kind: kind,
-          idempotency_key: submissionKey,
-          package_code: selectedPackage.code,
-          amount_cents: paymentAmount.amountCents,
-          base_amount_eur_cents: selectedPackage.amountCents,
-          credit_amount: selectedPackage.creditAmount ?? null,
-          currency: paymentAmount.currency,
-          billing_country: billingCountry,
-          payment_rail: paymentAmount.paymentRail,
-          order_id: orderId,
-        },
-      })
-      .eq("id", String(intent.id)),
-  ]);
-
-  return { ok: true as const, orderId };
 }
 
 export async function getManualQrOrderSummary(userId: string, orderId: string): Promise<ManualQrOrderSummary | null> {
+  if (!isQrOrderId(orderId)) return null;
   const admin = createAdminClient();
 
   const { data: order, error: orderError } = await admin
@@ -575,6 +362,7 @@ export async function getManualQrOrderSummary(userId: string, orderId: string): 
     .select("id, status, payment_status, total_amount_cents, currency, metadata, created_at")
     .eq("id", orderId)
     .eq("user_id", userId)
+    .eq("provider", "manual_qr")
     .maybeSingle();
 
   if (orderError) {
@@ -588,19 +376,25 @@ export async function getManualQrOrderSummary(userId: string, orderId: string): 
     .from("order_items")
     .select("title, product_type, fulfillment_status")
     .eq("order_id", orderId)
-    .limit(1);
+    .limit(2);
 
-  if (itemsError) console.error("Manual QR order item summary load failed:", itemsError);
+  if (itemsError || items?.length !== 1) return null;
 
   const typedOrder = order as OrderRow;
   const firstItem = items?.[0] as OrderItemRow | undefined;
   const metadata = (typedOrder.metadata ?? {}) as OrderMetadata;
   const kind = metadata.manual_qr_kind === "support" || metadata.checkout_kind === "support" ? "support" : "credit_topup";
-  const variableSymbol = metadata.manual_qr_reference ?? createNumericReference(String(typedOrder.id));
-  const paymentMessage = metadata.manual_qr_message ?? createManualQrPaymentMessage(String(typedOrder.id), kind);
-  const currency = String(typedOrder.currency ?? MANUAL_QR_CURRENCY);
+  const variableSymbol = metadata.manual_qr_reference;
+  const paymentMessage = metadata.manual_qr_message;
+  const currency = typedOrder.currency;
+  if (typeof variableSymbol !== "string" || !/^[0-9]{10}$/.test(variableSymbol) ||
+      typeof paymentMessage !== "string" || !paymentMessage.trim() ||
+      (currency !== "CZK" && currency !== "EUR") || firstItem?.product_type !== kind) return null;
   const paymentRail = metadata.payment_rail ?? (metadata.billing_country === "CZ" ? "cz_domestic_qr" : "sepa_qr");
   const amountCents = Number(typedOrder.total_amount_cents ?? 0);
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) return null;
+  const payable = typedOrder.status === "pending_payment" && typedOrder.payment_status === "pending" &&
+    ["not_ready","pending","manual_required"].includes(String(firstItem?.fulfillment_status));
 
   return {
     id: String(typedOrder.id),
@@ -614,12 +408,12 @@ export async function getManualQrOrderSummary(userId: string, orderId: string): 
     kind,
     billingCountry: metadata.billing_country ?? null,
     paymentRail,
-    qrPayload: createQrPaymentPayload({
+    qrPayload: payable ? createQrPaymentPayload({
       amountCents,
       currency,
       variableSymbol,
       message: paymentMessage,
-    }),
+    }) : null,
     qrImageUrl: `/api/payments/qr/${encodeURIComponent(String(typedOrder.id))}`,
     userReportedPaidAt: metadata.user_reported_paid_at ?? null,
     userCancelledAt: metadata.user_cancelled_at ?? null,
@@ -635,95 +429,23 @@ export async function getManualQrOrderSummary(userId: string, orderId: string): 
 }
 
 
-function mergeOrderMetadata(existing: Record<string, unknown> | null | undefined, next: Record<string, unknown>) {
-  return {
-    ...(existing ?? {}),
-    ...next,
-  };
+async function userQrPendingAction(orderId: string, action: "user_report" | "user_cancel") {
+  const user=await getCurrentProfile();
+  if (!user || !isActiveProfile(user)) return {ok:false as const,reason:"not_authenticated"};
+  if (!isQrOrderId(orderId)) return {ok:false as const,reason:"not_found"};
+  try {
+    const {data,error}=await createAdminClient().rpc("artales_manual_qr_pending_action",{
+      p_order_id:orderId,p_actor_id:user.id,p_action:action,
+    });
+    if (error) return {ok:false as const,reason:"unknown_result"};
+    return parseQrPendingResult(data,action);
+  } catch {
+    return {ok:false as const,reason:"unknown_result"};
+  }
 }
-
 export async function reportManualQrPaymentSent(orderId: string) {
-  const user = await getCurrentProfile();
-
-  if (!user || !isActiveProfile(user)) return { ok: false as const, reason: "not_authenticated" };
-
-  const admin = createAdminClient();
-  const { data: order, error } = await admin
-    .from("orders")
-    .select("id, user_id, status, payment_status, metadata")
-    .eq("id", orderId)
-    .eq("user_id", user.id)
-    .eq("provider", "manual_qr")
-    .maybeSingle();
-
-  if (error || !order) return { ok: false as const, reason: "not_found" };
-
-  const status = String(order.status ?? "");
-  const paymentStatus = String(order.payment_status ?? "");
-  if (["cancelled", "refunded", "fulfilled"].includes(status) || paymentStatus === "paid") {
-    return { ok: false as const, reason: "not_pending" };
-  }
-
-  const reportedAt = new Date().toISOString();
-  const { error: updateError } = await admin
-    .from("orders")
-    .update({
-      metadata: mergeOrderMetadata(order.metadata as Record<string, unknown> | null, {
-        user_reported_paid_at: reportedAt,
-      }),
-    })
-    .eq("id", orderId)
-    .eq("user_id", user.id);
-
-  if (updateError) return { ok: false as const, reason: "update_failed" };
-
-  return { ok: true as const };
+  return userQrPendingAction(orderId,"user_report");
 }
-
 export async function cancelManualQrOrderForUser(orderId: string) {
-  const user = await getCurrentProfile();
-
-  if (!user || !isActiveProfile(user)) return { ok: false as const, reason: "not_authenticated" };
-
-  const admin = createAdminClient();
-  const { data: order, error } = await admin
-    .from("orders")
-    .select("id, user_id, status, payment_status, metadata")
-    .eq("id", orderId)
-    .eq("user_id", user.id)
-    .eq("provider", "manual_qr")
-    .maybeSingle();
-
-  if (error || !order) return { ok: false as const, reason: "not_found" };
-
-  const status = String(order.status ?? "");
-  const paymentStatus = String(order.payment_status ?? "");
-  if (paymentStatus === "paid" || ["paid", "fulfilled", "refunded", "cancelled"].includes(status)) {
-    return { ok: false as const, reason: "not_pending" };
-  }
-
-  const cancelledAt = new Date().toISOString();
-  const [orderUpdate, itemUpdate] = await Promise.all([
-    admin
-      .from("orders")
-      .update({
-        status: "cancelled",
-        payment_status: "failed",
-        cancelled_at: cancelledAt,
-        metadata: mergeOrderMetadata(order.metadata as Record<string, unknown> | null, {
-          user_cancelled_at: cancelledAt,
-          cancellation_reason: "user_cancelled",
-        }),
-      })
-      .eq("id", orderId)
-      .eq("user_id", user.id),
-    admin
-      .from("order_items")
-      .update({ fulfillment_status: "failed" })
-      .eq("order_id", orderId),
-  ]);
-
-  if (orderUpdate.error || itemUpdate.error) return { ok: false as const, reason: "update_failed" };
-
-  return { ok: true as const };
+  return userQrPendingAction(orderId,"user_cancel");
 }

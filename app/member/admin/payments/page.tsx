@@ -4,7 +4,6 @@ import { listManualQrAdminOrders } from "@/lib/manualQrAdmin";
 import {
   cancelManualQrPaymentAction,
   fulfillManualQrPaymentAction,
-  markManualQrPaymentPaidAction,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -32,15 +31,15 @@ function getNotice(searchParams: Record<string, string | string[] | undefined>) 
   const success = firstParam(searchParams.success);
   const error = firstParam(searchParams.error);
 
-  if (success === "marked_paid") return { type: "success", text: "Platba byla označena jako zaplacená. Fulfillment můžeš provést samostatně." };
-  if (success === "fulfilled") return { type: "success", text: "Platba byla označena jako zaplacená a nárok byl vyřízen." };
-  if (success === "already_fulfilled") return { type: "success", text: "Objednávka už byla vyřízená, nic se neduplikovalo." };
-  if (success === "cancelled") return { type: "success", text: "Platební pokyn byl stornovaný. Pokud už měl připsaný kredit, systém vložil zápornou korekci." };
-
+  if (success === "fulfilled") return { type: "success", text: "Potvrzená platba je vyřízená. Opakování stejného důkazu nevytvoří další kredit." };
+  if (success === "cancelled") return { type: "success", text: "Nezaplacená objednávka byla zrušena. Žádné peníze ani kredity nebyly vráceny." };
   if (error === "missing_order") return { type: "error", text: "Chybí objednávka." };
-  if (error === "mark_paid_failed") return { type: "error", text: "Platbu se nepodařilo označit jako zaplacenou." };
-  if (error === "fulfillment_failed") return { type: "error", text: "Fulfillment se nepodařilo provést. Zkontroluj typ objednávky a metadata kreditu." };
-  if (error === "cancel_failed") return { type: "error", text: "Platební pokyn se nepodařilo stornovat." };
+  if (error === "invalid_payment_evidence") return { type: "error", text: "Zadej skutečný identifikátor bankovní transakce (nikoli VS nebo číslo objednávky), přijatou částku a měnu a potvrď kontrolu." };
+  if (error === "payment_terms_mismatch") return { type: "error", text: "Částka, měna nebo poskytovatel nesouhlasí s objednávkou. Nevyřízeno." };
+  if (error === "payment_identity_conflict") return { type: "error", text: "Tento platební důkaz je již spojen s jinou transakcí nebo objednávkou." };
+  if (error === "reconciliation_required" || error === "invalid_order_state" || error === "not_pending") return { type: "error", text: "Stav vyžaduje individuální kontrolu. Nelze potvrdit ani stornovat neplatným přechodem." };
+  if (error === "unknown_result") return { type: "error", text: "Výsledek není ověřen. Zkontroluj aktuální stav a případně zopakuj stejný důkaz; nepoužívej nový identifikátor pro tutéž platbu." };
+  if (error) return { type: "error", text: "Operace byla odmítnuta. Zkontroluj stav a oprávnění." };
 
   return null;
 }
@@ -99,7 +98,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
           <p className="artales-admin-dashboard__eyebrow">Admin · ruční QR platby</p>
           <h1>Platby a fulfillment</h1>
           <p>
-            Tady spáruješ QR platby podle VS. Výchozí pohled skrývá storna, aby se nemíchala do aktivního provozu a budoucích účetních podkladů.
+            Spáruj příchozí bankovní platbu podle VS, ověř skutečný identifikátor transakce, částku a měnu. Potvrzení i připsání proběhnou společně.
           </p>
         </div>
         <div className="artales-admin-dashboard__actions">
@@ -138,7 +137,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
           <div>
             <h2>Ruční QR platby</h2>
             <p>
-              U kreditů akce „Zaplaceno + vyřídit“ připíše kredit do ledgeru. Storno vyřízeného kreditu vytvoří zápornou korekci, ne maže historii.
+              Vyřízené platby nelze zrušit jako nezaplacené objednávky. Ekonomická korekce a refundace budou samostatné operace.
             </p>
           </div>
           <div className="artales-admin-payments-tabs" aria-label="Filtr plateb">
@@ -156,9 +155,8 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
               const isCancelled = order.status === "cancelled" || order.status === "refunded" || Boolean(order.manualCancelledAt || order.userCancelledAt);
               const isFulfilled = order.status === "fulfilled" || order.fulfillmentStatus === "fulfilled";
               const isPaid = order.paymentStatus === "paid" || isFulfilled;
-              const canMarkPaid = !isPaid && !isCancelled;
-              const canFulfill = !isFulfilled && !isCancelled;
-              const canCancel = !isCancelled;
+              const canFulfill = !isFulfilled && !isCancelled && ((order.status === "pending_payment" && order.paymentStatus === "pending") || (order.status === "paid" && order.paymentStatus === "paid"));
+              const canCancel = !isPaid && !isCancelled && order.status === "pending_payment" && order.paymentStatus === "pending";
               const fulfillLabel = order.checkoutKind === "support"
                 ? "Zaplaceno + přijmout podporu"
                 : "Zaplaceno + připsat kredit";
@@ -194,28 +192,24 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
                   </div>
 
                   <div className="artales-admin-payment-card__actions">
-                    {canMarkPaid ? (
-                      <form action={markManualQrPaymentPaidAction} className="artales-member-inline-form">
-                        <input type="hidden" name="order_id" value={order.id} />
-                        <input name="note" placeholder="Poznámka" />
-                        <button className="artales-button-secondary" type="submit">Označit jako zaplacené</button>
-                      </form>
-                    ) : null}
                     {canFulfill ? (
                       <form action={fulfillManualQrPaymentAction} className="artales-member-inline-form">
                         <input type="hidden" name="order_id" value={order.id} />
-                        <input name="note" placeholder="Poznámka" />
+                        <label>Identifikátor bankovní transakce <input name="bank_transaction_id" autoComplete="off" maxLength={200} required /></label>
+                        <label>Skutečně přijatá částka <input name="received_amount" inputMode="decimal" placeholder="např. 125,00" required /></label>
+                        <label>Měna <select name="received_currency" defaultValue="" required><option value="" disabled>Vyber skutečnou měnu</option><option value="CZK">CZK</option><option value="EUR">EUR</option></select></label>
+                        <label><input type="checkbox" name="verified" value="yes" required /> Ověřil/a jsem příchozí bankovní transakci, VS, částku a měnu. Identifikátor není VS ani číslo objednávky.</label>
                         <button className="artales-button-primary" type="submit">{fulfillLabel}</button>
                       </form>
                     ) : null}
                     {canCancel ? (
                       <form action={cancelManualQrPaymentAction} className="artales-member-inline-form">
                         <input type="hidden" name="order_id" value={order.id} />
-                        <input name="note" placeholder="Důvod storna" />
-                        <button className="artales-button-secondary artales-button-secondary--danger" type="submit">Stornovat</button>
+                        <label><input type="checkbox" name="unpaid_confirmed" value="yes" required /> Potvrzuji, že objednávka není zaplacena.</label>
+                        <button className="artales-button-secondary artales-button-secondary--danger" type="submit">Zrušit nezaplacenou objednávku</button>
                       </form>
                     ) : (
-                      <span className="artales-member-muted">Stornováno</span>
+                      <span className="artales-member-muted">{isCancelled ? "Zrušeno" : "Pro korekci vyřízené platby je nutný samostatný postup."}</span>
                     )}
                   </div>
                 </article>

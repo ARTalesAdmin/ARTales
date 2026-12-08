@@ -1,3 +1,5 @@
+import "server-only";
+import { isQrOrderId, parseQrPaymentEvidence, parseQrFulfillmentResult, parseQrPendingResult } from "@/lib/manualQrEconomicContract";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatManualPaymentAmount } from "@/lib/manualQrPayments";
 
@@ -82,13 +84,6 @@ type ProfileRow = {
 
 function asMetadata(value: Record<string, unknown> | null | undefined) {
   return (value ?? {}) as OrderMetadata & ItemMetadata;
-}
-
-function mergeMetadata(existing: Record<string, unknown> | null | undefined, next: Record<string, unknown>) {
-  return {
-    ...(existing ?? {}),
-    ...next,
-  };
 }
 
 export type ManualQrAdminOrderList = {
@@ -204,215 +199,48 @@ export async function listManualQrAdminOrders(options: {
   return { orders: mappedOrders, total: count ?? mappedOrders.length, page, pageSize };
 }
 
-export async function markManualQrOrderPaid(params: {
-  orderId: string;
-  adminUserId: string;
-  note?: string;
-}) {
-  const admin = createAdminClient();
-  const paidAt = new Date().toISOString();
-
-  const { data: order, error: loadError } = await admin
-    .from("orders")
-    .select("id, metadata")
-    .eq("id", params.orderId)
-    .eq("provider", "manual_qr")
-    .maybeSingle();
-
-  if (loadError) throw new Error(loadError.message);
-  if (!order) throw new Error("Manual QR order not found.");
-
-  const { error } = await admin
-    .from("orders")
-    .update({
-      payment_status: "paid",
-      status: "paid",
-      paid_at: paidAt,
-      metadata: mergeMetadata(order.metadata as Record<string, unknown> | null, {
-        manual_paid_at: paidAt,
-        manual_paid_by_user_id: params.adminUserId,
-        manual_payment_note: params.note ?? null,
-      }),
-    })
-    .eq("id", params.orderId);
-
-  if (error) throw new Error(error.message);
-}
-
+// Called only by server actions after requireAdmin. SQL checks the same actor
+// again, and the only write path is the canonical RPC.
 export async function fulfillManualQrOrder(params: {
   orderId: string;
   adminUserId: string;
-  note?: string;
+  evidence: Parameters<typeof parseQrPaymentEvidence>[0];
 }) {
-  const admin = createAdminClient();
-  const fulfilledAt = new Date().toISOString();
-
-  const { data: order, error: orderError } = await admin
-    .from("orders")
-    .select("id, user_id, status, payment_status, metadata")
-    .eq("id", params.orderId)
-    .eq("provider", "manual_qr")
-    .maybeSingle();
-
-  if (orderError) throw new Error(orderError.message);
-  if (!order) throw new Error("Manual QR order not found.");
-  if (!order.user_id) throw new Error("Manual QR order has no user.");
-
-  const { data: items, error: itemsError } = await admin
-    .from("order_items")
-    .select("id, product_type, fulfillment_status, metadata, title")
-    .eq("order_id", params.orderId)
-    .limit(1);
-
-  if (itemsError) throw new Error(itemsError.message);
-  const item = items?.[0] as (OrderItemRow & { title: string | null }) | undefined;
-  if (!item) throw new Error("Manual QR order item not found.");
-
-  const orderMetadata = asMetadata(order.metadata as Record<string, unknown> | null);
-  const itemMetadata = asMetadata(item.metadata);
-  const checkoutKind = String(orderMetadata.checkout_kind ?? item.product_type ?? "");
-  const creditAmount = Number(orderMetadata.credit_amount ?? itemMetadata.credit_amount ?? 0);
-
-  if (item.fulfillment_status === "fulfilled" || order.status === "fulfilled") {
-    return { alreadyFulfilled: true };
+  if (!isQrOrderId(params.orderId)) return {ok:false as const,reason:"order_not_found"};
+  const evidence=parseQrPaymentEvidence(params.evidence);
+  if (!evidence || evidence.reference.toLowerCase()===params.orderId.toLowerCase()) {
+    return {ok:false as const,reason:"invalid_payment_evidence"};
   }
-
-  if (checkoutKind === "credit_topup") {
-    if (!Number.isFinite(creditAmount) || creditAmount <= 0) {
-      throw new Error("Credit amount is missing.");
-    }
-
-    const { error: ledgerError } = await admin.from("reader_credit_ledger").insert({
-      user_id: order.user_id,
-      credit_type: "at_credit",
-      amount: creditAmount,
-      source: "purchase",
-      related_work_id: null,
-      note: params.note || `Ruční QR dobití kreditu k objednávce ${params.orderId}.`,
-      metadata: {
-        order_id: params.orderId,
-        payment_method: "manual_qr",
-        fulfilled_by_user_id: params.adminUserId,
-        fulfilled_at: fulfilledAt,
-      },
+  try {
+    const client=createAdminClient();
+    // Reject obvious misuse of the order's own variable symbol as bank evidence.
+    // The operator must independently verify a real bank transaction.
+    const {data:order,error:loadError}=await client.from("orders").select("metadata").eq("id",params.orderId).eq("provider","manual_qr").maybeSingle();
+    if (loadError) return {ok:false as const,reason:"unknown_result"};
+    if (!order) return {ok:false as const,reason:"order_not_found"};
+    if (evidence.reference===order.metadata?.manual_qr_reference) return {ok:false as const,reason:"invalid_payment_evidence"};
+    const {data,error}=await client.rpc("artales_fulfill_verified_payment",{
+      p_order_id:params.orderId,p_provider:"manual_qr",p_payment_id:evidence.paymentId,
+      p_amount_cents:evidence.amountMinor,p_currency:evidence.currency,p_actor_id:params.adminUserId,
     });
-
-    if (ledgerError) throw new Error(ledgerError.message);
+    if (error) return {ok:false as const,reason:"unknown_result"};
+    return parseQrFulfillmentResult(data,params.orderId);
+  } catch {
+    return {ok:false as const,reason:"unknown_result"};
   }
-
-  const mergedOrderMetadata = mergeMetadata(order.metadata as Record<string, unknown> | null, {
-    manual_paid_at: orderMetadata.manual_paid_at ?? fulfilledAt,
-    manual_paid_by_user_id: orderMetadata.manual_paid_by_user_id ?? params.adminUserId,
-    manual_fulfilled_at: fulfilledAt,
-    manual_fulfilled_by_user_id: params.adminUserId,
-    manual_fulfillment_note: params.note ?? null,
-  });
-
-  const [itemUpdate, orderUpdate] = await Promise.all([
-    admin
-      .from("order_items")
-      .update({ fulfillment_status: "fulfilled" })
-      .eq("id", item.id),
-    admin
-      .from("orders")
-      .update({
-        payment_status: "paid",
-        status: "fulfilled",
-        paid_at: orderMetadata.manual_paid_at ?? fulfilledAt,
-        fulfilled_at: fulfilledAt,
-        metadata: mergedOrderMetadata,
-      })
-      .eq("id", params.orderId),
-  ]);
-
-  if (itemUpdate.error) throw new Error(itemUpdate.error.message);
-  if (orderUpdate.error) throw new Error(orderUpdate.error.message);
-
-  return { alreadyFulfilled: false };
 }
 
-
-export async function cancelManualQrOrderAsAdmin(params: {
-  orderId: string;
-  adminUserId: string;
-  note?: string;
-}) {
-  const admin = createAdminClient();
-  const cancelledAt = new Date().toISOString();
-
-  const { data: order, error: orderError } = await admin
-    .from("orders")
-    .select("id, user_id, status, payment_status, metadata")
-    .eq("id", params.orderId)
-    .eq("provider", "manual_qr")
-    .maybeSingle();
-
-  if (orderError) throw new Error(orderError.message);
-  if (!order) throw new Error("Manual QR order not found.");
-
-  const { data: items, error: itemsError } = await admin
-    .from("order_items")
-    .select("id, product_type, fulfillment_status, metadata, title")
-    .eq("order_id", params.orderId)
-    .limit(1);
-
-  if (itemsError) throw new Error(itemsError.message);
-  const item = items?.[0] as (OrderItemRow & { title: string | null }) | undefined;
-
-  const orderMetadata = asMetadata(order.metadata as Record<string, unknown> | null);
-  const itemMetadata = asMetadata(item?.metadata);
-  const checkoutKind = String(orderMetadata.checkout_kind ?? item?.product_type ?? "");
-  const creditAmount = Number(orderMetadata.credit_amount ?? itemMetadata.credit_amount ?? 0);
-  const wasFulfilled = String(order.status ?? "") === "fulfilled" || item?.fulfillment_status === "fulfilled";
-  const alreadyReversed = Boolean(orderMetadata.manual_credit_reversed_at);
-
-  if (wasFulfilled && checkoutKind === "credit_topup" && creditAmount > 0 && !alreadyReversed) {
-    const { error: ledgerError } = await admin.from("reader_credit_ledger").insert({
-      user_id: order.user_id,
-      credit_type: "at_credit",
-      amount: -Math.abs(creditAmount),
-      source: "admin_adjustment",
-      related_work_id: null,
-      note: params.note || `Storno QR dobití kreditu k objednávce ${params.orderId}.`,
-      metadata: {
-        order_id: params.orderId,
-        payment_method: "manual_qr",
-        reversed_by_user_id: params.adminUserId,
-        reversed_at: cancelledAt,
-      },
+// Settled orders cannot use this endpoint. C1b implements a separate audited
+// economic correction; never claim a refund or write a negative ledger here.
+export async function cancelManualQrOrderAsAdmin(params:{orderId:string;adminUserId:string}) {
+  if (!isQrOrderId(params.orderId)) return {ok:false as const,reason:"order_not_found"};
+  try {
+    const {data,error}=await createAdminClient().rpc("artales_manual_qr_pending_action",{
+      p_order_id:params.orderId,p_actor_id:params.adminUserId,p_action:"admin_cancel_pending",
     });
-
-    if (ledgerError) throw new Error(ledgerError.message);
+    if (error) return {ok:false as const,reason:"unknown_result"};
+    return parseQrPendingResult(data,"admin_cancel_pending");
+  } catch {
+    return {ok:false as const,reason:"unknown_result"};
   }
-
-  const nextPaymentStatus = String(order.payment_status ?? "") === "paid" || wasFulfilled ? "refunded" : "failed";
-  const nextStatus = wasFulfilled || nextPaymentStatus === "refunded" ? "refunded" : "cancelled";
-
-  const [itemUpdate, orderUpdate] = await Promise.all([
-    item
-      ? admin
-          .from("order_items")
-          .update({ fulfillment_status: "failed" })
-          .eq("id", item.id)
-      : Promise.resolve({ error: null }),
-    admin
-      .from("orders")
-      .update({
-        status: nextStatus,
-        payment_status: nextPaymentStatus,
-        cancelled_at: cancelledAt,
-        metadata: mergeMetadata(order.metadata as Record<string, unknown> | null, {
-          manual_cancelled_at: cancelledAt,
-          manual_cancelled_by_user_id: params.adminUserId,
-          manual_cancellation_note: params.note ?? null,
-          manual_credit_reversed_at: wasFulfilled && checkoutKind === "credit_topup" && creditAmount > 0 && !alreadyReversed
-            ? cancelledAt
-            : orderMetadata.manual_credit_reversed_at ?? null,
-        }),
-      })
-      .eq("id", params.orderId),
-  ]);
-
-  if (itemUpdate.error) throw new Error(itemUpdate.error.message);
-  if (orderUpdate.error) throw new Error(orderUpdate.error.message);
 }

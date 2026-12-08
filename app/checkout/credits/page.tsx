@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { qrRetrySelection } from "@/lib/manualQrEconomicContract";
 import Link from "next/link";
 import PublicHeader from "@/components/public/PublicHeader";
 import { requireCompletedAccountProfile } from "@/lib/account";
@@ -13,7 +14,7 @@ import { createCreditTopupOrder } from "./actions";
 export const dynamic = "force-dynamic";
 
 type PageProps = {
-  searchParams?: Promise<{ error?: string }>;
+  searchParams?: Promise<{ error?: string; retry?: string; package?: string; country?: string }>;
 };
 
 const copy = {
@@ -74,8 +75,10 @@ function getCheckoutError(error: string | undefined, locale: "cs" | "en") {
     case "order_failed":
     case "item_failed":
       return t.fallback;
+    case "unknown_result":
+      return locale === "cs" ? "Výsledek není ověřen. Zopakuj stejný balíček a zemi, aby se nevytvořila další objednávka." : "The outcome is unconfirmed. Retry the same package and country to avoid another order.";
     default:
-      return null;
+      return error ? t.fallback : null;
   }
 }
 
@@ -89,6 +92,7 @@ export default async function CreditTopupPage({ searchParams }: PageProps) {
   const countries = getManualQrCountries(locale);
   const params = (await searchParams) ?? {};
   const error = getCheckoutError(params.error, locale);
+  const retry = params.error === "unknown_result" ? qrRetrySelection(params) : null;
 
   return (
     <div className="artales-public-shell">
@@ -117,10 +121,10 @@ export default async function CreditTopupPage({ searchParams }: PageProps) {
               <p className="artales-member-muted">{t.priceNote}</p>
               <form action={createCreditTopupOrder} className="artales-credit-package-card__form">
                 <input type="hidden" name="package_code" value={item.code} />
-                <input type="hidden" name="submission_key" value={`${item.code}-${randomUUID()}`} />
+                <input type="hidden" name="submission_key" value={retry?.packageCode === item.code ? retry.key : `${item.code}-${randomUUID()}`} />
                 <label>
                   {t.country}
-                  <select name="billing_country" defaultValue="CZ" required>
+                  <select name="billing_country" defaultValue={retry?.packageCode === item.code && countries.some(c => c.code === retry.country) ? retry.country : "CZ"} required>
                     {countries.map((country) => (
                       <option key={country.code} value={country.code}>{country.label}</option>
                     ))}

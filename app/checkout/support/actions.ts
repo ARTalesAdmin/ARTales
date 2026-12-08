@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createManualQrOrder } from "@/lib/manualQrPayments";
+import { normalizeQrRequestKey } from "@/lib/manualQrEconomicContract";
 
 function formValue(formData: FormData, key: string) {
   return String(formData.get(key) ?? "").trim();
@@ -27,5 +28,10 @@ export async function createSupportOrder(formData: FormData): Promise<void> {
     redirect(`/login?error=register_required&next=${encodeURIComponent("/checkout/support")}`);
   }
 
+  const retry=normalizeQrRequestKey(submissionKey);
+  if (retry && result.reason==="unknown_result") {
+    const q=new URLSearchParams({error:result.reason,retry,package:packageCode.toLowerCase(),country:billingCountry.toUpperCase()});
+    redirect(`/checkout/support?${q.toString()}`);
+  }
   redirect(`/checkout/support?error=${encodeURIComponent(result.reason)}`);
 }
