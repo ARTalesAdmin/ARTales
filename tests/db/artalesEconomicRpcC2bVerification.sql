@@ -9,18 +9,18 @@ declare
   w1 uuid:='22222222-2222-4222-8222-222222222222';
   w2 uuid:='33333333-3333-4333-8333-333333333333';
   k uuid:='c2320000-0000-4000-8000-000000000001';
-  r jsonb; s jsonb; grant_id uuid; allowance_id uuid; debit_id uuid; old_claim uuid; new_claim uuid;
+  r jsonb; s jsonb; grant_id uuid; allowance_id uuid; v_membership_debit_id uuid; old_claim uuid; new_claim uuid;
 begin
   if (select quantity from artales_economic_private.member_legacy_opening where user_id=u) is distinct from 1::bigint
     or artales_economic_private.member_emission_remaining('c2310000-0000-4000-8000-000000000001',u) is not null
     or exists(select 1 from artales_economic_private.member_allocations) then raise exception 'Invented member allowance history'; end if;
   r:=public.activate_reader_membership_with_credits(u,'basic',2,2,0,false,k);
-  grant_id:=(r->>'entitlement_id')::uuid; allowance_id:=(r->>'allowance_id')::uuid; debit_id:=(r->>'debit_id')::uuid;
-  if r->>'code' is distinct from 'activated' or grant_id is null or allowance_id is null or debit_id is null
+  grant_id:=(r->>'entitlement_id')::uuid; allowance_id:=(r->>'allowance_id')::uuid; v_membership_debit_id:=(r->>'debit_id')::uuid;
+  if r->>'code' is distinct from 'activated' or grant_id is null or allowance_id is null or v_membership_debit_id is null
     or public.activate_reader_membership_with_credits(u,'basic',2,2,0,false,k) is distinct from r
-    or not exists(select 1 from public.reader_credit_ledger where id=debit_id and metadata->'economic_benefit_v1'->>'entitlement_id'=grant_id::text)
-    or not exists(select 1 from public.reader_entitlements where id=grant_id and metadata->'economic_funding_v1'->>'debit_id'=debit_id::text)
-    or not exists(select 1 from public.reader_member_unlock_ledger where id=allowance_id and metadata->'economic_funding_v1'->>'debit_id'=debit_id::text)
+    or not exists(select 1 from public.reader_credit_ledger where id=v_membership_debit_id and metadata->'economic_benefit_v1'->>'entitlement_id'=grant_id::text)
+    or not exists(select 1 from public.reader_entitlements where id=grant_id and metadata->'economic_funding_v1'->>'debit_id'=v_membership_debit_id::text)
+    or not exists(select 1 from public.reader_member_unlock_ledger where id=allowance_id and metadata->'economic_funding_v1'->>'debit_id'=v_membership_debit_id::text)
     or artales_economic_private.member_emission_remaining(allowance_id,u) is distinct from 2::bigint
     then raise exception 'Membership funded benefit mismatch: %',r; end if;
   s:=public.use_member_online_unlock(u,w1);
