@@ -149,7 +149,10 @@ begin
   update public.orders set provider_payment_id=p_payment_id,status='fulfilled',payment_status='paid',
     paid_at=coalesce(paid_at,v_now),fulfilled_at=v_now,updated_at=v_now,
     metadata=metadata||jsonb_build_object('economic_fulfillment_v1',v_result,
-      'payment_verified_at',v_now,'payment_verified_by_user_id',p_actor_id)
+      'payment_verified_at',v_now,'payment_verified_by_user_id',p_actor_id,
+      'economic_payment_v1',jsonb_build_object('order_id',p_order_id,'provider',p_provider,
+        'amount_minor',p_amount_cents,'currency',p_currency,'verification_method','admin_attestation',
+        'received_at',null,'seller_context','unclassified','environment','unclassified'))
     where id=p_order_id;
   return v_result;
 exception when unique_violation then

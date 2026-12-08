@@ -11,6 +11,11 @@ on:
       - 'app/account/membership/**'
       - 'app/account/unlock/**'
       - 'lib/economicRequest.ts'
+      - 'lib/economicReporting.ts'
+      - 'tests/economicReporting.test.ts'
+      - 'app/member/admin/economics/**'
+      - 'app/member/admin/dashboard/**'
+      - 'lib/purchases.ts'
       - 'tests/economicRequest.test.ts'
       - 'app/account/credit-unlock/**'
       - 'supabase/migrations/**'
@@ -73,6 +78,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aCheckoutVerification.sql
           bash tests/db/artalesEconomicRpcC1aCheckoutConcurrency.sh
           sha256sum tests/db/artalesEconomicRpcC1aCheckoutCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcReportingCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcReportingVerification.sql
+          sha256sum tests/db/artalesEconomicRpcReportingCandidate.sql
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true
