@@ -53,7 +53,7 @@ as $$
    and (select count(*) from inputs)=(s->>'consumed_at')::bigint
    and (select count(distinct id) from matched)=(s->>'consumed_at')::bigint
    and (select count(*) from matched)=(s->>'consumed_at')::bigint
-   then (select jsonb_agg(to_jsonb(m) order by m.id) from matched) end
+   then (select jsonb_agg(to_jsonb(m) order by m.id) from matched m) end
 $$;
 revoke execute on function artales_economic_private.book_unwind_grants(uuid,jsonb) from public,anon,authenticated,service_role;
 grant execute on function artales_economic_private.book_unwind_grants(uuid,jsonb) to service_role;
