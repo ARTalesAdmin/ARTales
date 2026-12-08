@@ -23,10 +23,10 @@ returns void language sql security invoker set search_path=pg_catalog
 as $$
   insert into public.artales_inbox_messages(user_id,delivery_key,category,template_version,subject_cs,subject_en,body_cs,body_en)
   select p.id,'care:review:'||c.id,'information',1,
-    case when c.outcome='internal_corrected' then 'Informace o korekci AT' else 'Posouzení platby' end,
-    case when c.outcome='internal_corrected' then 'AT correction notice' else 'Payment review' end,
-    case when c.outcome='internal_corrected' then 'Evidujeme případ interní korekce AT související s vaším účtem. Toto oznámení není potvrzením vrácení peněz. Pokud bude třeba další posouzení, ozveme se vám.' else 'Posuzujeme platbu související s vaším účtem ARTales. Pokud budeme potřebovat vaše rozhodnutí nebo další informace, ozveme se vám. Založení tohoto případu neznamená potvrzení vrácení peněz ani odnětí přístupu. Prosíme, neposílejte citlivé bankovní údaje.' end,
-    case when c.outcome='internal_corrected' then 'We have recorded an internal AT correction case related to your account. This notice does not confirm a refund. We will contact you if further review is needed.' else 'We are reviewing a payment related to your ARTales account. If we need a decision or more information from you, we will contact you. Opening this review does not confirm a refund or withdrawal of access. Please do not send sensitive banking information.' end
+    case when c.outcome='internal_corrected' then 'Změna zůstatku AT' else 'Prověřujeme platbu' end,
+    case when c.outcome='internal_corrected' then 'AT balance update' else 'We are checking a payment' end,
+    case when c.outcome='internal_corrected' then 'Upravili jsme váš zůstatek AT. Toto oznámení nepotvrzuje vrácení peněz. Pokud budeme potřebovat další informace, ozveme se vám.' else 'Prověřujeme jednu z vašich plateb. Pokud budeme potřebovat vaši pomoc, ozveme se vám. Prosíme, neposílejte citlivé bankovní údaje.' end,
+    case when c.outcome='internal_corrected' then 'We have adjusted your AT balance. This notice does not confirm a refund. We will contact you if we need more information.' else 'We are checking one of your payments. We will contact you if we need your help. Please do not send sensitive banking information.' end
   from public.artales_economic_correction_cases c join public.orders o on o.id=c.order_id
   join public.profiles p on p.id=o.user_id
   where c.id=p_case_id and p.is_active

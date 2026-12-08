@@ -6,29 +6,31 @@ import {choices,type Choice,type Offer} from "@/lib/reconciliationContract";
 import {chooseReconciliationAction} from "./actions";
 export const dynamic="force-dynamic";
 const labels={
- cs:{alternative_at:"Použít jiné AT a zachovat benefity",replacement_payment:"Domluvit náhradní platbu",unwind_review:"Požádat o posouzení navrácení benefitů",
- awaiting_choice:"Čeká na vaše rozhodnutí",recorded:"Rozhodnutí zaznamenáno",stale:"Nabídka již není aktuální",closed:"Ekonomicky uzavřeno"},
- en:{alternative_at:"Use other AT to retain benefits",replacement_payment:"Arrange a replacement payment",unwind_review:"Request review of benefit reversal",
- awaiting_choice:"Awaiting your decision",recorded:"Choice recorded",stale:"Offer is no longer current",closed:"Economic case resolved"},
+ cs:{alternative_at:"Použít jiné AT",replacement_payment:"Zaplatit znovu",unwind_review:"Zrušit dotčené nákupy",
+ awaiting_choice:"Čeká na vaše rozhodnutí",recorded:"Čeká na potvrzení ARTales",stale:"Čeká na aktualizaci",closed:"Vyřešeno"},
+ en:{alternative_at:"Use other AT",replacement_payment:"Make a new payment",unwind_review:"Cancel affected purchases",
+ awaiting_choice:"Awaiting your decision",recorded:"Awaiting ARTales confirmation",stale:"Awaiting an update",closed:"Resolved"},
 };
 function OfferCard({offer:f,available,locale}:{offer:Offer;available:number;locale:"cs"|"en"}){
  const cs=locale==="cs";const t=labels[locale];
  const money=f.replacementMinor===null?null:new Intl.NumberFormat(cs?"cs-CZ":"en-GB",{style:"currency",currency:f.currency}).format(f.replacementMinor/100);
  function allowed(c:Choice){return c==="alternative_at"?f.consumed>0&&available>=f.consumed:c==="replacement_payment"?money!==null:true;}
  return <article className="artales-account-card">
- <p className="artales-account-card__label">{t[f.status]} · {cs?"Nabídka":"Offer"} {f.version}</p>
- <h2>{cs?"Vypořádání platby":"Payment reconciliation"}</h2>
- <p>{cs?"Původní emise":"Original issuance"}: {f.issued} AT · {cs?"blokováno":"held"} {f.held} AT · {cs?"již odečteno":"already reversed"} {f.reversed} AT · {cs?"čerpaná hodnota":"consumed value"} {f.consumed} AT</p>
- <p>{cs?"Doložené historické nároky":"Documented historical benefits"}: {f.books} {cs?"odemčení knih":"book unlocks"}, {f.memberships} {cs?"členství":"membership periods"}, {f.memberBooks} {cs?"členských odemčení":"membership unlocks"}.</p>
- {f.choice?<p>{cs?"Zaznamenaná volba":"Recorded choice"}: {t[f.choice]}. {cs?"Samotná volba neprovádí ekonomický zásah.":"The choice itself performs no economic action."}</p>:null}
- {f.status==="awaiting_choice"?<><p>{cs?"Disponibilní AT":"Available AT"}: {available}</p>
+ <p className="artales-account-card__label">{t[f.status]} · {cs?"Platba":"Payment"}</p>
+ <h2>{cs?"Problém s platbou":"Payment issue"}</h2>
+ <p>{cs?"Původně připsáno":"Originally added"}: {f.issued} AT · {cs?"Použito":"Used"}: {f.consumed} AT</p>
+ {f.status!=="closed"&&f.held>0?<p>{cs?`${f.held} AT je dočasně nedostupných kvůli této platbě.`:`${f.held} AT is temporarily unavailable because of this payment.`}</p>:null}
+ {f.reversed>0?<p>{cs?`${f.reversed} nepoužitých AT bylo odečteno.`:`${f.reversed} unused AT was removed.`}</p>:null}
+ {f.paymentFollowup?<p>{cs?`Potvrzená platba: ${money}.`:`Confirmed payment: ${money}.`}</p>:null}
+ {f.choice?<p>{cs?"Vaše volba":"Your choice"}: {t[f.choice]}. {f.status==="recorded"?(cs?"Počkejte prosím na naše potvrzení.":"Please wait for our confirmation."):null}</p>:null}
+ {f.status==="awaiting_choice"?<><p>{cs?"Dostupné AT":"Available AT"}: {available}</p>
  {choices.map(c=><form action={chooseReconciliationAction} key={c} className="artales-account-actions">
    <input type="hidden" name="offer_id" value={f.id}/><input type="hidden" name="choice" value={c}/>
    <p><strong>{t[c]}</strong></p>
-   <p>{c==="alternative_at"?(cs?`Souhlas s použitím ${f.consumed} jiných AT na čerpanou hodnotu; zbývající sporné AT nebudou zachovány.`:`Consent to use ${f.consumed} other AT for consumed value; remaining disputed AT will not be retained.`):
-    c==="replacement_payment"?(money?(cs?`Navržená náhradní platba ${money}. Vyčkejte na pokyny ARTales; neplaťte pouze na základě této zprávy.`:`Proposed replacement payment ${money}. Wait for ARTales instructions before paying.`):(cs?"Částka vyžaduje ruční posouzení.":"Amount requires manual review.")):
-    (cs?"Požadavek na individuální posouzení dotčených nároků, nikoli automatická ztráta přístupu.":"Request an individual review of affected benefits, not automatic loss of access.")}</p>
-   {allowed(c)?<><label><input type="checkbox" name="confirmed" value="yes" required/> {cs?"Potvrzuji tuto konkrétní volbu.":"I confirm this specific choice."}</label><button className="artales-button-secondary" type="submit">{cs?"Zaznamenat rozhodnutí":"Record choice"}</button></>:<p>{cs?"Tato možnost nyní není dostupná.":"This option is currently unavailable."}</p>}
+   <p>{c==="alternative_at"?(cs?`Použijeme ${f.consumed} jiných AT, abyste si mohli ponechat dotčené knihy a členství. Nepoužité AT z této platby nezůstanou na účtu.`:`We will use ${f.consumed} other AT so you can keep the affected books and membership. Unused AT from this payment will not be retained.`):
+    c==="replacement_payment"?(money?(cs?`Zaplatíte ${money}. S platbou prosím počkejte na naše pokyny.`:`You will pay ${money}. Please wait for our payment instructions.`):(cs?"Částku vám nejprve upřesníme.":"We need to confirm the amount first.")):
+    (cs?"Prověříme, které knihy a členství lze zrušit. Vaše ostatní nákupy tím nejsou dotčeny.":"We will review which books and membership purchases can be cancelled. Your other purchases are not affected.")}</p>
+   {allowed(c)?<><label><input type="checkbox" name="confirmed" value="yes" required/> {cs?"Souhlasím s uvedeným řešením.":"I agree to the option described above."}</label><button className="artales-button-secondary" type="submit">{cs?"Potvrdit volbu":"Confirm choice"}</button></>:<p>{cs?"Tato možnost nyní není dostupná.":"This option is currently unavailable."}</p>}
  </form>)}</>:null}
  </article>;
 }
@@ -37,8 +39,8 @@ export default async function ReconciliationPage({searchParams}:{searchParams?:P
  const params=(await searchParams)??{};const offset=typeof params.offset==="string"&&/^\d+$/.test(params.offset)?Math.min(1000000,Number(params.offset)):0;
  let data:Awaited<ReturnType<typeof readOwnOffers>>|null=null;try{data=await readOwnOffers(offset);}catch{/* unknown is not no offers */}
  return <section className="artales-account-page"><p><Link href="/account/inbox">Inbox</Link></p>
- <h1>{cs?"Vypořádání plateb":"Payment reconciliation"}</h1>
- <p>{cs?"Zvolte možnost řešení. Zaznamenání rozhodnutí neznamená provedený odečet, platbu nebo změnu přístupu.":"Choose a resolution option. Recording a choice does not mean a debit, payment or access change has occurred."}</p>
+ <h1>{cs?"Problémy s platbami":"Payment issues"}</h1>
+ <p>{cs?"Vyberte, jak chcete problém vyřešit. Změny provedeme až po potvrzení ze strany ARTales.":"Choose how to resolve the issue. Changes will be made only after ARTales confirms them."}</p>
  {params.error?<p role="alert">{cs?"Rozhodnutí nebylo potvrzeno. Ověřte aktuální nabídku.":"Choice was not confirmed. Check the current offer."}</p>:null}
  {!data?<p role="alert">{cs?"Nabídky nejsou dostupné.":"Offers unavailable."}</p>:<>
  <p>{cs?"Čeká na rozhodnutí":"Awaiting choice"}: {data.pending}</p>

@@ -275,8 +275,8 @@ export default async function AccountCreditsPage({ searchParams }: PageProps) {
           <p className="artales-account-card__label">{dictionary.balanceLabel}</p>
           <h2>{commerce.creditBalance} {dictionary.creditUnit}</h2>
           {commerce.heldCreditBalance > 0 ? <p>{locale === "cs"
-            ? `Disponibilní AT. Celkem ${commerce.ledgerCreditBalance} AT, z toho ${commerce.heldCreditBalance} AT dočasně blokováno k posouzení.`
-            : `Available AT. Total ${commerce.ledgerCreditBalance} AT, of which ${commerce.heldCreditBalance} AT temporarily on hold for review.`}</p> : null}
+            ? `Z ${commerce.ledgerCreditBalance} AT je ${commerce.heldCreditBalance} AT dočasně nedostupných kvůli prověřované platbě.`
+            : `Of your ${commerce.ledgerCreditBalance} AT, ${commerce.heldCreditBalance} AT is temporarily unavailable while we check a payment.`}</p> : null}
           <p>{dictionary.balanceText}</p>
         </div>
         <div className="artales-credit-hero__actions">

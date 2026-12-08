@@ -19,7 +19,7 @@ const links={
   gallery:{href:"/gallery",cs:"Prohlédnout galerii",en:"Browse gallery"},
   credits:{href:"/account/credits",cs:"AT kredity",en:"AT Credits"},
   membership:{href:"/account/membership",cs:"Členství",en:"Membership"},
-  reconciliation:{href:"/account/inbox/reconciliation",cs:"Otevřít vypořádání",en:"Open reconciliation"},
+  reconciliation:{href:"/account/inbox/reconciliation",cs:"Zobrazit možnosti",en:"View options"},
 };
 function Message({message,locale,welcomeAvailable}:{message:InboxMessage;locale:"cs"|"en";welcomeAvailable:boolean}){
   const cs=locale==="cs";
@@ -61,7 +61,7 @@ export default async function InboxPage({searchParams}:{searchParams?:Promise<Re
     <h1>Inbox</h1>
     <p className="artales-account-lede">{cs?"Zprávy od ARTales, informace o vašem účtu a důležitá upozornění.":"Messages from ARTales, account information and important notices."}</p>
     {unread===null?<p className="artales-account-muted">{cs?"Počet nepřečtených zpráv není dostupný.":"Unread count is unavailable."}</p>:<p>{cs?`Nepřečtené zprávy: ${unread}`:`Unread messages: ${unread}`}</p>}
-    <p><Link href="/account/inbox/reconciliation">{cs?"Vypořádání plateb":"Payment reconciliation"}{pending===null?"":` (${pending} ${cs?"čeká na rozhodnutí":"awaiting choice"})`}</Link></p>
+    <p><Link href="/account/inbox/reconciliation">{cs?"Problémy s platbami":"Payment issues"}{pending===null?"":` (${pending} ${cs?"čeká na rozhodnutí":"awaiting choice"})`}</Link></p>
     {params.error?<p role="alert">{cs?"Přečtení se nepodařilo potvrdit. Zkontrolujte aktuální stav.":"Reading could not be confirmed. Please check the current status."}</p>:null}
     {!page?<p role="alert">{cs?"Zprávy nyní nelze načíst. Zkuste to prosím znovu.":"Messages could not be loaded. Please try again."}</p>:
       <div className="artales-inbox-list">

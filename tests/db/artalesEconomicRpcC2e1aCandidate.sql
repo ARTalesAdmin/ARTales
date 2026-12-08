@@ -130,9 +130,9 @@ returns trigger language plpgsql security invoker set search_path=pg_catalog
 as $$
 begin
   insert into public.artales_inbox_messages(user_id,delivery_key,category,template_version,subject_cs,subject_en,body_cs,body_en,destination)
-  values(new.user_id,'care:offer:'||new.id,'information',1,'Nabídka vypořádání platby','Payment reconciliation offer',
-    'Připravili jsme možnosti řešení sporné platby. V části Vypořádání najdete konkrétní hodnotu a můžete zaznamenat své rozhodnutí. Výběr sám neodečte AT ani nezmění přístup.',
-    'We have prepared options for resolving a payment issue. Open Reconciliation to review the amounts and record your choice. Selecting an option does not itself debit AT or change access.',
+  values(new.user_id,'care:offer:'||new.id,'information',1,'Problém s platbou','Payment issue',
+    'U jedné z vašich plateb nastal problém. Podívejte se na možnosti řešení a vyberte tu, která vám vyhovuje. Vaši volbu nejprve potvrdíme.',
+    'There is a problem with one of your payments. View the available options and choose what works for you. We will confirm your choice first.',
     'reconciliation');
   return new;
 end;

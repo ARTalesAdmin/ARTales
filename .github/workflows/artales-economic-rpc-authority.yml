@@ -156,6 +156,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e1aCandidate.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e1aVerification.sql
           sha256sum tests/db/artalesEconomicRpcC2e1aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e1b1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e1b1Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC2e1b1Candidate.sql
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true

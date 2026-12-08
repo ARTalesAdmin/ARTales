@@ -7,8 +7,8 @@ export type CareLocale="cs"|"en";
 export function isCareKind(v:unknown):v is CareKind{return typeof v==="string"&&careKinds.includes(v as CareKind);}
 export function normalizeCareLocale(v:unknown):CareLocale{return v==="cs"?"cs":"en";}
 export function careDraft(locale:CareLocale){
-  return locale==="cs"?{subject:"ARTales – posouzení platby",body:"Dobrý den,\n\nposuzujeme platbu související s vaším účtem ARTales a potřebujeme s vámi situaci objasnit. Prosíme, odpovězte na tento e-mail. Důležité zprávy najdete také po přihlášení do ARTales: https://artales.net/account/inbox\n\nNeposílejte nám citlivé bankovní údaje. Tato zpráva není potvrzením vrácení peněz ani změny přístupu.\n\nDěkujeme za spolupráci.\nTým ARTales"}:
-    {subject:"ARTales – payment review",body:"Hello,\n\nWe are reviewing a payment related to your ARTales account and would like to clarify the situation with you. Please reply to this email. You can also find important messages after signing in: https://artales.net/account/inbox\n\nPlease do not send sensitive banking information. This message does not confirm a refund or a change to your access.\n\nThank you for your cooperation.\nThe ARTales team"};
+  return locale==="cs"?{subject:"ARTales – dotaz k platbě",body:"Dobrý den,\n\npotřebujeme s vámi upřesnit jednu z vašich plateb. Odpovězte prosím na tento e-mail. Zprávy najdete také ve svém účtu: https://artales.net/account/inbox\n\nNeposílejte nám citlivé bankovní údaje. Tento e-mail nepotvrzuje vrácení peněz.\n\nDěkujeme za spolupráci.\nTým ARTales"}:
+    {subject:"ARTales – payment question",body:"Hello,\n\nWe need to clarify one of your payments. Please reply to this email. You can also find your messages in your account: https://artales.net/account/inbox\n\nPlease do not send sensitive banking information. This email does not confirm a refund.\n\nThank you for your cooperation.\nThe ARTales team"};
 }
 function row(v:unknown):Record<string,unknown>{if(!v||typeof v!=="object"||Array.isArray(v))throw new Error("Invalid care response");return v as Record<string,unknown>;}
 function id(v:unknown){if(!isInboxId(v))throw new Error("Invalid care identity");return v;}

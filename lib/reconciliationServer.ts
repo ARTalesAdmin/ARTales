@@ -2,7 +2,10 @@ import "server-only";
 import {createAdminClient} from "@/lib/supabase/admin";
 import {requireAccountProfile} from "@/lib/account";
 import {requireAdmin} from "@/lib/guards";
-import {parseOwnOffers,parseAdminOffer,parsePublishedOffer,parseChoiceResult,type Choice} from "@/lib/reconciliationContract";
+import {parseQrPaymentEvidence} from "@/lib/manualQrEconomicContract";
+import {readCorrectionDossier} from "@/lib/correctionEconomicServer";
+import {isInboxId} from "@/lib/inboxContract";
+import {parseOwnOffers,parseAdminOffer,parsePublishedOffer,parseChoiceResult,parseConfirmedPayment,type Choice} from "@/lib/reconciliationContract";
 // Identity is always derived here from the authenticated server session,
 // never a form-supplied user or admin UUID.
 export async function readOwnOffers(offset:number){
@@ -24,4 +27,19 @@ export async function publishAdminOffer(caseId:string,reference:string){
  const actor=await requireAdmin();
  const {data,error}=await createAdminClient().rpc("artales_publish_reconciliation_offer",{p_actor_id:actor.id,p_case_id:caseId,p_review_ref:reference});
  if(error)throw new Error("Offer not confirmed");return parsePublishedOffer(data);
+}
+
+export async function confirmAdminReconciliationPayment(params:{caseId:string;offerId:string;reference:string;evidence:Parameters<typeof parseQrPaymentEvidence>[0]}){
+ const actor=await requireAdmin();
+ if(!isInboxId(params.caseId)||!isInboxId(params.offerId)||!/^[A-Za-z0-9._:-]{8,100}$/.test(params.reference))throw new Error("Invalid payment reference");
+ const evidence=parseQrPaymentEvidence(params.evidence);
+ if(!evidence)throw new Error("Invalid payment evidence");
+ const d=await readCorrectionDossier(params.caseId,actor.id);
+ const client=createAdminClient();
+ const {data:order,error:orderError}=await client.from("orders").select("metadata").eq("id",d.orderId).eq("provider","manual_qr").maybeSingle();
+ if(orderError||!order||evidence.reference===order.metadata?.manual_qr_reference||evidence.reference.toLowerCase()===d.orderId.toLowerCase())throw new Error("Invalid payment identity");
+ const {data,error}=await client.rpc("artales_confirm_reconciliation_payment",{p_actor_id:actor.id,p_case_id:params.caseId,
+   p_offer_id:params.offerId,p_review_ref:params.reference,p_payment_id:evidence.paymentId,p_amount_minor:evidence.amountMinor,p_currency:evidence.currency});
+ if(error)throw new Error("Payment not confirmed");
+ return parseConfirmedPayment(data,params.caseId,params.offerId);
 }

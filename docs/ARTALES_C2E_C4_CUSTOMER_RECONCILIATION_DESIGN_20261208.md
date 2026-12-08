@@ -41,3 +41,6 @@ Documentation-only checkpoint: risk low (future implementation high), DB no, Env
 
 ## Owner clarification — language (2026-12-08)
 Customer correspondence follows the account's stored preferred_locale: cs -> Czech, otherwise English. Existing locale switch persists this field. Do not infer language from country, currency, or email. Inbox retains both CS/EN content and current UI preference. Capture actual draft/send language, recipient digest and template version. No change to Resend/Auth mail or automatic sending.
+
+## Owner clarification — customer language (2026-12-08)
+Customer-facing Czech and English use plain, short descriptions of payments, AT, available balance, books, membership and next action. Avoid issuance, legitimacy, provenance, economic claim or reconciliation jargon in customer copy. Technical terms remain in internal evidence and administration. No marketing filler, no unsupported assertion of refund, access or successful settlement. C4/C2e templates are still isolated unreleased candidates; wording changes before activation do not rewrite any delivered live notice. Once released, preserve template version and original sent content.

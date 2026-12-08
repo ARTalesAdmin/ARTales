@@ -4,8 +4,8 @@ import {careDraft,normalizeCareLocale,parseCareEvent,parseCareObservedAt,parseCa
 test("account localization chooses Czech only for stored cs, default English",()=>{
   assert.equal(normalizeCareLocale("cs"),"cs");
   assert.equal(normalizeCareLocale(null),"en");
-  assert.match(careDraft("cs").subject,/posouzení/);
-  assert.match(careDraft("en").subject,/payment review/);
+  assert.match(careDraft("cs").subject,/dotaz k platbě/);
+  assert.match(careDraft("en").subject,/payment question/);
   for(const lang of ["cs","en"] as const)assert.match(careDraft(lang).body,/https:\/\/artales\.net\/account\/inbox/);
 });
 test("manual event input uses explicit UTC, rejects invalid date",()=>{

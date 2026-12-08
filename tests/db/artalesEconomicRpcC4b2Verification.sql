@@ -14,7 +14,7 @@ begin
   r:=public.artales_open_economic_correction(o,a,'fraud');c:=(r->>'case_id')::uuid;
   select id into t from public.artales_customer_care_tasks where case_id=c;
   if r->>'code' is distinct from 'internal_corrected' or t is null
-    or not exists(select 1 from public.artales_inbox_messages where user_id=u and delivery_key='care:review:'||c and subject_en='AT correction notice')
+    or not exists(select 1 from public.artales_inbox_messages where user_id=u and delivery_key='care:review:'||c and subject_en='AT balance update')
     or public.artales_read_customer_care(a,t)->>'economic_closed' is distinct from 'true'
     or public.artales_find_customer_care_task(a,c)->>'task_id' is distinct from t::text then raise exception 'Full correction task/notice missing: %',r; end if;
   select to_jsonb(q) into snap from public.artales_economic_correction_cases q where id=c;
