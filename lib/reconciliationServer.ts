@@ -5,6 +5,7 @@ import {requireAdmin} from "@/lib/guards";
 import {parseQrPaymentEvidence} from "@/lib/manualQrEconomicContract";
 import {readCorrectionDossier} from "@/lib/correctionEconomicServer";
 import {isInboxId} from "@/lib/inboxContract";
+import {parseCaseMembershipPauses,parseMembershipPauseResult} from "@/lib/membershipPauseContract";
 import {parseOwnOffers,parseAdminOffer,parsePublishedOffer,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseReconciliationDependencies,type Choice} from "@/lib/reconciliationContract";
 // Identity is always derived here from the authenticated server session,
 // never a form-supplied user or admin UUID.
@@ -57,4 +58,27 @@ export async function readReconciliationDependencies(caseId:string){
  const {data,error}=await createAdminClient().rpc("artales_read_reconciliation_dependencies",{p_actor_id:actor.id,p_case_id:caseId});
  if(error)throw new Error("Funding links unavailable");
  return parseReconciliationDependencies(data,caseId);
+}
+
+export async function readCaseMembershipPauses(caseId:string){
+ const actor=await requireAdmin();
+ if(!isInboxId(caseId))throw new Error("Invalid case");
+ const {data,error}=await createAdminClient().rpc("artales_read_case_membership_pauses",{p_actor_id:actor.id,p_case_id:caseId});
+ if(error)throw new Error("Membership pauses unavailable");
+ return parseCaseMembershipPauses(data,caseId);
+}
+export async function changeCaseMembership(params:{caseId:string;targetId:string;kind:"pause"|"resume";reference:string}){
+ const actor=await requireAdmin();
+ if(!isInboxId(params.caseId)||!isInboxId(params.targetId)||!/^[A-Za-z0-9._:-]{8,100}$/.test(params.reference))throw new Error("Invalid membership request");
+ const admin=createAdminClient();
+ // For resume, bind requested pause to displayed case before mutation.
+ if(params.kind==="resume"){
+   const {data,error}=await admin.rpc("artales_read_case_membership_pauses",{p_actor_id:actor.id,p_case_id:params.caseId});
+   if(error||!parseCaseMembershipPauses(data,params.caseId).pauses.some(p=>p.id===params.targetId))throw new Error("Pause unavailable");
+ }
+ const {data,error}=params.kind==="pause"
+  ?await admin.rpc("artales_pause_membership",{p_actor_id:actor.id,p_case_id:params.caseId,p_entitlement_id:params.targetId,p_review_ref:params.reference})
+  :await admin.rpc("artales_resume_membership",{p_actor_id:actor.id,p_pause_id:params.targetId,p_review_ref:params.reference});
+ if(error)throw new Error("Membership change not confirmed");
+ return parseMembershipPauseResult(data,params.kind==="pause"?"pause_recorded":"resume_recorded",params.caseId,params.targetId);
 }

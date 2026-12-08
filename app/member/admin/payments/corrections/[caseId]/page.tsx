@@ -2,8 +2,8 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import { readCorrectionDossier } from "@/lib/correctionEconomicServer";
 import { findCustomerCareTask } from "@/lib/customerCareServer";
-import { readAdminOffer, readReconciliationDependencies } from "@/lib/reconciliationServer";
-import { publishOfferAction, confirmReconciliationPaymentAction, confirmReconciliationCreditAction } from "./offerActions";
+import { readAdminOffer, readReconciliationDependencies, readCaseMembershipPauses } from "@/lib/reconciliationServer";
+import { publishOfferAction, confirmReconciliationPaymentAction, confirmReconciliationCreditAction, changeMembershipPauseAction } from "./offerActions";
 import type { CorrectionDossier } from "@/lib/correctionEconomicContract";
 import { dismissCorrectionAction, settleCorrectionAction } from "./actions";
 export const dynamic="force-dynamic";
@@ -19,6 +19,8 @@ export default async function CorrectionDetailPage({params,searchParams}:{
   if(d){try{offer=await readAdminOffer(d.caseId);}catch{/* unavailable */}}
   let dependencies:Awaited<ReturnType<typeof readReconciliationDependencies>>|undefined;
   if(d){try{dependencies=await readReconciliationDependencies(d.caseId);}catch{/* fail closed for dependent review */}}
+  let membershipPauses:Awaited<ReturnType<typeof readCaseMembershipPauses>>|undefined;
+  if(d){try{membershipPauses=await readCaseMembershipPauses(d.caseId);}catch{/* unknown */}}
   let careTaskId:string|null=null;
   if(d){try{careTaskId=await findCustomerCareTask(actor.id,d.caseId);}catch{/* task state unavailable */}}
   return <main className="artales-admin-dashboard">
@@ -52,6 +54,27 @@ export default async function CorrectionDetailPage({params,searchParams}:{
           {a.memberClaims.map(m=><p key={m.debitId}>Čerpání přídělu: {m.quantity} · debit {m.debitId} · nárok {m.entitlementId??"Nedoložen"}</p>)}
         </article>)}
       </section>
+      {d.reason==="payment_failure"&&d.allocations.some(a=>a.kind==="membership_activation")?<section className="artales-member-panel">
+        <h2>Pozastavení a obnovení členství</h2>
+        {membershipPauses===undefined?<p role="alert">Stav členství není dostupný.</p>:<>
+          <p>Ruční krok pouze u jednoznačně financovaných období. Původní granty zůstávají beze změny. Smíšená nebo překrývající se období vyžadují posouzení.</p>
+          {membershipPauses.pauses.map(p=><article key={p.id}><p>{p.plan} · {p.resumedAt?"Obnoveno":"Pozastaveno"} · {p.pausedAt} · zbývající čas {(p.remainingUs/86400000000).toFixed(3)} dne</p>
+            {p.resumedAt?<p>Obnovené období: {p.effectiveStart} – {p.effectiveEnd}</p>:membershipPauses.economicClosed?<form action={changeMembershipPauseAction} className="artales-member-inline-form">
+              <input type="hidden" name="case_id" value={d.caseId}/><input type="hidden" name="target_id" value={p.id}/><input type="hidden" name="kind" value="resume"/>
+              <label>Reference posouzení<input name="review_ref" minLength={8} maxLength={100} required/></label>
+              <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji obnovení zbývající doby po doloženém vypořádání.</label>
+              <button type="submit" className="artales-button-secondary">Obnovit členství</button>
+            </form>:<p>Čeká na vypořádání platby.</p>}
+          </article>)}
+          {!membershipPauses.economicClosed?d.allocations.filter(a=>a.kind==="membership_activation"&&a.entitlementId&&!membershipPauses.pauses.some(p=>p.entitlementId===a.entitlementId)).map(a=>
+            <article key={a.debitId}>{a.allocatedAt!==a.debitAt?<p>Smíšené financování {a.allocatedAt}/{a.debitAt} AT – ruční posouzení.</p>:<form action={changeMembershipPauseAction} className="artales-member-inline-form">
+              <input type="hidden" name="case_id" value={d.caseId}/><input type="hidden" name="target_id" value={a.entitlementId??""}/><input type="hidden" name="kind" value="pause"/>
+              <p>Členství {a.entitlementId}</p><label>Reference posouzení<input name="review_ref" minLength={8} maxLength={100} required/></label>
+              <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji oprávněnost skutečného pozastavení. Zbývající čas se uchová.</label>
+              <button type="submit" className="artales-button-secondary">Pozastavit členství</button>
+            </form>}</article>):null}
+        </>}
+      </section>:null}
       {dependencies===undefined?<p role="alert">Návazné financování není dostupné.</p>:dependencies.length>0?<section className="artales-member-panel">
         <h2>Nákupy financované následným vypořádáním</h2>
         <p>Vyžadují individuální posouzení. Nevytvářej automatickou korekci již čerpaných nároků.</p>

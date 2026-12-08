@@ -75,6 +75,12 @@ export default async function AccountMembershipPage({ searchParams }: PageProps)
         {dictionary.ledePrefix} <strong>{readerLayerLabel}</strong>. {ledeSuffix}
       </p>
 
+      {membershipStatus.membershipPauseCount>0?<div className="artales-account-notice">
+        <p>{isCs?"Máte pozastavené členství. Zbývající čas vám zůstává.":"You have a paused membership. Your remaining time is saved."}</p>
+        <Link href="/account/inbox">{isCs?"Zobrazit zprávy":"View messages"}</Link>
+        {membershipStatus.heldMemberUnlocks>0?<p>{isCs?`${membershipStatus.heldMemberUnlocks} členských odemčení je dočasně nedostupných.`:`${membershipStatus.heldMemberUnlocks} member unlocks are temporarily unavailable.`}</p>:null}
+        <p>{isCs?"Nové členství bude možné zakoupit po vyřešení pozastavených období.":"You can buy a new membership once the paused periods are resolved."}</p>
+      </div>:null}
       {notice ? (
         <div className={notice.kind === "success" ? "artales-account-notice artales-account-notice--success" : "artales-account-notice artales-account-notice--error"}>
           {notice.text}
@@ -122,7 +128,9 @@ export default async function AccountMembershipPage({ searchParams }: PageProps)
               </ul>
               {tierCode === "free_reader" ? null : (
                 <div className="artales-membership-activation-form">
-                  {membershipStatus.creditBalance < tier.foundingAt ? (
+                  {membershipStatus.membershipPauseCount>0 ? (
+                    <Link className="artales-button-secondary" href="/account/inbox">{isCs?"Zobrazit zprávy":"View messages"}</Link>
+                  ) : membershipStatus.creditBalance < tier.foundingAt ? (
                     <Link className="artales-button" href="/checkout/credits">
                       {dictionary.topUpAndActivateCta}
                     </Link>
@@ -136,7 +144,9 @@ export default async function AccountMembershipPage({ searchParams }: PageProps)
                     </form>
                   )}
                   <p className="artales-account-muted">
-                    {membershipStatus.creditBalance < tier.foundingAt
+                    {membershipStatus.membershipPauseCount>0
+                      ? (isCs?"Nejprve vyřešte pozastavené členství.":"Please resolve the paused membership first.")
+                      : membershipStatus.creditBalance < tier.foundingAt
                       ? dictionary.notEnoughCreditHint
                       : dictionary.activationHint}
                   </p>

@@ -233,26 +233,12 @@ export async function hasOnlineReadEntitlement(userId: string, workId: string) {
 }
 
 export async function hasActiveLibraryMembership(userId: string) {
-  const supabase = await createClient();
-  const now = new Date().toISOString();
-
-  const { data, error } = await supabase
-    .from("reader_entitlements")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("entitlement_type", "membership_access")
-    .eq("is_active", true)
-    .lte("starts_at", now)
-    .or(`expires_at.is.null,expires_at.gt.${now}`)
-    .contains("metadata", { plan: "library" })
-    .maybeSingle();
-
-  if (error) {
-    console.error("Library membership check failed:", error);
+  try {
+    return (await readWalletTotals(userId)).libraryAccess;
+  } catch {
+    // The effective database access projection, not raw paid dates, decides.
     return false;
   }
-
-  return Boolean(data);
 }
 
 export async function hasUsedWelcomeUnlock(userId: string) {

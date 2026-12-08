@@ -5,6 +5,9 @@ export type WalletTotals = {
   ledgerCreditBalance: number;
   heldCreditBalance: number;
   memberUnlockBalance: number;
+  heldMemberUnlocks: number;
+  libraryAccess: boolean;
+  membershipPauseCount: number;
   giftedAt: number;
   patronageTotalAt: number;
   membership: {
@@ -40,8 +43,12 @@ export function parseWalletTotals(value: unknown): WalletTotals {
   if (heldCreditBalance > ledgerCreditBalance || creditBalance !== ledgerCreditBalance - heldCreditBalance) {
     throw new Error("Inconsistent wallet hold totals");
   }
+  if(typeof row.library_access!=="boolean")throw new Error("Invalid library access");
   return {
     creditBalance, ledgerCreditBalance, heldCreditBalance,
+    heldMemberUnlocks: exactTotal(row.held_member_unlocks),
+    libraryAccess: row.library_access,
+    membershipPauseCount: exactTotal(row.membership_pause_count),
     memberUnlockBalance: exactTotal(row.member_unlock_balance),
     giftedAt: exactTotal(row.gifted_at),
     patronageTotalAt: exactTotal(row.patronage_total_at),

@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseWalletTotals, readGrantOutcome } from "../lib/walletEconomicContract";
-const valid = {ok:true,at_credit_balance:"1101",held_at_credit:"7",available_at_credit:"1094",member_unlock_balance:"1102",gifted_at:"3",patronage_total_at:"204",membership:null};
+const valid = {ok:true,at_credit_balance:"1101",held_at_credit:"7",available_at_credit:"1094",member_unlock_balance:"1102",gifted_at:"3",patronage_total_at:"204",membership:null,held_member_unlocks:"0",library_access:false,membership_pause_count:"0"};
 test("wallet reads require complete exact safe aggregates", () => {
-  assert.deepEqual(parseWalletTotals(valid), {creditBalance:1094,ledgerCreditBalance:1101,heldCreditBalance:7,memberUnlockBalance:1102,giftedAt:3,patronageTotalAt:204,membership:null});
+  assert.deepEqual(parseWalletTotals(valid), {creditBalance:1094,ledgerCreditBalance:1101,heldCreditBalance:7,memberUnlockBalance:1102,giftedAt:3,patronageTotalAt:204,membership:null,heldMemberUnlocks:0,libraryAccess:false,membershipPauseCount:0});
   for (const bad of [null, {}, {...valid,ok:false}, {...valid,at_credit_balance:0}, {...valid,at_credit_balance:"-1"},
-    {...valid,held_at_credit:"1102"}, {...valid,available_at_credit:"1101"}, {...valid,member_unlock_balance:"9007199254740992"}, {...valid,gifted_at:null}, {...valid,membership:undefined}]) {
+    {...valid,held_at_credit:"1102"}, {...valid,available_at_credit:"1101"}, {...valid,member_unlock_balance:"9007199254740992"}, {...valid,gifted_at:null}, {...valid,membership:undefined},{...valid,library_access:undefined},{...valid,membership_pause_count:"-1"}]) {
     assert.throws(() => parseWalletTotals(bad));
   }
   const m = {starts_at:"2026-12-08T00:00:00Z",expires_at:null,metadata:{plan:"basic"}};
