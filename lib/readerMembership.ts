@@ -11,6 +11,8 @@ export type ReaderMembershipStatus = {
   activeExpiresAt: string | null;
   memberUnlockBalance: number;
   creditBalance: number;
+  ledgerCreditBalance: number;
+  heldCreditBalance: number;
 };
 
 type ActivationRpcResult = {
@@ -48,6 +50,8 @@ export async function getReaderMembershipStatus(userId: string): Promise<ReaderM
     activeExpiresAt: active?.expires_at ?? null,
     memberUnlockBalance: totals.memberUnlockBalance,
     creditBalance: totals.creditBalance,
+    ledgerCreditBalance: totals.ledgerCreditBalance,
+    heldCreditBalance: totals.heldCreditBalance,
   };
 }
 

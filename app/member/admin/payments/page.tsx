@@ -46,7 +46,7 @@ function getNotice(searchParams: Record<string, string | string[] | undefined>) 
 
   if (success === "fulfilled") return { type: "success", text: "Potvrzená platba je vyřízená. Opakování stejného důkazu nevytvoří další kredit." };
   if (success === "internal_corrected") return { type:"success",text:"Interní korekce AT byla zaznamenána. Peněžní refundace nebyla provedena." };
-  if (success === "review_required") return { type:"success",text:"Případ byl založen k individuálnímu posouzení. AT ani peníze nebyly odečteny nebo vráceny." };
+  if (success === "review_required") return { type:"success",text:"Případ byl založen k individuálnímu posouzení. Doložený nevyčerpaný zbytek sporné emise může být dočasně blokován. Peníze nebyly vráceny." };
   if (success === "cancelled") return { type: "success", text: "Nezaplacená objednávka byla zrušena. Žádné peníze ani kredity nebyly vráceny." };
   if (error === "invalid_correction_reason") return {type:"error",text:"Vyber důvod ekonomické korekce."};
   if (error === "correction_reason_conflict") return {type:"error",text:"Případ již existuje s jiným důvodem. Neměň jeho historii; vyžaduje samostatné posouzení."};
@@ -221,6 +221,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
                     {order.correction.reversalId ? <p>Kompenzační záznam: {order.correction.reversalId}</p> : null}
                     <p>{order.correction.reviewReason ? reviewLabels[order.correction.reviewReason] : "Interní odečet zaznamenán."}</p>
                     <p>Peněžní refundace nebyla touto operací provedena. Případ nelze přepsat.</p>
+                    <Link className="artales-button-secondary" href={`/member/admin/payments/corrections/${order.correction.caseId}`}>Detail provenience a posouzení</Link>
                   </section> : null}
                   <div className="artales-admin-payment-card__actions">
                     {canFulfill ? (
@@ -246,7 +247,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
                         <option value="" disabled>Vyber důvod</option>
                         {correctionReasons.map(reason=><option key={reason} value={reason}>{reasonLabels[reason]}</option>)}
                       </select></label>
-                      <label><input type="checkbox" name="correction_confirmed" value="yes" required /> Potvrzuji založení případu a případný odečet původní prokazatelně nevyčerpané emise. Nejde o vrácení peněz.</label>
+                      <label><input type="checkbox" name="correction_confirmed" value="yes" required /> Potvrzuji založení případu, případný odečet celé prokazatelně nevyčerpané emise nebo dočasnou blokaci jejího doloženého zbytku. Nejde o vrácení peněz.</label>
                       <button className="artales-button-secondary artales-button-secondary--danger" type="submit">Založit ekonomickou korekci</button>
                     </form> : null}
                     {!canFulfill && !canCancel && !canCorrect ? <span className="artales-member-muted">{order.correction ? "Případ již evidován" : "Bez dostupného stavového přechodu"}</span> : null}

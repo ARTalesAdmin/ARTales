@@ -209,6 +209,9 @@ export default async function AccountMembershipPage({ searchParams }: PageProps)
           <article>
             <p className="artales-account-card__label">{dictionary.creditBalanceLabel}</p>
             <h3>{membershipStatus.creditBalance} AT</h3>
+            {membershipStatus.heldCreditBalance > 0 ? <p>{locale === "cs"
+              ? `Disponibilní AT. Celkem ${membershipStatus.ledgerCreditBalance} AT, blokováno ${membershipStatus.heldCreditBalance} AT k posouzení.`
+              : `Available AT. Total ${membershipStatus.ledgerCreditBalance} AT; ${membershipStatus.heldCreditBalance} AT on hold for review.`}</p> : null}
             <p>{dictionary.creditBalanceText}</p>
           </article>
         </div>

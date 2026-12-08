@@ -2,6 +2,8 @@
 // imprecise JavaScript number for missing, negative or unsafe values.
 export type WalletTotals = {
   creditBalance: number;
+  ledgerCreditBalance: number;
+  heldCreditBalance: number;
   memberUnlockBalance: number;
   giftedAt: number;
   patronageTotalAt: number;
@@ -32,8 +34,14 @@ export function parseWalletTotals(value: unknown): WalletTotals {
         (m.metadata !== null && !record(m.metadata))) throw new Error("Invalid membership snapshot");
     membership = {starts_at: m.starts_at, expires_at: m.expires_at as string | null, metadata: record(m.metadata)};
   }
+  const ledgerCreditBalance = exactTotal(row.at_credit_balance);
+  const heldCreditBalance = exactTotal(row.held_at_credit);
+  const creditBalance = exactTotal(row.available_at_credit);
+  if (heldCreditBalance > ledgerCreditBalance || creditBalance !== ledgerCreditBalance - heldCreditBalance) {
+    throw new Error("Inconsistent wallet hold totals");
+  }
   return {
-    creditBalance: exactTotal(row.at_credit_balance),
+    creditBalance, ledgerCreditBalance, heldCreditBalance,
     memberUnlockBalance: exactTotal(row.member_unlock_balance),
     giftedAt: exactTotal(row.gifted_at),
     patronageTotalAt: exactTotal(row.patronage_total_at),

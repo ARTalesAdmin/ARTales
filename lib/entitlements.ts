@@ -27,6 +27,8 @@ export type ReaderLibrarySummary = {
   savedItems: number;
   recentItems: number;
   atCreditBalance: number;
+  atLedgerCreditBalance: number;
+  atHeldCreditBalance: number;
   welcomeUnlockAvailable: boolean;
   welcomeUnlockUsed: boolean;
 };
@@ -425,6 +427,8 @@ export async function getReaderLibrarySummary(
     savedItems: itemRows.filter((row) => row.item_type === "saved").length,
     recentItems: itemRows.filter((row) => row.item_type === "recent").length,
     atCreditBalance: credits.creditBalance,
+    atLedgerCreditBalance: credits.ledgerCreditBalance,
+    atHeldCreditBalance: credits.heldCreditBalance,
     welcomeUnlockAvailable: welcome.available,
     welcomeUnlockUsed: welcome.used,
   };
