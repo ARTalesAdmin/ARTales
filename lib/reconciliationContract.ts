@@ -15,12 +15,17 @@ export function parseOffer(v:unknown){
   (r.choice===null)!==(r.recorded_at===null)||(r.status==="recorded"&&r.choice===null)||(r.status==="awaiting_choice"&&r.choice!==null))throw new Error("Inconsistent offer");
  const version=n(r.version);if(version<1)throw new Error("Invalid offer version");
  const paymentFollowup=r.payment_followup===null?null:parsePaymentFollowup(r.payment_followup);
+ const creditFollowup=r.credit_followup===null?null:parseCreditFollowup(r.credit_followup);
+ if(typeof r.alternative_supported!=="boolean")throw new Error("Invalid alternative AT eligibility");
+ const alternativeAvailable=count(r.alternative_available_at);
+ if(creditFollowup&&(paymentFollowup||r.status!=="closed"||r.choice!=="alternative_at"||creditFollowup.settledAtCredit!==consumed||
+   creditFollowup.removedAt!==held))throw new Error("Inconsistent credit follow-up");
  if(paymentFollowup&&(r.status!=="closed"||r.choice!=="replacement_payment"||reversed<=0||
    paymentFollowup.amountMinor!==r.replacement_minor||paymentFollowup.currency!==r.currency||paymentFollowup.settledAtCredit!==consumed))throw new Error("Inconsistent payment follow-up");
  return {id:id(r.id),caseId:id(r.case_id),version,createdAt:date(r.created_at),issued,held,reversed,consumed,
   replacementMinor:r.replacement_minor===null?null:n(r.replacement_minor),currency:r.currency,
   books:n(r.books),memberships:n(r.memberships),memberBooks:n(r.member_books),choice:r.choice as Choice|null,
-  status:r.status as OfferStatus,paymentFollowup,recordedAt:r.recorded_at===null?null:date(r.recorded_at)};
+  status:r.status as OfferStatus,paymentFollowup,creditFollowup,alternativeAvailable,alternativeSupported:r.alternative_supported,recordedAt:r.recorded_at===null?null:date(r.recorded_at)};
 }
 export type Offer=ReturnType<typeof parseOffer>;
 export function parseOwnOffers(v:unknown){
@@ -47,4 +52,22 @@ export function parseConfirmedPayment(v:unknown,caseId:string,offerId:string){
  if(r.ok!==true||r.code!=="replacement_confirmed"||r.case_id!==caseId||r.offer_id!==offerId||r.new_at!==0||
    r.external_refund!=="not_performed"||!n(r.amount_minor)||!n(r.settled_at_credit)||(r.currency!=="EUR"&&r.currency!=="CZK"))throw new Error("Payment not confirmed");
  return id(r.followup_id);
+}
+
+function parseCreditFollowup(v:unknown){
+ const r=obj(v);const settledAtCredit=n(r.settled_at_credit);
+ if(!settledAtCredit)throw new Error("Invalid credit follow-up");
+ return {id:id(r.id),settledAtCredit,removedAt:n(r.removed_at),recordedAt:date(r.recorded_at)};
+}
+export function parseConfirmedCredit(v:unknown,caseId:string,offerId:string){
+ const r=obj(v);
+ if(r.ok!==true||r.code!=="credit_confirmed"||r.case_id!==caseId||r.offer_id!==offerId||
+   r.external_refund!=="not_performed"||!n(r.settled_at_credit))throw new Error("Credit settlement not confirmed");
+ return {id:id(r.followup_id),debitId:id(r.debit_id),settledAtCredit:n(r.settled_at_credit),removedAt:n(r.removed_at)};
+}
+export function parseReconciliationDependencies(v:unknown,caseId:string){
+ const r=obj(v);if(r.ok!==true||r.case_id!==caseId||!Array.isArray(r.links))throw new Error("Funding links unavailable");
+ return r.links.map(value=>{const x=obj(value),quantity=n(x.quantity);if(!quantity)throw new Error("Invalid funding link");
+   return {caseId:id(x.settlement_case_id),debitId:id(x.original_debit_id),entitlementId:id(x.entitlement_id),
+    allowanceId:x.allowance_id===null?null:id(x.allowance_id),quantity};});
 }

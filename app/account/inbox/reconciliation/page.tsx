@@ -14,13 +14,15 @@ const labels={
 function OfferCard({offer:f,available,locale}:{offer:Offer;available:number;locale:"cs"|"en"}){
  const cs=locale==="cs";const t=labels[locale];
  const money=f.replacementMinor===null?null:new Intl.NumberFormat(cs?"cs-CZ":"en-GB",{style:"currency",currency:f.currency}).format(f.replacementMinor/100);
- function allowed(c:Choice){return c==="alternative_at"?f.consumed>0&&available>=f.consumed:c==="replacement_payment"?money!==null:true;}
+ function allowed(c:Choice){return c==="alternative_at"?f.alternativeSupported&&f.consumed>0&&f.alternativeAvailable>=f.consumed:c==="replacement_payment"?money!==null:true;}
  return <article className="artales-account-card">
  <p className="artales-account-card__label">{t[f.status]} · {cs?"Platba":"Payment"}</p>
  <h2>{cs?"Problém s platbou":"Payment issue"}</h2>
  <p>{cs?"Původně připsáno":"Originally added"}: {f.issued} AT · {cs?"Použito":"Used"}: {f.consumed} AT</p>
  {f.status!=="closed"&&f.held>0?<p>{cs?`${f.held} AT je dočasně nedostupných kvůli této platbě.`:`${f.held} AT is temporarily unavailable because of this payment.`}</p>:null}
  {f.reversed>0?<p>{cs?`${f.reversed} nepoužitých AT bylo odečteno.`:`${f.reversed} unused AT was removed.`}</p>:null}
+ {f.creditFollowup?<p>{cs?`Použili jsme ${f.creditFollowup.settledAtCredit} AT z vašeho účtu.`:`We used ${f.creditFollowup.settledAtCredit} AT from your account.`}</p>:null}
+ {f.creditFollowup&&f.creditFollowup.removedAt>0?<p>{cs?`${f.creditFollowup.removedAt} nepoužitých AT z původní platby bylo odečteno.`:`${f.creditFollowup.removedAt} unused AT from the original payment was removed.`}</p>:null}
  {f.paymentFollowup?<p>{cs?`Potvrzená platba: ${money}.`:`Confirmed payment: ${money}.`}</p>:null}
  {f.choice?<p>{cs?"Vaše volba":"Your choice"}: {t[f.choice]}. {f.status==="recorded"?(cs?"Počkejte prosím na naše potvrzení.":"Please wait for our confirmation."):null}</p>:null}
  {f.status==="awaiting_choice"?<><p>{cs?"Dostupné AT":"Available AT"}: {available}</p>

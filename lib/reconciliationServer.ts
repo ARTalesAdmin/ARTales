@@ -5,7 +5,7 @@ import {requireAdmin} from "@/lib/guards";
 import {parseQrPaymentEvidence} from "@/lib/manualQrEconomicContract";
 import {readCorrectionDossier} from "@/lib/correctionEconomicServer";
 import {isInboxId} from "@/lib/inboxContract";
-import {parseOwnOffers,parseAdminOffer,parsePublishedOffer,parseChoiceResult,parseConfirmedPayment,type Choice} from "@/lib/reconciliationContract";
+import {parseOwnOffers,parseAdminOffer,parsePublishedOffer,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseReconciliationDependencies,type Choice} from "@/lib/reconciliationContract";
 // Identity is always derived here from the authenticated server session,
 // never a form-supplied user or admin UUID.
 export async function readOwnOffers(offset:number){
@@ -42,4 +42,19 @@ export async function confirmAdminReconciliationPayment(params:{caseId:string;of
    p_offer_id:params.offerId,p_review_ref:params.reference,p_payment_id:evidence.paymentId,p_amount_minor:evidence.amountMinor,p_currency:evidence.currency});
  if(error)throw new Error("Payment not confirmed");
  return parseConfirmedPayment(data,params.caseId,params.offerId);
+}
+
+export async function confirmAdminReconciliationCredit(caseId:string,offerId:string,reference:string){
+ const actor=await requireAdmin();
+ if(!isInboxId(caseId)||!isInboxId(offerId)||!/^[A-Za-z0-9._:-]{8,100}$/.test(reference))throw new Error("Invalid settlement reference");
+ const {data,error}=await createAdminClient().rpc("artales_confirm_reconciliation_credit",{p_actor_id:actor.id,p_case_id:caseId,p_offer_id:offerId,p_review_ref:reference});
+ if(error)throw new Error("Credit settlement not confirmed");
+ return parseConfirmedCredit(data,caseId,offerId);
+}
+export async function readReconciliationDependencies(caseId:string){
+ const actor=await requireAdmin();
+ if(!isInboxId(caseId))throw new Error("Invalid case");
+ const {data,error}=await createAdminClient().rpc("artales_read_reconciliation_dependencies",{p_actor_id:actor.id,p_case_id:caseId});
+ if(error)throw new Error("Funding links unavailable");
+ return parseReconciliationDependencies(data,caseId);
 }
