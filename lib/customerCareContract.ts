@@ -1,4 +1,5 @@
 import {isInboxId} from "./inboxContract";
+import {isChoice,type Choice} from "./reconciliationContract";
 export const careKinds=["prepared","sent_attested","delivery_attested","contact_failed","reply_received","review_extended","review_completed"] as const;
 export type CareKind=typeof careKinds[number];
 export type CareState=CareKind|"contact_required";
@@ -15,6 +16,7 @@ function count(v:unknown){if(typeof v!=="string"||!/^\d+$/.test(v)||!Number.isSa
 function rev(v:unknown){if(typeof v!=="number"||!Number.isSafeInteger(v)||v<0)throw new Error("Invalid care revision");return v;}
 function str(v:unknown){if(typeof v!=="string"||!v)throw new Error("Invalid care value");return v;}
 function optional(v:unknown){return v===null?null:str(v);}
+function customerChoice(v:unknown):Choice|null{if(v===null)return null;if(!isChoice(v))throw new Error("Invalid customer choice");return v;}
 function state(v:unknown):CareState{if(v!=="contact_required"&&!isCareKind(v))throw new Error("Invalid care state");return v;}
 function date(v:unknown){const s=str(v);if(!Number.isFinite(Date.parse(s)))throw new Error("Invalid care date");return s;}
 function optionalDate(v:unknown){return v===null?null:date(v);}
@@ -29,7 +31,7 @@ export function parseCareQueue(v:unknown){
     if(typeof t.overdue!=="boolean"||typeof t.notice_exists!=="boolean"||typeof t.contact_available!=="boolean")throw new Error("Invalid care flags");
     const dueAt=optionalDate(t.review_due_at);
     if(t.overdue&&!dueAt)throw new Error("Overdue without review date");
-    return {id:id(t.id),caseId:id(t.case_id),state:state(t.state),reason:str(t.reason),dueAt,overdue:t.overdue,
+    return {id:id(t.id),caseId:id(t.case_id),state:state(t.state),reason:str(t.reason),dueAt,overdue:t.overdue,customerChoice:customerChoice(t.customer_choice),
       noticeExists:t.notice_exists,contactAvailable:t.contact_available,createdAt:date(t.created_at),revision:rev(t.revision)};})};
 }
 export function parseCareDetail(v:unknown,taskId:string){
@@ -38,7 +40,7 @@ export function parseCareDetail(v:unknown,taskId:string){
   const draftLocale=r.draft_locale===null?null:locale(r.draft_locale);
   if(draftLocale===null?r.draft_template_version!==null:r.draft_template_version!==1)throw new Error("Invalid care template");
   return {id:id(r.task_id),caseId:id(r.case_id),reason:str(r.reason),state:state(r.state),revision:rev(r.revision),
-    dueAt:optionalDate(r.review_due_at),preferredLocale:locale(r.preferred_locale),draftLocale,recipient:optional(r.recipient),
+    dueAt:optionalDate(r.review_due_at),customerChoice:customerChoice(r.customer_choice),preferredLocale:locale(r.preferred_locale),draftLocale,recipient:optional(r.recipient),
     draftRecipientMatches:r.draft_recipient_matches,economicClosed:r.economic_closed,
     events:r.events.map(value=>{const e=row(value);if(!isCareKind(e.kind))throw new Error("Invalid care event");return {
       id:id(e.id),revision:rev(e.revision),kind:e.kind,actorId:id(e.actor_id),evidenceRef:optional(e.evidence_ref),

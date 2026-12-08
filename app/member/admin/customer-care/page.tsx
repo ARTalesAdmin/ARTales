@@ -23,7 +23,7 @@ export default async function CustomerCarePage({searchParams}:{searchParams?:Pro
           <Link className="artales-button-secondary" href="/member/admin/customer-care?status=closed">Uzavřené</Link>
         </div></section>
       {queue.tasks.length===0?<p>Na této stránce nejsou {closed?"uzavřené":"otevřené"} úkoly.</p>:queue.tasks.map(task=><article key={task.id} className="artales-member-panel">
-        <h2>{careLabels[task.state]}</h2><p>{task.reason} · případ {task.caseId}</p>
+        <h2>{task.customerChoice&&!closed?"Zpracovat zákaznické rozhodnutí":careLabels[task.state]}</h2><p>{task.reason} · případ {task.caseId}</p>
         <p>Termín posouzení: {careDate(task.dueAt)}{task.overdue?" · Po termínu – prověřit":""}</p>
         {!closed&&!task.noticeExists?<p>Inbox oznámení zatím nevytvořeno.</p>:null}
         {!closed&&!task.contactAvailable?<p>Kontakt nedostupný – individuální posouzení.</p>:null}

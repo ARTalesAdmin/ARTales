@@ -30,6 +30,7 @@ export default async function CareTaskPage({params,searchParams}:{params:Promise
       {notice.success==="recorded"?<p role="status">Událost byla zaznamenána.</p>:null}
       <section className="artales-member-panel"><h2>{careLabels[t.state]}</h2><p>Preferovaný jazyk účtu: {t.preferredLocale.toUpperCase()} · termín posouzení {careDate(t.dueAt)}</p>
         <Link href={`/member/admin/payments/corrections/${t.caseId}`}>Ekonomický případ</Link>
+        {t.customerChoice?<p role="status">Rozhodnutí zákazníka: {t.customerChoice}. Termín čekání se již nezobrazuje; ekonomické vypořádání vyžaduje samostatný krok.</p>:null}
         <p>Termín je pouze provozní upozornění. Nejde o schválenou zákonnou lhůtu nebo automatické odnětí přístupu.</p>
       </section>
       {t.state==="contact_required"||t.state==="contact_failed"||t.state==="prepared"?<section className="artales-member-panel">

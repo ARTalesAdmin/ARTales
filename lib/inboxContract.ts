@@ -1,7 +1,7 @@
 // Pure Inbox response contract. Unknown data never becomes a false zero.
 const categories=["welcome","information","transaction","action_required","support","reward","system"] as const;
 type Category=typeof categories[number];
-const destinations=["library","gallery","credits","membership"] as const;
+const destinations=["library","gallery","credits","membership","reconciliation"] as const;
 type Destination=typeof destinations[number];
 export type InboxMessage={
   id:string; category:Category; subjectCs:string; subjectEn:string; bodyCs:string; bodyEn:string;

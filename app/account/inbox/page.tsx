@@ -7,6 +7,7 @@ import { getWelcomeUnlockStatus } from "@/lib/entitlements";
 import { parseInboxCursor, type InboxMessage } from "@/lib/inboxContract";
 import { getInboxUnreadCount, readInbox } from "@/lib/inboxServer";
 import { markInboxReadAction } from "./actions";
+import { readOwnOffers } from "@/lib/reconciliationServer";
 
 export const dynamic="force-dynamic";
 const categoryLabels={
@@ -18,6 +19,7 @@ const links={
   gallery:{href:"/gallery",cs:"Prohlédnout galerii",en:"Browse gallery"},
   credits:{href:"/account/credits",cs:"AT kredity",en:"AT Credits"},
   membership:{href:"/account/membership",cs:"Členství",en:"Membership"},
+  reconciliation:{href:"/account/inbox/reconciliation",cs:"Otevřít vypořádání",en:"Open reconciliation"},
 };
 function Message({message,locale,welcomeAvailable}:{message:InboxMessage;locale:"cs"|"en";welcomeAvailable:boolean}){
   const cs=locale==="cs";
@@ -51,6 +53,7 @@ export default async function InboxPage({searchParams}:{searchParams?:Promise<Re
   let page:Awaited<ReturnType<typeof readInbox>>|null=null;
   try{page=await readInbox(cursor);}catch{ /* no false empty state */ }
   const unread=await getInboxUnreadCount();
+  let pending:number|null=null;try{pending=(await readOwnOffers(0)).pending;}catch{/* unknown pending count */}
   const welcomeAvailable=page?.messages.some(m=>m.category==="welcome")&&normalizeRole(profile.role)==="reader"&&isProfileComplete(profile)
     ?(await getWelcomeUnlockStatus(profile.id)).available:false;
   return <section className="artales-account-page">
@@ -58,6 +61,7 @@ export default async function InboxPage({searchParams}:{searchParams?:Promise<Re
     <h1>Inbox</h1>
     <p className="artales-account-lede">{cs?"Zprávy od ARTales, informace o vašem účtu a důležitá upozornění.":"Messages from ARTales, account information and important notices."}</p>
     {unread===null?<p className="artales-account-muted">{cs?"Počet nepřečtených zpráv není dostupný.":"Unread count is unavailable."}</p>:<p>{cs?`Nepřečtené zprávy: ${unread}`:`Unread messages: ${unread}`}</p>}
+    <p><Link href="/account/inbox/reconciliation">{cs?"Vypořádání plateb":"Payment reconciliation"}{pending===null?"":` (${pending} ${cs?"čeká na rozhodnutí":"awaiting choice"})`}</Link></p>
     {params.error?<p role="alert">{cs?"Přečtení se nepodařilo potvrdit. Zkontrolujte aktuální stav.":"Reading could not be confirmed. Please check the current status."}</p>:null}
     {!page?<p role="alert">{cs?"Zprávy nyní nelze načíst. Zkuste to prosím znovu.":"Messages could not be loaded. Please try again."}</p>:
       <div className="artales-inbox-list">

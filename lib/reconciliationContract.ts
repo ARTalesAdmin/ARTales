@@ -1,0 +1,34 @@
+import {isInboxId} from "./inboxContract";
+export const choices=["alternative_at","replacement_payment","unwind_review"] as const;
+export type Choice=typeof choices[number];
+export function isChoice(v:unknown):v is Choice{return typeof v==="string"&&choices.includes(v as Choice);}
+function obj(v:unknown):Record<string,unknown>{if(!v||typeof v!=="object"||Array.isArray(v))throw new Error("Invalid offer result");return v as Record<string,unknown>;}
+function id(v:unknown){if(!isInboxId(v))throw new Error("Invalid offer identity");return v;}
+function n(v:unknown){if(typeof v!=="number"||!Number.isSafeInteger(v)||v<0)throw new Error("Invalid offer amount");return v;}
+function count(v:unknown){if(typeof v!=="string"||!/^\d+$/.test(v))throw new Error("Invalid count");return n(Number(v));}
+function date(v:unknown){if(typeof v!=="string"||!Number.isFinite(Date.parse(v)))throw new Error("Invalid date");return v;}
+export function parseOffer(v:unknown){
+ const r=obj(v);const issued=n(r.issued_at),held=n(r.held_at),reversed=n(r.reversed_at),consumed=n(r.consumed_at);
+ if(issued<=0||issued!==held+reversed+consumed||(r.currency!=="EUR"&&r.currency!=="CZK")||
+  (r.choice!==null&&!isChoice(r.choice))||(r.status!=="awaiting_choice"&&r.status!=="recorded"&&r.status!=="stale"&&r.status!=="closed")||
+  (r.choice===null)!==(r.recorded_at===null)||(r.status==="recorded"&&r.choice===null)||(r.status==="awaiting_choice"&&r.choice!==null))throw new Error("Inconsistent offer");
+ const version=n(r.version);if(version<1)throw new Error("Invalid offer version");
+ return {id:id(r.id),caseId:id(r.case_id),version,createdAt:date(r.created_at),issued,held,reversed,consumed,
+  replacementMinor:r.replacement_minor===null?null:n(r.replacement_minor),currency:r.currency,
+  books:n(r.books),memberships:n(r.memberships),memberBooks:n(r.member_books),choice:r.choice as Choice|null,
+  status:r.status,recordedAt:r.recorded_at===null?null:date(r.recorded_at)};
+}
+export type Offer=ReturnType<typeof parseOffer>;
+export function parseOwnOffers(v:unknown){
+ const r=obj(v);if(r.ok!==true||!Array.isArray(r.offers)||r.offers.length>20)throw new Error("Offers unavailable");
+ const total=count(r.total),pending=count(r.pending),available=count(r.available_at);
+ if(pending>total||r.offers.length>total)throw new Error("Invalid offer counts");
+ return {total,pending,available,offers:r.offers.map(parseOffer)};
+}
+export function parseAdminOffer(v:unknown,caseId:string){
+ const r=obj(v);if(r.ok!==true)throw new Error("Offer unavailable");
+ if(r.offer===null)return null;
+ const f=parseOffer(r.offer);if(f.caseId!==caseId)throw new Error("Wrong case");return f;
+}
+export function parsePublishedOffer(v:unknown){const r=obj(v);if(r.ok!==true||n(r.version)<1)throw new Error("Offer not confirmed");return id(r.offer_id);}
+export function parseChoiceResult(v:unknown,offerId:string,choice:Choice){const r=obj(v);if(r.ok!==true||r.offer_id!==offerId||r.choice!==choice||r.economic_effect!=="none")throw new Error("Choice not confirmed");return date(r.recorded_at);}

@@ -21,7 +21,7 @@ test("manual event input uses explicit UTC, rejects invalid date",()=>{
 test("queue uses exact counters and database overdue flags, not render-time clock",()=>{
   const id="c4210000-0000-4000-8000-000000000001";
   const sample={ok:true,open_count:"1101",closed_count:"2",overdue_count:"1",waiting_count:"1",missing_notice_count:"2",unavailable_contact_count:"1",missing_task_count:"0",
-    tasks:[{id,case_id:id,state:"delivery_attested",reason:"payment_failure",review_due_at:"2026-12-01T10:00:00Z",created_at:"2026-11-01T10:00:00Z",revision:3,overdue:true,notice_exists:true,contact_available:true}]};
+    tasks:[{id,case_id:id,state:"delivery_attested",reason:"payment_failure",review_due_at:"2026-12-01T10:00:00Z",created_at:"2026-11-01T10:00:00Z",revision:3,overdue:true,notice_exists:true,contact_available:true,customer_choice:null}]};
   const q=parseCareQueue(sample);
   assert.equal(q.open,1101);
   assert.equal(q.tasks[0].overdue,true);

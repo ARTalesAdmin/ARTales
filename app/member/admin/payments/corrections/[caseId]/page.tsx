@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import { readCorrectionDossier } from "@/lib/correctionEconomicServer";
 import { findCustomerCareTask } from "@/lib/customerCareServer";
+import { readAdminOffer } from "@/lib/reconciliationServer";
+import { publishOfferAction } from "./offerActions";
 import type { CorrectionDossier } from "@/lib/correctionEconomicContract";
 import { dismissCorrectionAction, settleCorrectionAction } from "./actions";
 export const dynamic="force-dynamic";
@@ -13,6 +15,8 @@ export default async function CorrectionDetailPage({params,searchParams}:{
   const notice=(await searchParams)??{};
   let d:CorrectionDossier|null=null;
   try { d=await readCorrectionDossier(caseId,actor.id); } catch { /* fail closed */ }
+  let offer:Awaited<ReturnType<typeof readAdminOffer>>|undefined;
+  if(d){try{offer=await readAdminOffer(d.caseId);}catch{/* unavailable */}}
   let careTaskId:string|null=null;
   if(d){try{careTaskId=await findCustomerCareTask(actor.id,d.caseId);}catch{/* task state unavailable */}}
   return <main className="artales-admin-dashboard">
@@ -69,6 +73,17 @@ export default async function CorrectionDetailPage({params,searchParams}:{
           <label><input type="checkbox" name="settlement_attested" value="yes" required/> Ověřil/a jsem novou transakci, souhlas zákazníka s vypořádáním a shodu s původní objednávkou.</label>
           <button type="submit" className="artales-button-secondary">Zaznamenat náhradní platbu</button>
         </form></section> : null}
+      {d.reason==="payment_failure"&&d.originalOutcome==="review_required"?<section className="artales-member-panel">
+        <h2>Zákaznická nabídka vypořádání</h2>
+        {offer===undefined?<p role="alert">Stav nabídky není dostupný.</p>:offer?<p>Verze {offer.version} · {offer.status} · volba: {offer.choice??"zatím bez odpovědi"} · čerpaná hodnota {offer.consumed} AT · navržená náhradní platba {offer.replacementMinor===null?"k posouzení":`${offer.replacementMinor/100} ${offer.currency}`}</p>:<p>Nabídka dosud nebyla vytvořena.</p>}
+        {offer!==undefined&&(!offer||offer.status==="stale")&&d.provenance==="allocated"&&(!d.resolution||(d.unsettledAtCredit??0)>0)?<form action={publishOfferAction} className="artales-member-inline-form">
+          <input type="hidden" name="case_id" value={d.caseId}/>
+          <label>Reference doloženého selhání platby<input name="review_ref" minLength={8} maxLength={100} required autoComplete="off"/></label>
+          <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji doložené selhání platby. Vytvoří se konkrétní nabídka a zpráva v Inboxu, bez odečtu či odeslání e-mailu.</label>
+          <button type="submit" className="artales-button-secondary">Zveřejnit nabídku vypořádání</button>
+        </form>:null}
+        <p>Volba zákazníka je podklad pro další ověřený krok, nikoli již provedené vypořádání.</p>
+      </section>:null}
       {d.canReverse ? <section className="artales-member-panel">
         <h2>Odečíst prokazatelně zbývající sporné AT</h2>
         <p>Odečet se týká pouze {d.heldAt} blokovaných AT. Již čerpaná hodnota zůstává k posouzení, ostatní nároky se nemění.</p>
