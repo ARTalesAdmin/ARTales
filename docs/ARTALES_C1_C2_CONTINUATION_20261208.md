@@ -31,3 +31,6 @@ Previous exact HEAD 9859938d66f55dfa0778972b6f16480f42724348 all CI green. C4a/b
 
 ## Checkpoint 2026-12-09 — C2e.3c.1
 C2e.3b exact f34cdd58f08838c3dbd075f7a10558174d13778f all CI green. Mixed membership cancellation returns exact independent funding to original allocation/source rather than creating new issuance; see docs/ARTALES_C2E3C1_MIXED_FUNDING_CANDIDATE.md. New head CI pending. Next C2e.3c.2 tests and close remaining bounded economic cases; C3 legal and notice, C6 reporting, C5 gateway. No production authorization. Draft #394 only, no Nexus.
+
+## Checkpoint 2026-12-09 — C2e.3c.2
+Previous exact HEAD 26d12916f8614855f6ffc8bedc24647ea8350a66 all CI green. Added final mixed-cancellation edge and concurrency test candidates plus conservative elapsed-mixed review fence; pending new exact-head CI. Decision matrix and remaining commercial policy issues: docs/ARTALES_ECONOMIC_RECONCILIATION_MATRIX_20261209.md. Next validate; then review remaining audit gaps and C3 (notice/terms/refund policy), C6 financial classification, C5 gateway. Do not equate isolated passing CI with production readiness. No canonical migration, merge, production effects or Nexus.
