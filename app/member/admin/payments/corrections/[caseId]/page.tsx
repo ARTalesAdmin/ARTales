@@ -46,6 +46,10 @@ export default async function CorrectionDetailPage({params,searchParams}:{
       </section>
       <section className="artales-member-panel"><h2>Doložené historické čerpání</h2>
         <p>Vazba na nárok neprokazuje, že jej dnes lze odejmout. Čerpání může být financováno i z jiné emise.</p>
+        {d.returnedAllocations.length>0?<section className="artales-member-panel">
+          <h3>Historické alokace vrácené do tohoto zdroje</h3>
+          {d.returnedAllocations.map(x=><p key={x.creditId}>{x.quantity} AT · původní debit {x.debitId} · kompenzační kredit {x.creditId} · <Link href={`/member/admin/payments/corrections/${x.caseId}`}>Případ zrušení</Link></p>)}
+        </section>:null}
         {d.allocations.length===0 ? <p>Žádné doložené alokace.</p> : d.allocations.map(a=><article key={a.debitId} className="artales-member-panel">
           <h3>{a.kind??a.source}: {a.allocatedAt} z {a.debitAt} AT</h3>
           <p>Debit: {a.debitId}</p>
@@ -132,7 +136,7 @@ export default async function CorrectionDetailPage({params,searchParams}:{
           <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji ověřenou příchozí transakci odpovídající aktuální nabídce a souhlasu zákazníka.</label>
           <button type="submit" className="artales-button-secondary">Potvrdit doplatek</button>
         </form>:null}
-        {offer?.membershipUnwind?<p>Zrušeno {offer.membershipUnwind.membershipCount} období, {offer.membershipUnwind.bookCount} knižních nákupů a {offer.membershipUnwind.removedUnlocks} nevyužitých členských odemčení · nově odečteno {offer.membershipUnwind.removedAt} AT · záznam {offer.membershipUnwind.id}.</p>:null}
+        {offer?.membershipUnwind?<p>Zrušeno {offer.membershipUnwind.membershipCount} období, {offer.membershipUnwind.bookCount} knižních nákupů a {offer.membershipUnwind.removedUnlocks} nevyužitých členských odemčení · vráceno {offer.membershipUnwind.returnedAt} AT z jiných zdrojů · nově odečteno {offer.membershipUnwind.removedAt} AT · záznam {offer.membershipUnwind.id}.</p>:null}
         {offer?.bookUnwind?<p>Zrušeno {offer.bookUnwind.bookCount} knižních nákupů · nově odečteno {offer.bookUnwind.removedAt} AT · záznam {offer.bookUnwind.id}.</p>:null}
         {offer?.status==="recorded"&&offer.choice==="unwind_review"?offer.bookUnwindEligible?<form action={confirmBookUnwindAction} className="artales-member-inline-form">
           <h3>Zrušit {offer.books} přímo financovaných knižních nákupů</h3>
@@ -143,7 +147,7 @@ export default async function CorrectionDetailPage({params,searchParams}:{
           <button type="submit" className="artales-button-secondary">Potvrdit zrušení knih</button>
         </form>:offer.membershipUnwindEligible?<form action={confirmMembershipUnwindAction} className="artales-member-inline-form">
           <h3>Zrušit {offer.memberships} období členství a {offer.books+offer.memberBooks} knižních nákupů</h3>
-          <p>Odečtou se pouze příslušná nevyužitá členská odemčení a zbývající {offer.held} AT z dotčené platby. Ostatní období, nákupy a historie zůstávají. Bez peněžní refundace.</p>
+          <p>Odečtou se pouze příslušná nevyužitá členská odemčení a zbývající {offer.held} AT z dotčené platby. Ostatní období, nákupy a historie zůstávají. Bez peněžní refundace. Vrátí se {offer.membershipReturnAt??"?"} AT z jiných doložených zdrojů.</p>
           <input type="hidden" name="case_id" value={d.caseId}/><input type="hidden" name="offer_id" value={offer.id}/>
           <label>Interní reference posouzení<input name="review_ref" minLength={8} maxLength={100} required autoComplete="off"/></label>
           <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji oprávněnost zrušení podle aktuálního rozhodnutí zákazníka a prověřených podmínek.</label>

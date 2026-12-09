@@ -24,6 +24,7 @@ function OfferCard({offer:f,available,locale}:{offer:Offer;available:number;loca
  {f.creditFollowup?<p>{cs?`Použili jsme ${f.creditFollowup.settledAtCredit} AT z vašeho účtu.`:`We used ${f.creditFollowup.settledAtCredit} AT from your account.`}</p>:null}
  {f.creditFollowup&&f.creditFollowup.removedAt>0?<p>{cs?`${f.creditFollowup.removedAt} nepoužitých AT z původní platby bylo odečteno.`:`${f.creditFollowup.removedAt} unused AT from the original payment was removed.`}</p>:null}
  {f.membershipUnwind?<p>{cs?"Dotčené členství a související nákupy jsme zrušili. Ostatní nákupy jsme nezměnili.":"We cancelled the affected membership and related purchases. Your other purchases are unchanged."}</p>:null}
+ {f.membershipUnwind&&f.membershipUnwind.returnedAt>0?<p>{cs?`Na účet jsme vám vrátili ${f.membershipUnwind.returnedAt} AT.`:`We returned ${f.membershipUnwind.returnedAt} AT to your account.`}</p>:null}
  {f.membershipUnwind&&f.membershipUnwind.removedUnlocks>0?<p>{cs?`Odečetli jsme ${f.membershipUnwind.removedUnlocks} nevyužitých členských odemčení.`:`We removed ${f.membershipUnwind.removedUnlocks} unused member unlocks.`}</p>:null}
  {f.membershipUnwind&&f.membershipUnwind.removedAt>0?<p>{cs?`Odečetli jsme ${f.membershipUnwind.removedAt} nepoužitých AT z původní platby.`:`We removed ${f.membershipUnwind.removedAt} unused AT from the original payment.`}</p>:null}
  {f.bookUnwind?<p>{cs?`Dotčené knižní nákupy jsme zrušili (${f.bookUnwind.bookCount}). Knihy si můžete znovu odemknout.`:`We cancelled the affected book purchases (${f.bookUnwind.bookCount}). You can unlock the books again.`}</p>:null}
@@ -38,6 +39,7 @@ function OfferCard({offer:f,available,locale}:{offer:Offer;available:number;loca
    <p>{c==="alternative_at"?(cs?`Použijeme ${f.consumed} jiných AT, abyste si mohli ponechat dotčené knihy a členství. Nepoužité AT z této platby nezůstanou na účtu.`:`We will use ${f.consumed} other AT so you can keep the affected books and membership. Unused AT from this payment will not be retained.`):
     c==="replacement_payment"?(money?(cs?`Zaplatíte ${money}. S platbou prosím počkejte na naše pokyny.`:`You will pay ${money}. Please wait for our payment instructions.`):(cs?"Částku vám nejprve upřesníme.":"We need to confirm the amount first.")):
     (cs?"Prověříme, které knihy a členství lze zrušit. Vaše ostatní nákupy tím nejsou dotčeny.":"We will review which books and membership purchases can be cancelled. Your other purchases are not affected.")}</p>
+   {c==="unwind_review"&&f.membershipUnwindEligible&&f.membershipReturnAt!==null&&f.membershipReturnAt>0?<p>{cs?`Při zrušení vám vrátíme ${f.membershipReturnAt} AT z ostatních kreditů.`:`If cancelled, we will return ${f.membershipReturnAt} AT from your other credits.`}</p>:null}
    {allowed(c)?<><label><input type="checkbox" name="confirmed" value="yes" required/> {cs?"Souhlasím s uvedeným řešením.":"I agree to the option described above."}</label><button className="artales-button-secondary" type="submit">{cs?"Potvrdit volbu":"Confirm choice"}</button></>:<p>{cs?"Tato možnost nyní není dostupná.":"This option is currently unavailable."}</p>}
  </form>)}</>:null}
  </article>;

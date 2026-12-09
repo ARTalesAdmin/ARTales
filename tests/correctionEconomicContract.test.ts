@@ -7,7 +7,7 @@ const emissionId="c2500000-0000-4000-8000-000000000003";
 const debitId="c2500000-0000-4000-8000-000000000004";
 const sample={ok:true,case_id:caseId,order_id:orderId,reason:"payment_failure",original_outcome:"review_required",
   provenance:"allocated",emission_id:emissionId,issued_at:5,remaining_at:3,held_at:3,
-  allocations:[{debit_id:debitId,source:"credit_spend",kind:"membership_activation",allocated_at:2,debit_at:2,
+  returned_allocations:[], allocations:[{debit_id:debitId,source:"credit_spend",kind:"membership_activation",allocated_at:2,debit_at:2,
     entitlement_id:orderId,allowance_id:emissionId,member_claims:[]}],resolution_id:null,resolution:null,review_reference:null,
   held_at_released:null,resolved_at:null,can_dismiss:true,can_replace:true,can_reverse:true,
   replacement_amount_minor:null,replacement_currency:null,reversal_id:null,reversed_at_credit:null,unsettled_at_credit:null,external_refund:"not_performed"};

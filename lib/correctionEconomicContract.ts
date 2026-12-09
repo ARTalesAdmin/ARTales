@@ -9,6 +9,7 @@ export type CorrectionDossier = {
   caseId:string; orderId:string; reason:CorrectionReason; originalOutcome:"review_required"|"internal_corrected";
   provenance:"allocated"|"unclassified_history"|"no_proven_emission"; emissionId:string|null;
   issuedAt:number|null; remainingAt:number|null; heldAt:number; allocations:CorrectionAllocation[];
+  returnedAllocations:{debitId:string;creditId:string;quantity:number;caseId:string}[];
   resolutionId:string|null; resolution:"dismissed_after_review"|"replacement_verified"|"remaining_reversed"|null; reviewReference:string|null;
   heldAtReleased:number|null; resolvedAt:string|null; canDismiss:boolean; canReplace:boolean; canReverse:boolean;
   replacementAmountMinor:number|null; replacementCurrency:string|null; reversalId:string|null;
@@ -45,6 +46,8 @@ export function parseCorrectionDossier(value:unknown,caseId:string):CorrectionDo
   });
   const result:CorrectionDossier={caseId:id(d.case_id),orderId:id(d.order_id),reason:d.reason,originalOutcome:d.original_outcome,provenance:d.provenance,
     emissionId:maybeId(d.emission_id),issuedAt:maybeTotal(d.issued_at),remainingAt:maybeTotal(d.remaining_at),heldAt:total(d.held_at),allocations,
+    returnedAllocations:array(d.returned_allocations).map(value=>{const x=obj(value),quantity=total(x.quantity);if(!quantity)throw new Error("Invalid returned allocation");
+      return {debitId:id(x.debit_id),creditId:id(x.credit_id),quantity,caseId:id(x.cancellation_case_id)};}),
     resolutionId:maybeId(d.resolution_id),resolution:d.resolution,reviewReference:maybeStr(d.review_reference),heldAtReleased:maybeTotal(d.held_at_released),
     resolvedAt:maybeStr(d.resolved_at),canDismiss:d.can_dismiss,canReplace:d.can_replace,canReverse:d.can_reverse,
     replacementAmountMinor:maybeTotal(d.replacement_amount_minor),replacementCurrency:maybeStr(d.replacement_currency),
@@ -53,7 +56,7 @@ export function parseCorrectionDossier(value:unknown,caseId:string):CorrectionDo
     if(!result.emissionId || result.issuedAt===null || result.remainingAt===null || result.remainingAt>result.issuedAt ||
       allocations.reduce((sum,a)=>sum+a.allocatedAt,0)!==result.issuedAt-result.remainingAt || result.heldAt>result.remainingAt)
       throw new Error("Inconsistent allocation evidence");
-  } else if(result.remainingAt!==null || result.heldAt!==0 || allocations.length!==0 ||
+  } else if(result.remainingAt!==null || result.heldAt!==0 || allocations.length!==0 || result.returnedAllocations.length!==0 ||
     (result.provenance==="no_proven_emission" && (result.emissionId!==null || result.issuedAt!==null))) throw new Error("Unproven allocation");
   if(result.resolution===null ? (result.resolutionId!==null || result.reviewReference!==null || result.heldAtReleased!==null || result.resolvedAt!==null)
     : (!result.resolutionId || !result.reviewReference || result.heldAtReleased===null || !result.resolvedAt || result.heldAt!==0 || result.canDismiss || result.canReplace || result.canReverse))

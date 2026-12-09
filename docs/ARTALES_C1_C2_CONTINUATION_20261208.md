@@ -28,3 +28,6 @@ C1b.2, C2a, C2b, C2c, C2d.1 and C2d.2 subsequently passed isolated exact-head CI
 
 ## Checkpoint 2026-12-08 — C2e.3b
 Previous exact HEAD 9859938d66f55dfa0778972b6f16480f42724348 all CI green. C4a/b, C2e.1, C2e.2 and C2e.3a passed isolated suites. New membership cancellation candidate and scope: docs/ARTALES_C2E3B_MEMBERSHIP_CANCELLATION_CANDIDATE.md. New head CI pending. Next C2e.3c mixed funding and residual cases; then C3 legal/commercial eligibility and deadline/notice, C6 finance reporting and C5 gateway. Preserve simple CS/EN wording. Draft #394 only; no production authorization, canonical migration, merge or deployment. No Nexus.
+
+## Checkpoint 2026-12-09 — C2e.3c.1
+C2e.3b exact f34cdd58f08838c3dbd075f7a10558174d13778f all CI green. Mixed membership cancellation returns exact independent funding to original allocation/source rather than creating new issuance; see docs/ARTALES_C2E3C1_MIXED_FUNDING_CANDIDATE.md. New head CI pending. Next C2e.3c.2 tests and close remaining bounded economic cases; C3 legal and notice, C6 reporting, C5 gateway. No production authorization. Draft #394 only, no Nexus.
