@@ -19,3 +19,6 @@ Gateway provider choice and current terms/pricing separately, authenticated serv
  
 ## Release gates — all still open
 Fresh main/branch diff and exact-head CI; inspect live schema/RLS/function ACLs/storage policies and actual writer/reader paths, migration inventory and historical ledger provenance; compatible migration order with older live app and tested backup/restore; explicit authorization to create canonical migrations, isolated production-shaped plan then separate apply authorization; authenticated preview/smoke for reader/editor/admin and CS/EN, inaccessible content/media, Inbox counts, wallet, payments and membership; independently authorize exact merge and deploy; post-release check and rollback (no destructive rollback of immutable ledger; forward corrections). No production calls or mutations in this checkpoint.
+
+## C3.0 checkpoint
+Exact 1627a2950f1a345c3312477f89de54e2fc2c7e80 all three CI PASS. Initial repository inventory, proposed member allowance rule and legal research: docs/ARTALES_C3_INITIAL_INVENTORY_20261209.md. Seller/market/contract classification unverified; no final legal text or checkout changes yet. Online withdrawal functionality and durable acknowledgement are release gates where applicable (Czech Act 159/2026 effective 2027-01-01). No production change.

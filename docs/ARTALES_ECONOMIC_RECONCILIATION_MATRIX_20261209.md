@@ -49,3 +49,6 @@ Reviewed loss candidate now supports exclusively elapsed membership claims with 
 
 ## Final candidate checkpoint
 C2e.3d exact f322e5ac59023abefb1b17704de1cd9c5229bac1 passed all three CI. Final hardened review fingerprint/role/zero-remainder/race suite pending new HEAD. No rule decided for unused member allowance after expiry, or combined direct-book/elapsed cases. These stay manual and must not be presented as automatically actionable. See C3 readiness brief for next work.
+
+## Pending allowance decision 2026-12-09
+Exact 1627a2950f1a345c3312477f89de54e2fc2c7e80 all CI green. Proposed coherent rule: preserve unused as well as used membership unlocks if ordinary failure first discovered after genuinely completed period (not while paused or already disputed), no demand or independent co-funding return; exact unused affected AT reversed and accepted consumed value recorded. During/future disputes existing scoped freeze and reviewed settlement/cancellation rules apply. See C3 initial inventory for matrix details. Proposal only, not owner approval or runtime behavior; existing elapsed loss candidate remains review-only if any unused linked member allowance.
