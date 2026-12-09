@@ -1,9 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {parseOffer,parseOwnOffers,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseReconciliationDependencies,parseConfirmedBookUnwind,parseConfirmedMembershipUnwind} from "../lib/reconciliationContract";
+import {parseOffer,parseOwnOffers,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseReconciliationDependencies,parseConfirmedBookUnwind,parseConfirmedMembershipUnwind,parseElapsedLossReview,parseConfirmedElapsedLoss} from "../lib/reconciliationContract";
 const id="c5100000-0000-4000-8000-000000000001";
 const sample={id,case_id:id,version:1,created_at:"2026-12-08T12:00:00Z",issued_at:5,held_at:4,reversed_at:0,consumed_at:1,
- replacement_minor:500,currency:"EUR",books:1,memberships:0,member_books:0,choice:null,recorded_at:null,status:"awaiting_choice",payment_followup:null,credit_followup:null,alternative_supported:true,alternative_available_at:"3",membership_pending:false,book_unwind:null,book_unwind_eligible:true,membership_unwind:null,membership_unwind_eligible:false,membership_return_at:0};
+ replacement_minor:500,currency:"EUR",books:1,memberships:0,member_books:0,choice:null,recorded_at:null,status:"awaiting_choice",payment_followup:null,credit_followup:null,alternative_supported:true,alternative_available_at:"3",membership_pending:false,book_unwind:null,book_unwind_eligible:true,membership_unwind:null,membership_unwind_eligible:false,membership_return_at:0,commercial_loss:false};
 test("immutable offer quantities and response contract",()=>{
  assert.equal(parseOffer(sample).consumed,1);
  assert.throws(()=>parseOffer({...sample,held_at:5}));
@@ -65,4 +65,15 @@ test("mixed cancellation binds exact returned AT to the accepted offer",()=>{
  assert.equal(parseOffer(offer).membershipUnwind?.returnedAt,1);
  assert.throws(()=>parseOffer({...offer,membership_return_at:2}));
  assert.throws(()=>parseOffer({...offer,membership_return_at:null}));
+});
+
+test("elapsed loss is a distinct confirmed closure, not payment or refund",()=>{
+ const quote={accepted_at:1,removed_at:4,previously_reversed_at:0,membership_count:1,book_count:2};
+ const loss={...quote,id,review_ref:"review-loss-590",recorded_at:sample.created_at};
+ assert.equal(parseElapsedLossReview({ok:true,case_id:id,status:"eligible",quote,loss:null},id).quote?.acceptedAt,1);
+ assert.equal(parseConfirmedElapsedLoss({ok:true,code:"commercial_loss_accepted",case_id:id,loss,external_refund:"not_performed"},id).bookCount,2);
+ assert.throws(()=>parseElapsedLossReview({ok:true,case_id:id,status:"closed",quote,loss:null},id));
+ assert.throws(()=>parseConfirmedElapsedLoss({ok:true,code:"commercial_loss_accepted",case_id:id,loss,external_refund:"performed"},id));
+ assert.equal(parseOffer({...sample,status:"closed",commercial_loss:true}).commercialLoss,true);
+ assert.throws(()=>parseOffer({...sample,commercial_loss:true}));
 });

@@ -16,11 +16,12 @@ function OfferCard({offer:f,available,locale}:{offer:Offer;available:number;loca
  const money=f.replacementMinor===null?null:new Intl.NumberFormat(cs?"cs-CZ":"en-GB",{style:"currency",currency:f.currency}).format(f.replacementMinor/100);
  function allowed(c:Choice){return c==="alternative_at"?f.alternativeSupported&&f.consumed>0&&f.alternativeAvailable>=f.consumed:c==="replacement_payment"?money!==null:true;}
  return <article className="artales-account-card">
- <p className="artales-account-card__label">{t[f.status]} · {cs?"Platba":"Payment"}</p>
+ <p className="artales-account-card__label">{f.commercialLoss?(cs?"Případ uzavřen":"Issue closed"):t[f.status]} · {cs?"Platba":"Payment"}</p>
  <h2>{cs?"Problém s platbou":"Payment issue"}</h2>
  <p>{cs?"Původně připsáno":"Originally added"}: {f.issued} AT · {cs?"Použito":"Used"}: {f.consumed} AT</p>
  {f.status!=="closed"&&f.held>0?<p>{cs?`${f.held} AT je dočasně nedostupných kvůli této platbě.`:`${f.held} AT is temporarily unavailable because of this payment.`}</p>:null}
  {f.reversed>0?<p>{cs?`${f.reversed} nepoužitých AT bylo odečteno.`:`${f.reversed} unused AT was removed.`}</p>:null}
+ {f.commercialLoss?<p>{cs?"Za skončené členství po vás nebudeme požadovat doplatek. Již odemčené knihy vám zůstávají.":"We will not ask you to pay again for the expired membership. Your unlocked books remain available."}</p>:null}
  {f.creditFollowup?<p>{cs?`Použili jsme ${f.creditFollowup.settledAtCredit} AT z vašeho účtu.`:`We used ${f.creditFollowup.settledAtCredit} AT from your account.`}</p>:null}
  {f.creditFollowup&&f.creditFollowup.removedAt>0?<p>{cs?`${f.creditFollowup.removedAt} nepoužitých AT z původní platby bylo odečteno.`:`${f.creditFollowup.removedAt} unused AT from the original payment was removed.`}</p>:null}
  {f.membershipUnwind?<p>{cs?"Dotčené členství a související nákupy jsme zrušili. Ostatní nákupy jsme nezměnili.":"We cancelled the affected membership and related purchases. Your other purchases are unchanged."}</p>:null}

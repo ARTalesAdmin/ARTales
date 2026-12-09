@@ -43,3 +43,6 @@ Candidate: expired mixed period makes co-funding return plan unavailable (and if
 
 ## Validation checkpoint
 Exact fb75890e075da49129f49d4d97ee738c0bd95c4f: economic 48291581865 failed at new C2e.3c.2 verification syntax (unparenthesized CASE in PL/pgSQL IF); identity 48291581922 and editorial 48291581913 passed. Parenthesize CASE in synthetic test; new head CI pending. No runtime or production changes in this checkpoint.
+
+## C2e.3d implementation checkpoint
+Reviewed loss candidate now supports exclusively elapsed membership claims with no unused allowance and full proof; mixed or pure, including timed Library. All other elapsed cases remain review-only and ordinary offers/retroactive replacement are fenced. Separate admin attestation and AT loss receipt; preserve books and independent funds. New exact-head CI pending. See docs/ARTALES_C2E3D_ELAPSED_MEMBERSHIP_LOSS_CANDIDATE.md.

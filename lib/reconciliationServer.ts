@@ -6,7 +6,7 @@ import {parseQrPaymentEvidence} from "@/lib/manualQrEconomicContract";
 import {readCorrectionDossier} from "@/lib/correctionEconomicServer";
 import {isInboxId} from "@/lib/inboxContract";
 import {parseCaseMembershipPauses,parseMembershipPauseResult} from "@/lib/membershipPauseContract";
-import {parseOwnOffers,parseAdminOffer,parsePublishedOffer,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseConfirmedBookUnwind,parseConfirmedMembershipUnwind,parseReconciliationDependencies,type Choice} from "@/lib/reconciliationContract";
+import {parseOwnOffers,parseAdminOffer,parsePublishedOffer,parseChoiceResult,parseConfirmedPayment,parseConfirmedCredit,parseConfirmedBookUnwind,parseConfirmedMembershipUnwind,parseElapsedLossReview,parseConfirmedElapsedLoss,parseReconciliationDependencies,type Choice} from "@/lib/reconciliationContract";
 // Identity is always derived here from the authenticated server session,
 // never a form-supplied user or admin UUID.
 export async function readOwnOffers(offset:number){
@@ -97,4 +97,19 @@ export async function confirmAdminMembershipUnwind(caseId:string,offerId:string,
  const {data,error}=await createAdminClient().rpc("artales_confirm_membership_unwind",{p_actor_id:actor.id,p_case_id:caseId,p_offer_id:offerId,p_review_ref:reference});
  if(error)throw new Error("Membership cancellation not confirmed");
  return parseConfirmedMembershipUnwind(data,caseId,offerId);
+}
+
+export async function readElapsedLossReview(caseId:string){
+ const actor=await requireAdmin();
+ if(!isInboxId(caseId))throw new Error("Invalid case");
+ const {data,error}=await createAdminClient().rpc("artales_read_elapsed_membership_loss",{p_actor_id:actor.id,p_case_id:caseId});
+ if(error)throw new Error("Loss review unavailable");
+ return parseElapsedLossReview(data,caseId);
+}
+export async function confirmAdminElapsedLoss(caseId:string,reference:string){
+ const actor=await requireAdmin();
+ if(!isInboxId(caseId)||!/^[A-Za-z0-9._:-]{8,100}$/.test(reference))throw new Error("Invalid loss review");
+ const {data,error}=await createAdminClient().rpc("artales_confirm_elapsed_membership_loss",{p_actor_id:actor.id,p_case_id:caseId,p_review_ref:reference,p_attested:true});
+ if(error)throw new Error("Loss not confirmed");
+ return parseConfirmedElapsedLoss(data,caseId);
 }

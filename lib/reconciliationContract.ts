@@ -27,6 +27,7 @@ export function parseOffer(v:unknown){
  if(bookUnwind&&(paymentFollowup||creditFollowup||r.status!=="closed"||r.choice!=="unwind_review"||
     bookUnwind.bookCount!==consumed||bookUnwind.bookCount!==r.books||bookUnwind.removedAt!==held||r.membership_pending!==false))
    throw new Error("Inconsistent book cancellation");
+ if(typeof r.commercial_loss!=="boolean"||(r.commercial_loss&&(r.status!=="closed"||r.membership_pending!==false||paymentFollowup||creditFollowup||bookUnwind||membershipUnwind)))throw new Error("Invalid commercial loss state");
  if(typeof r.alternative_supported!=="boolean"||typeof r.membership_pending!=="boolean")throw new Error("Invalid alternative AT eligibility");
  const alternativeAvailable=count(r.alternative_available_at);
  if(creditFollowup&&(paymentFollowup||r.status!=="closed"||r.choice!=="alternative_at"||creditFollowup.settledAtCredit!==consumed||
@@ -36,7 +37,7 @@ export function parseOffer(v:unknown){
  return {id:id(r.id),caseId:id(r.case_id),version,createdAt:date(r.created_at),issued,held,reversed,consumed,
   replacementMinor:r.replacement_minor===null?null:n(r.replacement_minor),currency:r.currency,
   books:n(r.books),memberships:n(r.memberships),memberBooks:n(r.member_books),choice:r.choice as Choice|null,
-  status:r.status as OfferStatus,paymentFollowup,creditFollowup,bookUnwind,membershipUnwind,membershipReturnAt,membershipUnwindEligible:r.membership_unwind_eligible,bookUnwindEligible:r.book_unwind_eligible,alternativeAvailable,alternativeSupported:r.alternative_supported,membershipPending:r.membership_pending,recordedAt:r.recorded_at===null?null:date(r.recorded_at)};
+  status:r.status as OfferStatus,commercialLoss:r.commercial_loss,paymentFollowup,creditFollowup,bookUnwind,membershipUnwind,membershipReturnAt,membershipUnwindEligible:r.membership_unwind_eligible,bookUnwindEligible:r.book_unwind_eligible,alternativeAvailable,alternativeSupported:r.alternative_supported,membershipPending:r.membership_pending,recordedAt:r.recorded_at===null?null:date(r.recorded_at)};
 }
 export type Offer=ReturnType<typeof parseOffer>;
 export function parseOwnOffers(v:unknown){
@@ -104,4 +105,27 @@ export function parseConfirmedMembershipUnwind(v:unknown,caseId:string,offerId:s
  if(r.ok!==true||r.code!=="membership_cancelled"||r.case_id!==caseId||r.offer_id!==offerId||
    r.external_refund!=="not_performed"||!n(r.membership_count))throw new Error("Membership cancellation not confirmed");
  return {id:id(r.unwind_id),membershipCount:n(r.membership_count),bookCount:n(r.book_count),removedUnlocks:n(r.removed_unlocks),returnedAt:n(r.returned_at),removedAt:n(r.removed_at)};
+}
+
+function parseElapsedLossQuote(v:unknown){
+ const r=obj(v);const acceptedAt=n(r.accepted_at),membershipCount=n(r.membership_count);
+ if(!acceptedAt||!membershipCount)throw new Error("Invalid loss quantity");
+ return {acceptedAt,removedAt:n(r.removed_at),previouslyReversedAt:n(r.previously_reversed_at),membershipCount,bookCount:n(r.book_count)};
+}
+function parseElapsedLossReceipt(v:unknown){
+ const r=obj(v);
+ if(typeof r.review_ref!=="string"||!/^[A-Za-z0-9._:-]{8,100}$/.test(r.review_ref))throw new Error("Invalid loss review reference");
+ return {...parseElapsedLossQuote(r),id:id(r.id),recordedAt:date(r.recorded_at),reviewRef:r.review_ref};
+}
+export function parseElapsedLossReview(v:unknown,caseId:string){
+ const r=obj(v);
+ if(r.ok!==true||r.case_id!==caseId||!["not_applicable","resolved_otherwise","review_required","eligible","closed"].includes(String(r.status)))throw new Error("Loss review unavailable");
+ const quote=r.quote===null?null:parseElapsedLossQuote(r.quote),loss=r.loss===null?null:parseElapsedLossReceipt(r.loss);
+ if((r.status==="eligible")!==(quote!==null)||(r.status==="closed")!==(loss!==null))throw new Error("Inconsistent loss review");
+ return {status:r.status as "not_applicable"|"resolved_otherwise"|"review_required"|"eligible"|"closed",quote,loss};
+}
+export function parseConfirmedElapsedLoss(v:unknown,caseId:string){
+ const r=obj(v);
+ if(r.ok!==true||r.case_id!==caseId||r.code!=="commercial_loss_accepted"||r.external_refund!=="not_performed")throw new Error("Loss not confirmed");
+ return parseElapsedLossReceipt(r.loss);
 }

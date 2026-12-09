@@ -1,0 +1,142 @@
+-- Synthetic PG17 only. Prior expired mixed fixture has unused allowance:
+-- no ordinary offer, no loss acceptance, no mutation.
+set role service_role;
+do $$
+declare a uuid:='c1000000-0000-4000-8000-000000000001';u uuid:='c5800000-0000-4000-8000-000000000003';c uuid;f uuid;w jsonb;
+begin
+ select id,case_id into strict f,c from artales_economic_private.reconciliation_offers where user_id=u;
+ w:=public.artales_read_wallet_totals(u);
+ if public.artales_read_elapsed_membership_loss(a,c)->>'status' is distinct from 'review_required'
+   or public.artales_read_own_reconciliation(u,0)->'offers'->0->>'status' is distinct from 'stale'
+   or public.artales_publish_reconciliation_offer(a,c,'review-new-expired')->>'code' is distinct from 'review_required'
+   or public.artales_confirm_membership_unwind(a,c,f,'review-expired-unwind')->>'code' is distinct from 'stale_offer'
+   or public.artales_confirm_elapsed_membership_loss(a,c,'review-unused-allowance',true)->>'code' is distinct from 'manual_benefit_review'
+   or public.artales_read_wallet_totals(u) is distinct from w then raise exception 'Expired unused allowance policy bypass'; end if;
+end;
+$$;
+reset role;
+insert into public.profiles(id,role,is_active,profile_completed_at,email,preferred_locale) values
+ ('c5900000-0000-4000-8000-000000000001','reader',true,now(),'ci-loss-library@example.invalid','cs'),
+ ('c5900000-0000-4000-8000-000000000002','reader',true,now(),'ci-loss-mixed@example.invalid','en'),
+ ('c5900000-0000-4000-8000-000000000003','reader',true,now(),'ci-loss-fraud@example.invalid','en');
+set role service_role;
+do $$
+declare a uuid:='c1000000-0000-4000-8000-000000000001';u uuid; o uuid;c uuid;d uuid;e uuid;m uuid;
+ s timestamptz:=clock_timestamp()-interval '31 days';t timestamptz:=s+interval '30 days';r jsonb;plan text;cost int;units int;
+begin
+ for u in select id from public.profiles where id in('c5900000-0000-4000-8000-000000000001','c5900000-0000-4000-8000-000000000002','c5900000-0000-4000-8000-000000000003') order by id loop
+   d:=gen_random_uuid();e:=gen_random_uuid();m:=null;plan:='library';cost:=4;units:=0;
+   if u='c5900000-0000-4000-8000-000000000002'::uuid then
+     plan:='basic';cost:=2;units:=2;m:=gen_random_uuid();
+     insert into public.reader_credit_ledger(user_id,amount,source) values(u,1,'promo');
+   end if;
+   r:=public.artales_create_manual_qr_order(u,'c2e3d-order-'||u,'credit_topup','credit_5','DE','sepa_qr','EUR',500,500,5,'Synthetic');o:=(r->>'order_id')::uuid;
+   perform public.artales_fulfill_verified_payment(o,'manual_qr','c2e3d-payment-'||u,500,'EUR',a);
+   insert into public.reader_credit_ledger(id,user_id,amount,source,metadata) values(d,u,-cost,'credit_spend',
+    jsonb_build_object('kind','membership_activation','plan',plan,'starts_at',s,'expires_at',t,
+     'economic_benefit_v1',jsonb_build_object('entitlement_id',e,'allowance_id',m),
+     'economic_request',jsonb_build_object('member_unlocks',units,'price_at',cost,'tier',plan)));
+   if units>0 then
+     insert into public.reader_member_unlock_ledger(id,user_id,amount,source,metadata) values(m,u,units,'membership_activation',
+       jsonb_build_object('kind','membership_unlock_allowance','economic_funding_v1',jsonb_build_object('ledger','at','debit_id',d),
+       'plan',plan,'starts_at',s,'expires_at',t));
+   end if;
+   insert into public.reader_entitlements(id,user_id,entitlement_type,source,starts_at,expires_at,metadata) values(e,u,'membership_access','subscription_monthly',s,t,
+     jsonb_build_object('plan',plan,'price_at',cost,'member_unlocks',units,'economic_funding_v1',jsonb_build_object('ledger','at','debit_id',d)));
+   if units>0 then
+     if public.use_member_online_unlock(u,'22222222-2222-4222-8222-222222222222')->>'code' is distinct from 'member_unlock_used'
+       or public.use_member_online_unlock(u,'33333333-3333-4333-8333-333333333333')->>'code' is distinct from 'member_unlock_used'
+       then raise exception 'Elapsed books fixture failed'; end if;
+   end if;
+   r:=public.artales_open_economic_correction(o,a,case when u='c5900000-0000-4000-8000-000000000003'::uuid then 'fraud' else 'payment_failure' end);
+   c:=(r->>'case_id')::uuid;
+   if c is null then raise exception 'Elapsed case fixture failed: %',r; end if;
+   if u='c5900000-0000-4000-8000-000000000002'::uuid then
+     r:=public.artales_settle_economic_correction(c,a,'remaining_reversed','review-prior-loss-590',null,null,null);
+     if r->>'code' is distinct from 'remaining_reversed' or r->>'reversed_at_credit' is distinct from '4' then raise exception 'Prior reversal fixture: %',r; end if;
+   end if;
+ end loop;
+end;
+$$;
+reset role;
+create function public.ci_fail_elapsed_loss_notice() returns trigger language plpgsql as $$
+begin
+ if new.user_id='c5900000-0000-4000-8000-000000000001'::uuid and new.delivery_key like 'care:elapsed-membership-loss:%'
+ and current_setting('artales.ci.fail_elapsed_loss',true)='yes'
+ then raise exception 'CI elapsed loss notice failure' using errcode='23514'; end if;
+ return new;
+end;
+$$;
+create trigger ci_fail_elapsed_loss_notice before insert on public.artales_inbox_messages for each row execute function public.ci_fail_elapsed_loss_notice();
+set role service_role;
+do $$
+declare a uuid:='c1000000-0000-4000-8000-000000000001';u uuid;c uuid;r jsonb;q jsonb;w jsonb;g jsonb;old_resolution uuid;l uuid;task uuid;
+begin
+ for u in select id from public.profiles where id in('c5900000-0000-4000-8000-000000000001','c5900000-0000-4000-8000-000000000002','c5900000-0000-4000-8000-000000000003') order by id loop
+   select x.id into strict c from public.artales_economic_correction_cases x join public.orders o on o.id=x.order_id where o.user_id=u;
+   w:=public.artales_read_wallet_totals(u);
+   q:=public.artales_read_elapsed_membership_loss(a,c);
+   if u='c5900000-0000-4000-8000-000000000003'::uuid then
+     if q->>'status' is distinct from 'not_applicable' or public.artales_confirm_elapsed_membership_loss(a,c,'review-fraud-loss',true)->>'code' is distinct from 'manual_benefit_review'
+       or public.artales_read_wallet_totals(u) is distinct from w then raise exception 'Fraud loss bypass'; end if;
+     continue;
+   end if;
+   if q->>'status' is distinct from 'eligible'
+     or public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',false)->>'code' is distinct from 'invalid_attestation'
+     or public.artales_confirm_elapsed_membership_loss(u,c,'review-loss-590',true)->>'code' is distinct from 'invalid_actor'
+     or public.artales_publish_reconciliation_offer(a,c,'review-loss-offer')->>'code' is distinct from 'review_required'
+     then raise exception 'Elapsed loss eligibility or offer gate failed: %',q; end if;
+   select jsonb_agg(to_jsonb(e) order by e.id) into g from public.reader_entitlements e where e.user_id=u;
+   select id into old_resolution from public.artales_economic_correction_resolutions where case_id=c;
+   if u='c5900000-0000-4000-8000-000000000001'::uuid then
+     begin
+       perform public.artales_settle_economic_correction(c,a,'replacement_verified','review-forbidden-charge','manual_qr_sha256:'||repeat('d',64),500,'EUR');
+       raise exception 'Ordinary elapsed repayment accepted';
+     exception when check_violation then
+       if sqlerrm<>'Elapsed membership requires reviewed loss policy' then raise; end if;
+     end;
+     perform set_config('artales.ci.fail_elapsed_loss','yes',true);
+     begin
+       perform public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',true);
+       raise exception 'Expected notice failure';
+     exception when check_violation then
+       if sqlerrm<>'CI elapsed loss notice failure' then raise; end if;
+     end;
+     if public.artales_read_wallet_totals(u) is distinct from w
+       or exists(select 1 from artales_economic_private.elapsed_membership_losses where case_id=c)
+       or exists(select 1 from public.artales_economic_correction_resolutions where case_id=c)
+       then raise exception 'Partial loss committed'; end if;
+   end if;
+   perform set_config('artales.ci.fail_elapsed_loss','no',true);
+   r:=public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',true);l:=(r->'loss'->>'id')::uuid;
+   if r->>'code' is distinct from 'commercial_loss_accepted' or r->'loss'->>'accepted_at' is distinct from q->'quote'->>'accepted_at'
+     or r->'loss'->>'removed_at' is distinct from q->'quote'->>'removed_at'
+     or public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',true) is distinct from r
+     or public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-conflict',true)->>'code' is distinct from 'loss_conflict'
+     or public.artales_read_elapsed_membership_loss(a,c)->>'status' is distinct from 'closed'
+     or public.artales_read_wallet_totals(u)->>'available_at_credit' is distinct from '0'
+     or public.artales_read_wallet_totals(u)->>'member_unlock_balance' is distinct from '0'
+     or (select jsonb_agg(to_jsonb(e) order by e.id) from public.reader_entitlements e where e.user_id=u) is distinct from g
+     or exists(select 1 from artales_economic_private.at_allocation_returns where user_id=u)
+     or (select count(*) from public.artales_inbox_messages where user_id=u and delivery_key='care:elapsed-membership-loss:'||l)<>1
+     or public.artales_read_economic_correction(c,a)->>'can_replace' is distinct from 'false'
+     then raise exception 'Loss closure, conservation or immutable grants failed: %',r; end if;
+   if u='c5900000-0000-4000-8000-000000000002'::uuid then
+     if r->'loss'->>'accepted_at' is distinct from '1' or r->'loss'->>'removed_at' is distinct from '0'
+       or r->'loss'->>'previously_reversed_at' is distinct from '4' or r->'loss'->>'book_count' is distinct from '2'
+       or (select id from public.artales_economic_correction_resolutions where case_id=c) is distinct from old_resolution
+       or public.artales_read_effective_reader_access(u,'22222222-2222-4222-8222-222222222222')->>'direct_access' is distinct from 'true'
+       or public.artales_read_effective_reader_access(u,'33333333-3333-4333-8333-333333333333')->>'direct_access' is distinct from 'true'
+       then raise exception 'Mixed elapsed books or prior reversal changed: %',r; end if;
+   elsif r->'loss'->>'accepted_at' is distinct from '4' or r->'loss'->>'removed_at' is distinct from '1'
+     or r->'loss'->>'book_count' is distinct from '0' then raise exception 'Library loss wrong: %',r; end if;
+   select id into task from public.artales_customer_care_tasks where case_id=c;
+   if public.artales_record_customer_care_event(a,task,gen_random_uuid(),0,'review_completed','review-close-loss-590',clock_timestamp())->>'kind' is distinct from 'review_completed'
+     then raise exception 'Loss care closure failed'; end if;
+ end loop;
+ raise notice 'PASS: elapsed Library loss, mixed loss after reversal preserves both books, fraud/unused review, no new credits, receipt rollback, replay, no retrospective charge';
+end;
+$$;
+reset role;
+drop trigger ci_fail_elapsed_loss_notice on public.artales_inbox_messages;
+drop function public.ci_fail_elapsed_loss_notice();

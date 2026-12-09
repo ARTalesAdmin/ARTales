@@ -2,8 +2,8 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import { readCorrectionDossier } from "@/lib/correctionEconomicServer";
 import { findCustomerCareTask } from "@/lib/customerCareServer";
-import { readAdminOffer, readReconciliationDependencies, readCaseMembershipPauses } from "@/lib/reconciliationServer";
-import { publishOfferAction, confirmReconciliationPaymentAction, confirmReconciliationCreditAction, changeMembershipPauseAction, confirmBookUnwindAction, confirmMembershipUnwindAction } from "./offerActions";
+import { readAdminOffer, readReconciliationDependencies, readCaseMembershipPauses, readElapsedLossReview } from "@/lib/reconciliationServer";
+import { publishOfferAction, confirmReconciliationPaymentAction, confirmReconciliationCreditAction, changeMembershipPauseAction, confirmBookUnwindAction, confirmMembershipUnwindAction, confirmElapsedLossAction } from "./offerActions";
 import type { CorrectionDossier } from "@/lib/correctionEconomicContract";
 import { dismissCorrectionAction, settleCorrectionAction } from "./actions";
 export const dynamic="force-dynamic";
@@ -21,6 +21,8 @@ export default async function CorrectionDetailPage({params,searchParams}:{
   if(d){try{dependencies=await readReconciliationDependencies(d.caseId);}catch{/* fail closed for dependent review */}}
   let membershipPauses:Awaited<ReturnType<typeof readCaseMembershipPauses>>|undefined;
   if(d){try{membershipPauses=await readCaseMembershipPauses(d.caseId);}catch{/* unknown */}}
+  let lossReview:Awaited<ReturnType<typeof readElapsedLossReview>>|undefined;
+  if(d){try{lossReview=await readElapsedLossReview(d.caseId);}catch{/* unknown */}}
   let careTaskId:string|null=null;
   if(d){try{careTaskId=await findCustomerCareTask(actor.id,d.caseId);}catch{/* task state unavailable */}}
   return <main className="artales-admin-dashboard">
@@ -35,7 +37,7 @@ export default async function CorrectionDetailPage({params,searchParams}:{
       <section className="artales-member-panel">
         <h2>Případ {d.caseId}</h2>
         <p>Objednávka: {d.orderId} · důvod: {d.reason}</p>
-        <p>Stav: {offer?.membershipUnwind?"Dotčené členství a nákupy zrušeny":offer?.bookUnwind?"Dotčené knihy zrušeny":offer?.creditFollowup?"Vypořádáno jinými AT":d.resolution==="dismissed_after_review" ? "Uzavřen jako neopodstatněný po posouzení" :
+        <p>Stav: {lossReview?.loss?"Uzavřeno přijetím obchodní ztráty":offer?.membershipUnwind?"Dotčené členství a nákupy zrušeny":offer?.bookUnwind?"Dotčené knihy zrušeny":offer?.creditFollowup?"Vypořádáno jinými AT":d.resolution==="dismissed_after_review" ? "Uzavřen jako neopodstatněný po posouzení" :
           d.resolution==="replacement_verified" ? "Náhradní platba doložena" :
           d.resolution==="remaining_reversed" ? (offer?.paymentFollowup ? "Následná náhradní platba doložena" : d.unsettledAtCredit ? "Částečná korekce · čerpaná hodnota nevyřešena" : "Interní korekce zbývajících AT") : d.originalOutcome==="internal_corrected" ? "Interní korekce" : "K posouzení"}</p>
         <p>Emise: {d.emissionId??"Nedoložená"} · vydáno {d.issuedAt??"?"} AT · zbývá {d.remainingAt??"?"} AT · blokováno {d.heldAt} AT</p>
@@ -94,7 +96,17 @@ export default async function CorrectionDetailPage({params,searchParams}:{
           <label><input type="checkbox" name="review_attested" value="yes" required/> Potvrzuji, že původní platba je platná a korekční případ je neopodstatněný.</label>
           <button type="submit" className="artales-button-secondary">Zaznamenat rozhodnutí a uvolnit blokaci</button>
         </form></section> : null}
-      {d.canReplace ? <section className="artales-member-panel">
+      {lossReview===undefined?<p role="alert">Posouzení skončeného členství není dostupné.</p>:lossReview.status==="not_applicable"||lossReview.status==="resolved_otherwise"?null:<section className="artales-member-panel">
+        <h2>Dodatečně zjištěný problém u skončeného členství</h2>
+        {lossReview.loss?<p>Uzavřeno: přijato {lossReview.loss.acceptedAt} AT poskytnuté hodnoty · nově odečteno {lossReview.loss.removedAt} AT · dříve odečteno {lossReview.loss.previouslyReversedAt} AT · zachováno {lossReview.loss.bookCount} knižních odemčení · záznam {lossReview.loss.id}. Bez pohledávky či peněžní refundace.</p>:lossReview.quote?<form action={confirmElapsedLossAction} className="artales-member-inline-form">
+          <p>Nežádat doplatek za {lossReview.quote.membershipCount} skončených období. Přijmout {lossReview.quote.acceptedAt} AT poskytnuté hodnoty, odečíst {lossReview.quote.removedAt} nepoužitých AT a zachovat {lossReview.quote.bookCount} odemčených knih. Bez vracení jiných AT, peněžní refundace nebo nového dluhu.</p>
+          <input type="hidden" name="case_id" value={d.caseId}/>
+          <label>Interní reference doloženého posouzení<input name="review_ref" minLength={8} maxLength={100} required autoComplete="off"/></label>
+          <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji, že problém byl poprvé zjištěn až po skutečném skončení členství, nejde o úmyslné zneužití ani podvod a přijímám uvedenou obchodní ztrátu.</label>
+          <button type="submit" className="artales-button-secondary">Uzavřít bez požadavku na doplatek</button>
+        </form>:<p>Nelze jednoznačně uzavřít tímto postupem. Zbylá odemčení, smíšené případy či změněné nároky vyžadují individuální posouzení; žádný zásah se neprovedl.</p>}
+      </section>}
+      {d.canReplace && lossReview?.status==="not_applicable" ? <section className="artales-member-panel">
         <h2>Doložit náhradní platbu</h2>
         <p>Ověř novou příchozí platbu přesně podle původní částky a měny. Původní záznam zůstane beze změny; nevzniknou nové AT.</p>
         <form action={settleCorrectionAction} className="artales-member-inline-form">
@@ -110,7 +122,7 @@ export default async function CorrectionDetailPage({params,searchParams}:{
       {d.reason==="payment_failure"&&d.originalOutcome==="review_required"?<section className="artales-member-panel">
         <h2>Zákaznická nabídka vypořádání</h2>
         {offer===undefined?<p role="alert">Stav nabídky není dostupný.</p>:offer?<p>Verze {offer.version} · {offer.status} · volba: {offer.choice??"zatím bez odpovědi"} · čerpaná hodnota {offer.consumed} AT · navržená náhradní platba {offer.replacementMinor===null?"k posouzení":`${offer.replacementMinor/100} ${offer.currency}`}</p>:<p>Nabídka dosud nebyla vytvořena.</p>}
-        {offer!==undefined&&(!offer||offer.status==="stale")&&d.provenance==="allocated"&&(!d.resolution||(d.unsettledAtCredit??0)>0)?<form action={publishOfferAction} className="artales-member-inline-form">
+        {lossReview?.status==="not_applicable"&&offer!==undefined&&(!offer||offer.status==="stale")&&d.provenance==="allocated"&&(!d.resolution||(d.unsettledAtCredit??0)>0)?<form action={publishOfferAction} className="artales-member-inline-form">
           <input type="hidden" name="case_id" value={d.caseId}/>
           <label>Reference doloženého selhání platby<input name="review_ref" minLength={8} maxLength={100} required autoComplete="off"/></label>
           <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji doložené selhání platby. Vytvoří se konkrétní nabídka a zpráva v Inboxu, bez odečtu či odeslání e-mailu.</label>
