@@ -1,17 +1,67 @@
--- Synthetic PG17 only. Prior expired mixed fixture has unused allowance:
--- no ordinary offer, no loss acceptance, no mutation.
+-- Synthetic PG17 only. Previously expired mixed fixture has unused allowance.
+-- Owner approved retention of both used and unused units, without issuance.
 set role service_role;
 do $$
-declare a uuid:='c1000000-0000-4000-8000-000000000001';u uuid:='c5800000-0000-4000-8000-000000000003';c uuid;f uuid;w jsonb;
+declare a uuid:='c1000000-0000-4000-8000-000000000001';u uuid:='c5800000-0000-4000-8000-000000000003';
+ c uuid;f uuid;w jsonb;q jsonb;r jsonb;d text;g jsonb;ml jsonb;allowance uuid;
 begin
  select id,case_id into strict f,c from artales_economic_private.reconciliation_offers where user_id=u;
- w:=public.artales_read_wallet_totals(u);
- if public.artales_read_elapsed_membership_loss(a,c)->>'status' is distinct from 'review_required'
+ q:=public.artales_read_elapsed_membership_loss(a,c);
+ if q->>'status' is distinct from 'eligible' or q->'quote'->>'retained_unlocks' is distinct from '2'
    or public.artales_read_own_reconciliation(u,0)->'offers'->0->>'status' is distinct from 'stale'
    or public.artales_publish_reconciliation_offer(a,c,'review-new-expired')->>'code' is distinct from 'review_required'
    or public.artales_confirm_membership_unwind(a,c,f,'review-expired-unwind')->>'code' is distinct from 'stale_offer'
-   or public.artales_confirm_elapsed_membership_loss(a,c,'review-unused-allowance',true,repeat('0',64))->>'code' is distinct from 'manual_benefit_review'
-   or public.artales_read_wallet_totals(u) is distinct from w then raise exception 'Expired unused allowance policy bypass'; end if;
+   then raise exception 'Expired allowance quote or ordinary cancellation gate failed: %',q; end if;
+ d:=q->'quote'->>'review_digest';
+ -- A reader may use a retained unit while the case is being reviewed;
+ -- the old quote must not be used, even though no benefit is confiscated.
+ if public.use_member_online_unlock(u,'22222222-2222-4222-8222-222222222222')->>'code' is distinct from 'member_unlock_used'
+   then raise exception 'Retained unit could not be used during elapsed review'; end if;
+ w:=public.artales_read_wallet_totals(u);
+ if public.artales_confirm_elapsed_membership_loss(a,c,'review-retain-units',true,d)->>'code' is distinct from 'stale_review'
+   or public.artales_read_wallet_totals(u) is distinct from w then raise exception 'Stale allowance review changed value'; end if;
+ q:=public.artales_read_elapsed_membership_loss(a,c);
+ if q->>'status' is distinct from 'eligible' or q->'quote'->>'retained_unlocks' is distinct from '1'
+   or q->'quote'->>'book_count' is distinct from '1' or q->'quote'->>'review_digest' is not distinct from d
+   then raise exception 'Updated allowance quote incorrect: %',q; end if;
+ d:=q->'quote'->>'review_digest';
+end;
+$$;
+-- Commit the new book grant before the loss closure; deferred original
+-- benefit proofs must see their original grant, not any later changes.
+do $$
+declare a uuid:='c1000000-0000-4000-8000-000000000001';u uuid:='c5800000-0000-4000-8000-000000000003';
+ c uuid;f uuid;q jsonb;r jsonb;d text;g jsonb;ml jsonb;allowance uuid;
+begin
+ select id,case_id into strict f,c from artales_economic_private.reconciliation_offers where user_id=u;
+ q:=public.artales_read_elapsed_membership_loss(a,c);d:=q->'quote'->>'review_digest';
+ select id into strict allowance from public.reader_member_unlock_ledger where user_id=u and amount=2 and source='membership_activation';
+ select jsonb_agg(to_jsonb(x) order by x.id) into g from public.reader_entitlements x where user_id=u;
+ select jsonb_agg(to_jsonb(x) order by x.id) into ml from public.reader_member_unlock_ledger x where user_id=u;
+ r:=public.artales_confirm_elapsed_membership_loss(a,c,'review-retain-units',true,d);
+ if r->>'code' is distinct from 'commercial_loss_accepted' or r->'loss'->>'retained_unlocks' is distinct from '1'
+   or r->'loss'->>'book_count' is distinct from '1' or r->'loss'->>'accepted_at' is distinct from '1'
+   or r->'loss'->>'removed_at' is distinct from '4'
+   or public.artales_read_wallet_totals(u)->>'available_at_credit' is distinct from '0'
+   or public.artales_read_wallet_totals(u)->>'member_unlock_balance' is distinct from '1'
+   or artales_economic_private.member_emission_remaining(allowance,u) is distinct from 1::bigint
+   or (select jsonb_agg(to_jsonb(x) order by x.id) from public.reader_entitlements x where user_id=u) is distinct from g
+   or (select jsonb_agg(to_jsonb(x) order by x.id) from public.reader_member_unlock_ledger x where user_id=u) is distinct from ml
+   or exists(select 1 from artales_economic_private.at_allocation_returns where user_id=u)
+   or public.artales_read_own_reconciliation(u,0)->'offers'->0->>'status' is distinct from 'closed'
+   then raise exception 'Retained allowance closure failed: %',r; end if;
+ if not exists(select 1 from public.artales_inbox_messages where user_id=u
+   and delivery_key='care:elapsed-membership-loss:'||(r->'loss'->>'id')
+   and body_cs like '%Nevyužitá členská odemčení vám také zůstávají.%'
+   and body_en like '%You also keep your unused member unlocks.%')
+   then raise exception 'Retained allowance receipt missing'; end if;
+ if public.use_member_online_unlock(u,'33333333-3333-4333-8333-333333333333')->>'code' is distinct from 'member_unlock_used'
+   or public.artales_read_wallet_totals(u)->>'member_unlock_balance' is distinct from '0'
+   or public.artales_confirm_elapsed_membership_loss(a,c,'review-retain-units',true,d) is distinct from r
+   or public.artales_read_effective_reader_access(u,'22222222-2222-4222-8222-222222222222')->>'direct_access' is distinct from 'true'
+   or public.artales_read_effective_reader_access(u,'33333333-3333-4333-8333-333333333333')->>'direct_access' is distinct from 'true'
+   then raise exception 'Retained allowance post-closure spend or historical receipt failed'; end if;
+ raise notice 'PASS: elapsed mixed member preserves unused and used unlocks, stale review after spend, no issuance, exact remaining AT, later spend and immutable receipt';
 end;
 $$;
 reset role;
@@ -136,7 +186,7 @@ begin
    if public.artales_record_customer_care_event(a,task,gen_random_uuid(),0,'review_completed','review-close-loss-590',clock_timestamp())->>'kind' is distinct from 'review_completed'
      then raise exception 'Loss care closure failed'; end if;
  end loop;
- raise notice 'PASS: elapsed Library loss, mixed loss after reversal preserves both books, fraud/unused review, no new credits, receipt rollback, replay, no retrospective charge';
+ raise notice 'PASS: elapsed Library loss, mixed loss after reversal preserves both books, fraud review, no new credits, receipt rollback, replay, no retrospective charge';
 end;
 $$;
 reset role;

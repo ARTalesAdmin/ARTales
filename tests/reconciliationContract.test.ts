@@ -68,9 +68,11 @@ test("mixed cancellation binds exact returned AT to the accepted offer",()=>{
 });
 
 test("elapsed loss is a distinct confirmed closure, not payment or refund",()=>{
- const quote={accepted_at:1,removed_at:4,previously_reversed_at:0,membership_count:1,book_count:2,review_digest:"a".repeat(64)};
+ const quote={accepted_at:1,removed_at:4,previously_reversed_at:0,membership_count:1,book_count:2,retained_unlocks:3,review_digest:"a".repeat(64)};
  const loss={...quote,id,review_ref:"review-loss-590",recorded_at:sample.created_at};
  assert.equal(parseElapsedLossReview({ok:true,case_id:id,status:"eligible",quote,loss:null},id).quote?.acceptedAt,1);
+ assert.equal(parseElapsedLossReview({ok:true,case_id:id,status:"eligible",quote,loss:null},id).quote?.retainedUnlocks,3);
+ assert.throws(()=>parseElapsedLossReview({ok:true,case_id:id,status:"eligible",quote:{...quote,retained_unlocks:-1},loss:null},id));
  assert.equal(parseConfirmedElapsedLoss({ok:true,code:"commercial_loss_accepted",case_id:id,loss,external_refund:"not_performed"},id).bookCount,2);
  assert.throws(()=>parseElapsedLossReview({ok:true,case_id:id,status:"closed",quote,loss:null},id));
  assert.throws(()=>parseElapsedLossReview({ok:true,case_id:id,status:"eligible",quote:{...quote,review_digest:"wrong"},loss:null},id));

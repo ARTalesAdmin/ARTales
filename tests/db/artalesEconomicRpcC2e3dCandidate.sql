@@ -321,11 +321,11 @@ begin
      or a.metadata->>'starts_at' is distinct from d.metadata->>'starts_at' or a.metadata->>'expires_at' is distinct from d.metadata->>'expires_at'
      then return null; end if;
    remaining:=artales_economic_private.member_emission_remaining(a.id,p_user_id);
-   if remaining is null or remaining<0 or remaining>expected or (p_elapsed and remaining<>0) then return null; end if;
+   if remaining is null or remaining<0 or remaining>expected then return null; end if;
    used:=0;
    for mc in select value from jsonb_array_elements(x->'member_claims') loop
      select * into m from public.reader_member_unlock_ledger where id::text=mc->>'debit_id' and user_id=p_user_id;
-     if not found or (p_elapsed and m.created_at>opened) or m.source<>'online_unlock_spend' or m.amount<>-1 or m.metadata->>'kind' is distinct from 'member_online_unlock_spend'
+     if not found or m.source<>'online_unlock_spend' or m.amount<>-1 or m.metadata->>'kind' is distinct from 'member_online_unlock_spend'
        or mc->>'quantity' is distinct from '1' or not exists(select 1 from artales_economic_private.member_allocations ma
          where ma.debit_id=m.id and ma.user_id=p_user_id and ma.emission_id=a.id and ma.quantity=1)
        or (select coalesce(sum(ma.quantity),0) from artales_economic_private.member_allocations ma where ma.debit_id=m.id and ma.user_id=p_user_id)<>1 then return null; end if;
@@ -368,12 +368,23 @@ $$;
 revoke execute on function artales_economic_private.elapsed_loss_digest(uuid,uuid,uuid,jsonb,jsonb) from public,anon,authenticated,service_role;
 grant execute on function artales_economic_private.elapsed_loss_digest(uuid,uuid,uuid,jsonb,jsonb) to service_role;
 
+-- Retention is an evidence count at closure, never a new wallet grant.
+-- Spending after case opening is allowed by the approved post-expiry policy;
+-- the current manifest changes, so the existing review digest requires refresh.
+create function artales_economic_private.elapsed_loss_retained_unlocks(m jsonb)
+returns bigint language sql immutable strict security invoker set search_path=pg_catalog
+as $$
+ select coalesce(sum((x->>'remaining')::bigint),0)::bigint from jsonb_array_elements(m->'allowances') x
+$$;
+revoke execute on function artales_economic_private.elapsed_loss_retained_unlocks(jsonb) from public,anon,authenticated,service_role;
+grant execute on function artales_economic_private.elapsed_loss_retained_unlocks(jsonb) to service_role;
 create function artales_economic_private.elapsed_membership_loss_display(p_id uuid)
 returns jsonb language sql stable security invoker set search_path=pg_catalog
 as $$
  select jsonb_build_object('id',l.id,'accepted_at',l.accepted_at,'removed_at',l.removed_at,
    'previously_reversed_at',l.previously_reversed_at,'membership_count',jsonb_array_length(l.manifest->'memberships'),
-   'book_count',jsonb_array_length(l.manifest->'books'),'recorded_at',l.created_at,'review_ref',l.review_ref,'review_digest',l.review_digest)
+   'book_count',jsonb_array_length(l.manifest->'books'),
+   'retained_unlocks',artales_economic_private.elapsed_loss_retained_unlocks(l.manifest),'recorded_at',l.created_at,'review_ref',l.review_ref,'review_digest',l.review_digest)
  from artales_economic_private.elapsed_membership_losses l where l.id=p_id
 $$;
 revoke execute on function artales_economic_private.elapsed_membership_loss_display(uuid) from public,anon,authenticated,service_role;
@@ -402,6 +413,7 @@ begin
  return base||jsonb_build_object('status','eligible','quote',jsonb_build_object('accepted_at',(s->>'consumed_at')::bigint,
    'removed_at',(s->>'held_at')::bigint,'previously_reversed_at',(s->>'reversed_at')::bigint,
    'membership_count',jsonb_array_length(m->'memberships'),'book_count',jsonb_array_length(m->'books'),
+   'retained_unlocks',artales_economic_private.elapsed_loss_retained_unlocks(m),
    'review_digest',artales_economic_private.elapsed_loss_digest(p_case_id,p_actor_id,u,s,m)));
 end;
 $$;
@@ -454,8 +466,10 @@ begin
  insert into public.artales_inbox_messages(user_id,delivery_key,category,template_version,subject_cs,subject_en,body_cs,body_en,destination)
  values(new.user_id,'care:elapsed-membership-loss:'||new.id,'transaction',1,'Případ platby uzavřen','Payment issue closed',
    'Za skončené členství po vás nebudeme požadovat doplatek. Již odemčené knihy vám zůstávají.'||
+   case when artales_economic_private.elapsed_loss_retained_unlocks(new.manifest)>0 then ' Nevyužitá členská odemčení vám také zůstávají.' else '' end||
    case when new.removed_at>0 then ' Odečetli jsme '||new.removed_at||' nepoužitých AT z dotčené platby.' else '' end,
    'We will not ask you to pay again for the expired membership. Your unlocked books remain available.'||
+   case when artales_economic_private.elapsed_loss_retained_unlocks(new.manifest)>0 then ' You also keep your unused member unlocks.' else '' end||
    case when new.removed_at>0 then ' We removed '||new.removed_at||' unused AT from the affected payment.' else '' end,'membership');
  return new;
 end;

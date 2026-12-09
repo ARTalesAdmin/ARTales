@@ -22,3 +22,6 @@ Fresh main/branch diff and exact-head CI; inspect live schema/RLS/function ACLs/
 
 ## C3.0 checkpoint
 Exact 1627a2950f1a345c3312477f89de54e2fc2c7e80 all three CI PASS. Initial repository inventory, proposed member allowance rule and legal research: docs/ARTALES_C3_INITIAL_INVENTORY_20261209.md. Seller/market/contract classification unverified; no final legal text or checkout changes yet. Online withdrawal functionality and durable acknowledgement are release gates where applicable (Czech Act 159/2026 effective 2027-01-01). No production change.
+
+## Owner approval 2026-12-09 — superseding pending allowance decision
+Owner approved retention of all previously granted member unlocks, used or unused, when ordinary payment failure is first discovered after actual completion; no retroactive charge, no new credits, exact unused affected AT correction, preserve independent co-funding and benefits; proved abuse separate proportional review. Existing before/during/cancel matrix approved. C2e.3d candidate amended; exact new HEAD CI pending. See docs/ARTALES_C3_CUSTOMER_POLICY_AND_LEGAL_REQUIREMENTS_20261209.md and docs/ARTALES_C3_TERMS_MODULES_DRAFT_20261209.md. No published legal text, no production changes.

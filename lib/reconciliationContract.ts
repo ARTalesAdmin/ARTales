@@ -110,7 +110,7 @@ export function parseConfirmedMembershipUnwind(v:unknown,caseId:string,offerId:s
 function parseElapsedLossQuote(v:unknown){
  const r=obj(v);const acceptedAt=n(r.accepted_at),membershipCount=n(r.membership_count);
  if(!acceptedAt||!membershipCount||typeof r.review_digest!=="string"||!/^[0-9a-f]{64}$/.test(r.review_digest))throw new Error("Invalid loss evidence");
- return {acceptedAt,removedAt:n(r.removed_at),previouslyReversedAt:n(r.previously_reversed_at),membershipCount,bookCount:n(r.book_count),reviewDigest:r.review_digest};
+ return {acceptedAt,removedAt:n(r.removed_at),previouslyReversedAt:n(r.previously_reversed_at),membershipCount,bookCount:n(r.book_count),retainedUnlocks:n(r.retained_unlocks),reviewDigest:r.review_digest};
 }
 function parseElapsedLossReceipt(v:unknown){
  const r=obj(v);

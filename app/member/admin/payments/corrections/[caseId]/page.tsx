@@ -98,14 +98,14 @@ export default async function CorrectionDetailPage({params,searchParams}:{
         </form></section> : null}
       {lossReview===undefined?<p role="alert">Posouzení skončeného členství není dostupné.</p>:lossReview.status==="not_applicable"||lossReview.status==="resolved_otherwise"?null:<section className="artales-member-panel">
         <h2>Dodatečně zjištěný problém u skončeného členství</h2>
-        {lossReview.loss?<p>Uzavřeno: přijato {lossReview.loss.acceptedAt} AT poskytnuté hodnoty · nově odečteno {lossReview.loss.removedAt} AT · dříve odečteno {lossReview.loss.previouslyReversedAt} AT · zachováno {lossReview.loss.bookCount} knižních odemčení · záznam {lossReview.loss.id}. Bez pohledávky či peněžní refundace.</p>:lossReview.quote?<form action={confirmElapsedLossAction} className="artales-member-inline-form">
-          <p>Nežádat doplatek za {lossReview.quote.membershipCount} skončených období. Přijmout {lossReview.quote.acceptedAt} AT poskytnuté hodnoty, odečíst {lossReview.quote.removedAt} nepoužitých AT a zachovat {lossReview.quote.bookCount} odemčených knih. Bez vracení jiných AT, peněžní refundace nebo nového dluhu.</p>
+        {lossReview.loss?<p>Uzavřeno: přijato {lossReview.loss.acceptedAt} AT poskytnuté hodnoty · nově odečteno {lossReview.loss.removedAt} AT · dříve odečteno {lossReview.loss.previouslyReversedAt} AT · zachováno {lossReview.loss.bookCount} odemčených knih a {lossReview.loss.retainedUnlocks} tehdy nevyužitých členských odemčení · záznam {lossReview.loss.id}. Bez pohledávky či peněžní refundace.</p>:lossReview.quote?<form action={confirmElapsedLossAction} className="artales-member-inline-form">
+          <p>Nežádat doplatek za {lossReview.quote.membershipCount} skončených období. Přijmout {lossReview.quote.acceptedAt} AT poskytnuté hodnoty, odečíst {lossReview.quote.removedAt} nepoužitých AT a zachovat {lossReview.quote.bookCount} odemčených knih a {lossReview.quote.retainedUnlocks} nevyužitých členských odemčení. Bez vracení jiných AT, peněžní refundace nebo nového dluhu.</p>
           <input type="hidden" name="case_id" value={d.caseId}/>
           <input type="hidden" name="review_digest" value={lossReview.quote.reviewDigest}/>
           <label>Interní reference doloženého posouzení<input name="review_ref" minLength={8} maxLength={100} required autoComplete="off"/></label>
           <label><input type="checkbox" name="confirmed" value="yes" required/> Potvrzuji, že problém byl poprvé zjištěn až po skutečném skončení členství, nejde o úmyslné zneužití ani podvod a přijímám uvedenou obchodní ztrátu.</label>
           <button type="submit" className="artales-button-secondary">Uzavřít bez požadavku na doplatek</button>
-        </form>:<p>Nelze jednoznačně uzavřít tímto postupem. Zbylá odemčení, smíšené případy či změněné nároky vyžadují individuální posouzení; žádný zásah se neprovedl.</p>}
+        </form>:<p>Nelze jednoznačně uzavřít tímto postupem. Kombinované případy, nejasné zdroje či změněné nároky vyžadují individuální posouzení; žádný zásah se neprovedl.</p>}
       </section>}
       {d.canReplace && lossReview?.status==="not_applicable" ? <section className="artales-member-panel">
         <h2>Doložit náhradní platbu</h2>
