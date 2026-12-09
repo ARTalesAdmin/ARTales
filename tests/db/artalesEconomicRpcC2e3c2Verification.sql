@@ -48,7 +48,7 @@ begin
      if d->>'membership_return_at' is not null or d->>'membership_unwind_eligible' is distinct from 'false' then raise exception 'Unknown source quoted as refundable: %',d; end if;
    else
      if d->>'membership_unwind_eligible' is distinct from 'true'
-       or (d->>'membership_return_at')::int<>case when u='c5800000-0000-4000-8000-000000000001'::uuid then 2 else 1 end
+       or (d->>'membership_return_at')::int<>(case when u='c5800000-0000-4000-8000-000000000001'::uuid then 2 else 1 end)
        or d->>'held_at' is distinct from '0' then raise exception 'Boundary quote invalid: %',d; end if;
    end if;
    if public.artales_choose_reconciliation(u,f,'unwind_review')->>'choice' is distinct from 'unwind_review' then raise exception 'Boundary consent missing'; end if;
