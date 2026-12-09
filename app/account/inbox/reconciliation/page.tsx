@@ -32,7 +32,7 @@ function OfferCard({offer:f,available,locale}:{offer:Offer;available:number;loca
  {f.bookUnwind&&f.bookUnwind.removedAt>0?<p>{cs?`Odečetli jsme ${f.bookUnwind.removedAt} nepoužitých AT z původní platby.`:`We removed ${f.bookUnwind.removedAt} unused AT from the original payment.`}</p>:null}
  {f.paymentFollowup?<p>{cs?`Potvrzená platba: ${money}.`:`Confirmed payment: ${money}.`}</p>:null}
  {f.status==="closed"&&f.membershipPending?<p role="status">{cs?"Členství je ještě pozastavené. Jeho obnovení vám potvrdíme zvlášť.":"Your membership is still paused. We will confirm its restoration separately."} <Link href="/account/membership">{cs?"Zobrazit členství":"View membership"}</Link></p>:null}
- {f.choice?<p>{cs?"Vaše volba":"Your choice"}: {t[f.choice]}. {f.status==="recorded"?(cs?"Počkejte prosím na naše potvrzení.":"Please wait for our confirmation."):null}</p>:null}
+ {f.choice&&!f.commercialLoss?<p>{cs?"Vaše volba":"Your choice"}: {t[f.choice]}. {f.status==="recorded"?(cs?"Počkejte prosím na naše potvrzení.":"Please wait for our confirmation."):null}</p>:null}
  {f.status==="awaiting_choice"?<><p>{cs?"Dostupné AT":"Available AT"}: {available}</p>
  {choices.map(c=><form action={chooseReconciliationAction} key={c} className="artales-account-actions">
    <input type="hidden" name="offer_id" value={f.id}/><input type="hidden" name="choice" value={c}/>

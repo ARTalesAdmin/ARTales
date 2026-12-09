@@ -40,3 +40,6 @@ Owner approved retention of already provided membership time and permanently unl
 
 ## Checkpoint 2026-12-09 — C2e.3d
 Prior dc98e93c359def7847cf7e946ae957b692f28770 all CI green. Added isolated reviewed commercial-loss path for elapsed memberships without unused allowance; ordinary elapsed offer and retrospective replacement fenced. See docs/ARTALES_C2E3D_ELAPSED_MEMBERSHIP_LOSS_CANDIDATE.md. New head CI pending. Next validate then remaining explicit allowance policy, C3, C6, C5 and release audit. No canonical migration/merge/production authorization or Nexus.
+
+## Checkpoint 2026-12-09 — C2e.3d final hardening and C3 handoff
+Exact f322e5ac59023abefb1b17704de1cd9c5229bac1 all CI PASS. Successor adds review fingerprint, editor historical account, zero-remainder, direct insert/stale-review and concurrent loss vs dismissal proofs. New HEAD pending. Updated matrix and docs/ARTALES_C3_COMMERCIAL_POLICY_READINESS_20261209.md. After validation, close bounded economic core; move to C3 inventory/legal research (no final legal claims), then C6, C5 and release gates. Unused expired member unlock and mixed/ambiguous cases stay manual. Draft #394 only; no merge, canonical migration, production mutation or Nexus.

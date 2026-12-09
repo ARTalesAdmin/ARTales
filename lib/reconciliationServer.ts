@@ -106,10 +106,12 @@ export async function readElapsedLossReview(caseId:string){
  if(error)throw new Error("Loss review unavailable");
  return parseElapsedLossReview(data,caseId);
 }
-export async function confirmAdminElapsedLoss(caseId:string,reference:string){
+export async function confirmAdminElapsedLoss(caseId:string,reference:string,reviewDigest:string){
  const actor=await requireAdmin();
- if(!isInboxId(caseId)||!/^[A-Za-z0-9._:-]{8,100}$/.test(reference))throw new Error("Invalid loss review");
- const {data,error}=await createAdminClient().rpc("artales_confirm_elapsed_membership_loss",{p_actor_id:actor.id,p_case_id:caseId,p_review_ref:reference,p_attested:true});
+ if(!isInboxId(caseId)||!/^[A-Za-z0-9._:-]{8,100}$/.test(reference)||!/^[0-9a-f]{64}$/.test(reviewDigest))throw new Error("Invalid loss review");
+ const {data,error}=await createAdminClient().rpc("artales_confirm_elapsed_membership_loss",{p_actor_id:actor.id,p_case_id:caseId,p_review_ref:reference,p_attested:true,p_review_digest:reviewDigest});
  if(error)throw new Error("Loss not confirmed");
- return parseConfirmedElapsedLoss(data,caseId);
+ const result=parseConfirmedElapsedLoss(data,caseId);
+ if(result.reviewDigest!==reviewDigest)throw new Error("Loss receipt mismatch");
+ return result;
 }

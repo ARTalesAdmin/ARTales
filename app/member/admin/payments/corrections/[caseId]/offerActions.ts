@@ -60,10 +60,10 @@ export async function confirmMembershipUnwindAction(formData:FormData):Promise<v
 }
 
 export async function confirmElapsedLossAction(formData:FormData):Promise<void>{
- await requireAdmin();const caseId=formData.get("case_id"),reference=formData.get("review_ref");
+ await requireAdmin();const caseId=formData.get("case_id"),reference=formData.get("review_ref"),digest=formData.get("review_digest");
  if(!isInboxId(caseId))redirect("/member/admin/payments");
  const href=`/member/admin/payments/corrections/${caseId}`;
- if(typeof reference!=="string"||!/^[A-Za-z0-9._:-]{8,100}$/.test(reference.trim())||formData.get("confirmed")!=="yes")redirect(href+"?error=invalid_loss");
- try{await confirmAdminElapsedLoss(caseId,reference.trim());}catch{redirect(href+"?error=loss_unconfirmed");}
+ if(typeof reference!=="string"||!/^[A-Za-z0-9._:-]{8,100}$/.test(reference.trim())||formData.get("confirmed")!=="yes"||typeof digest!=="string"||!/^[0-9a-f]{64}$/.test(digest))redirect(href+"?error=invalid_loss");
+ try{await confirmAdminElapsedLoss(caseId,reference.trim(),digest);}catch{redirect(href+"?error=loss_unconfirmed");}
  redirect(href+"?success=loss_accepted");
 }

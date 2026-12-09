@@ -10,7 +10,7 @@ begin
    or public.artales_read_own_reconciliation(u,0)->'offers'->0->>'status' is distinct from 'stale'
    or public.artales_publish_reconciliation_offer(a,c,'review-new-expired')->>'code' is distinct from 'review_required'
    or public.artales_confirm_membership_unwind(a,c,f,'review-expired-unwind')->>'code' is distinct from 'stale_offer'
-   or public.artales_confirm_elapsed_membership_loss(a,c,'review-unused-allowance',true)->>'code' is distinct from 'manual_benefit_review'
+   or public.artales_confirm_elapsed_membership_loss(a,c,'review-unused-allowance',true,repeat('0',64))->>'code' is distinct from 'manual_benefit_review'
    or public.artales_read_wallet_totals(u) is distinct from w then raise exception 'Expired unused allowance policy bypass'; end if;
 end;
 $$;
@@ -77,13 +77,14 @@ begin
    w:=public.artales_read_wallet_totals(u);
    q:=public.artales_read_elapsed_membership_loss(a,c);
    if u='c5900000-0000-4000-8000-000000000003'::uuid then
-     if q->>'status' is distinct from 'not_applicable' or public.artales_confirm_elapsed_membership_loss(a,c,'review-fraud-loss',true)->>'code' is distinct from 'manual_benefit_review'
+     if q->>'status' is distinct from 'not_applicable' or public.artales_confirm_elapsed_membership_loss(a,c,'review-fraud-loss',true,repeat('0',64))->>'code' is distinct from 'manual_benefit_review'
        or public.artales_read_wallet_totals(u) is distinct from w then raise exception 'Fraud loss bypass'; end if;
      continue;
    end if;
    if q->>'status' is distinct from 'eligible'
-     or public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',false)->>'code' is distinct from 'invalid_attestation'
-     or public.artales_confirm_elapsed_membership_loss(u,c,'review-loss-590',true)->>'code' is distinct from 'invalid_actor'
+     or public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',false,q->'quote'->>'review_digest')->>'code' is distinct from 'invalid_attestation'
+     or public.artales_confirm_elapsed_membership_loss(u,c,'review-loss-590',true,q->'quote'->>'review_digest')->>'code' is distinct from 'invalid_actor'
+     or public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',true,repeat('0',64))->>'code' is distinct from 'stale_review'
      or public.artales_publish_reconciliation_offer(a,c,'review-loss-offer')->>'code' is distinct from 'review_required'
      then raise exception 'Elapsed loss eligibility or offer gate failed: %',q; end if;
    select jsonb_agg(to_jsonb(e) order by e.id) into g from public.reader_entitlements e where e.user_id=u;
@@ -97,7 +98,7 @@ begin
      end;
      perform set_config('artales.ci.fail_elapsed_loss','yes',true);
      begin
-       perform public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',true);
+       perform public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',true,q->'quote'->>'review_digest');
        raise exception 'Expected notice failure';
      exception when check_violation then
        if sqlerrm<>'CI elapsed loss notice failure' then raise; end if;
@@ -108,11 +109,12 @@ begin
        then raise exception 'Partial loss committed'; end if;
    end if;
    perform set_config('artales.ci.fail_elapsed_loss','no',true);
-   r:=public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',true);l:=(r->'loss'->>'id')::uuid;
+   r:=public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',true,q->'quote'->>'review_digest');l:=(r->'loss'->>'id')::uuid;
    if r->>'code' is distinct from 'commercial_loss_accepted' or r->'loss'->>'accepted_at' is distinct from q->'quote'->>'accepted_at'
      or r->'loss'->>'removed_at' is distinct from q->'quote'->>'removed_at'
-     or public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',true) is distinct from r
-     or public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-conflict',true)->>'code' is distinct from 'loss_conflict'
+     or public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-590',true,q->'quote'->>'review_digest') is distinct from r
+     or public.artales_confirm_elapsed_membership_loss(a,c,'review-loss-conflict',true,q->'quote'->>'review_digest')->>'code' is distinct from 'loss_conflict'
+     or public.artales_dismiss_economic_correction(c,a,'review-loss-590')->>'code' is distinct from 'resolution_conflict'
      or public.artales_read_elapsed_membership_loss(a,c)->>'status' is distinct from 'closed'
      or public.artales_read_wallet_totals(u)->>'available_at_credit' is distinct from '0'
      or public.artales_read_wallet_totals(u)->>'member_unlock_balance' is distinct from '0'

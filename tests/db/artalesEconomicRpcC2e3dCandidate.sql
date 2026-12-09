@@ -10,6 +10,7 @@ create table artales_economic_private.elapsed_membership_losses (
  actor_id uuid not null,
  review_ref text not null check(review_ref ~ '^[A-Za-z0-9._:-]{8,100}$'),
  review_attested boolean not null check(review_attested),
+ review_digest text not null check(review_digest ~ '^[0-9a-f]{64}$'),
  accepted_at bigint not null check(accepted_at>0),
  removed_at bigint not null check(removed_at>=0),
  previously_reversed_at bigint not null check(previously_reversed_at>=0),
@@ -356,12 +357,23 @@ as $$
  select artales_economic_private.membership_effect_manifest(p_case_id,p_user_id,s,false)
 $$;
 
+-- Review fingerprint: canonical case/evidence, not a credential. Bind the
+-- exact shown review to the active administrator and rederive under lock.
+create function artales_economic_private.elapsed_loss_digest(p_case_id uuid,p_actor_id uuid,p_user_id uuid,s jsonb,m jsonb)
+returns text language sql immutable strict security invoker set search_path=pg_catalog
+as $$
+ select encode(sha256(convert_to(jsonb_build_object('case_id',p_case_id,'actor_id',p_actor_id,
+   'user_id',p_user_id,'snapshot',s,'manifest',m)::text,'UTF8')),'hex')
+$$;
+revoke execute on function artales_economic_private.elapsed_loss_digest(uuid,uuid,uuid,jsonb,jsonb) from public,anon,authenticated,service_role;
+grant execute on function artales_economic_private.elapsed_loss_digest(uuid,uuid,uuid,jsonb,jsonb) to service_role;
+
 create function artales_economic_private.elapsed_membership_loss_display(p_id uuid)
 returns jsonb language sql stable security invoker set search_path=pg_catalog
 as $$
  select jsonb_build_object('id',l.id,'accepted_at',l.accepted_at,'removed_at',l.removed_at,
    'previously_reversed_at',l.previously_reversed_at,'membership_count',jsonb_array_length(l.manifest->'memberships'),
-   'book_count',jsonb_array_length(l.manifest->'books'),'recorded_at',l.created_at,'review_ref',l.review_ref)
+   'book_count',jsonb_array_length(l.manifest->'books'),'recorded_at',l.created_at,'review_ref',l.review_ref,'review_digest',l.review_digest)
  from artales_economic_private.elapsed_membership_losses l where l.id=p_id
 $$;
 revoke execute on function artales_economic_private.elapsed_membership_loss_display(uuid) from public,anon,authenticated,service_role;
@@ -386,10 +398,11 @@ begin
  if artales_economic_private.care_case_economically_closed(p_case_id) then return base||jsonb_build_object('status','resolved_otherwise'); end if;
  s:=artales_economic_private.reconciliation_snapshot_for_review(p_case_id,p_actor_id,u);
  m:=artales_economic_private.membership_effect_manifest(p_case_id,u,s,true);
- if m is null then return base||jsonb_build_object('status','review_required'); end if;
+ if m is null or not exists(select 1 from public.profiles where id=u and is_active) then return base||jsonb_build_object('status','review_required'); end if;
  return base||jsonb_build_object('status','eligible','quote',jsonb_build_object('accepted_at',(s->>'consumed_at')::bigint,
    'removed_at',(s->>'held_at')::bigint,'previously_reversed_at',(s->>'reversed_at')::bigint,
-   'membership_count',jsonb_array_length(m->'memberships'),'book_count',jsonb_array_length(m->'books')));
+   'membership_count',jsonb_array_length(m->'memberships'),'book_count',jsonb_array_length(m->'books'),
+   'review_digest',artales_economic_private.elapsed_loss_digest(p_case_id,p_actor_id,u,s,m)));
 end;
 $$;
 
@@ -404,7 +417,7 @@ begin
  perform 1 from public.profiles where id in(new.actor_id,u) order by id for update;
  if new.review_attested is distinct from true
    or not exists(select 1 from public.profiles where id=new.actor_id and is_active and role::text='admin')
-   or not exists(select 1 from public.profiles where id=u and is_active and role::text='reader')
+   or not exists(select 1 from public.profiles where id=u and is_active)
    or not artales_economic_private.elapsed_membership_review_required(new.case_id)
    then raise exception 'Elapsed membership loss requires reviewed evidence' using errcode='23514'; end if;
  s:=artales_economic_private.reconciliation_snapshot_for_review(new.case_id,new.actor_id,u);
@@ -415,6 +428,8 @@ begin
    order by e.id for update;
  m:=artales_economic_private.membership_effect_manifest(new.case_id,u,s,true);
  if s is null or m is null then raise exception 'Elapsed membership loss requires individual review' using errcode='23514'; end if;
+ if new.review_digest is distinct from artales_economic_private.elapsed_loss_digest(new.case_id,new.actor_id,u,s,m)
+   then raise exception 'Elapsed membership loss review changed' using errcode='23514'; end if;
  new.user_id:=u;new.snapshot:=s;new.manifest:=m;new.accepted_at:=(s->>'consumed_at')::bigint;
  new.removed_at:=(s->>'held_at')::bigint;new.previously_reversed_at:=(s->>'reversed_at')::bigint;new.created_at:=clock_timestamp();
  return new;
@@ -449,13 +464,14 @@ revoke execute on function artales_economic_private.apply_elapsed_membership_los
 create trigger artales_apply_elapsed_membership_loss after insert on artales_economic_private.elapsed_membership_losses
 for each row execute function artales_economic_private.apply_elapsed_membership_loss();
 
-create function public.artales_confirm_elapsed_membership_loss(p_actor_id uuid,p_case_id uuid,p_review_ref text,p_attested boolean)
+create function public.artales_confirm_elapsed_membership_loss(p_actor_id uuid,p_case_id uuid,p_review_ref text,p_attested boolean,p_review_digest text)
 returns jsonb language plpgsql security invoker set search_path=pg_catalog
 as $$
 declare u uuid; l artales_economic_private.elapsed_membership_losses%rowtype; q jsonb;
 begin
  if current_setting('transaction_isolation')<>'read committed' then raise exception 'Loss requires READ COMMITTED' using errcode='25000'; end if;
- if p_attested is distinct from true or p_review_ref is null or p_review_ref !~ '^[A-Za-z0-9._:-]{8,100}$' then return jsonb_build_object('ok',false,'code','invalid_attestation'); end if;
+ if p_attested is distinct from true or p_review_ref is null or p_review_ref !~ '^[A-Za-z0-9._:-]{8,100}$'
+   or p_review_digest is null or p_review_digest !~ '^[0-9a-f]{64}$' then return jsonb_build_object('ok',false,'code','invalid_attestation'); end if;
  if not exists(select 1 from public.profiles where id=p_actor_id and is_active and role::text='admin') then return jsonb_build_object('ok',false,'code','invalid_actor'); end if;
  select o.user_id into u from public.artales_economic_correction_cases c join public.orders o on o.id=c.order_id where c.id=p_case_id;
  if not found then return jsonb_build_object('ok',false,'code','case_unavailable'); end if;
@@ -463,21 +479,71 @@ begin
  if not exists(select 1 from public.profiles where id=p_actor_id and is_active and role::text='admin') then return jsonb_build_object('ok',false,'code','invalid_actor'); end if;
  select * into l from artales_economic_private.elapsed_membership_losses where case_id=p_case_id;
  if found then
-   if l.actor_id is distinct from p_actor_id or l.review_ref is distinct from p_review_ref then return jsonb_build_object('ok',false,'code','loss_conflict'); end if;
+   if l.actor_id is distinct from p_actor_id or l.review_ref is distinct from p_review_ref or l.review_digest is distinct from p_review_digest then return jsonb_build_object('ok',false,'code','loss_conflict'); end if;
  else
    q:=public.artales_read_elapsed_membership_loss(p_actor_id,p_case_id);
    if q->>'status' is distinct from 'eligible' then return jsonb_build_object('ok',false,'code','manual_benefit_review'); end if;
-   insert into artales_economic_private.elapsed_membership_losses(case_id,actor_id,review_ref,review_attested)
-     values(p_case_id,p_actor_id,p_review_ref,p_attested) returning * into l;
+   if q->'quote'->>'review_digest' is distinct from p_review_digest then return jsonb_build_object('ok',false,'code','stale_review'); end if;
+   insert into artales_economic_private.elapsed_membership_losses(case_id,actor_id,review_ref,review_attested,review_digest)
+     values(p_case_id,p_actor_id,p_review_ref,p_attested,p_review_digest) returning * into l;
  end if;
  if not artales_economic_private.care_case_economically_closed(l.case_id) then raise exception 'Elapsed membership loss incomplete' using errcode='23514'; end if;
  return jsonb_build_object('ok',true,'code','commercial_loss_accepted','case_id',l.case_id,
    'loss',artales_economic_private.elapsed_membership_loss_display(l.id),'external_refund','not_performed');
 end;
 $$;
-revoke execute on function public.artales_read_elapsed_membership_loss(uuid,uuid),public.artales_confirm_elapsed_membership_loss(uuid,uuid,text,boolean)
+revoke execute on function public.artales_read_elapsed_membership_loss(uuid,uuid),public.artales_confirm_elapsed_membership_loss(uuid,uuid,text,boolean,text)
  from public,anon,authenticated,service_role;
-grant execute on function public.artales_read_elapsed_membership_loss(uuid,uuid),public.artales_confirm_elapsed_membership_loss(uuid,uuid,text,boolean) to service_role;
+grant execute on function public.artales_read_elapsed_membership_loss(uuid,uuid),public.artales_confirm_elapsed_membership_loss(uuid,uuid,text,boolean,text) to service_role;
+create or replace function public.artales_dismiss_economic_correction(p_case_id uuid,p_actor_id uuid,p_review_reference text)
+returns jsonb language plpgsql security invoker set search_path=pg_catalog
+as $$
+declare c public.artales_economic_correction_cases%rowtype;
+  r public.artales_economic_correction_resolutions%rowtype;
+  v_user_id uuid;
+  v_remaining bigint;
+begin
+  if p_case_id is null or p_actor_id is null or p_review_reference is null
+    or p_review_reference !~ '^[A-Za-z0-9._:-]{8,100}$' then
+    return jsonb_build_object('ok',false,'code','invalid_resolution_reference');
+  end if;
+  if current_setting('transaction_isolation')<>'read committed' then
+    raise exception 'Correction resolution requires READ COMMITTED' using errcode='25000';
+  end if;
+  if not exists(select 1 from public.profiles where id=p_actor_id and is_active and role::text='admin') then
+    return jsonb_build_object('ok',false,'code','invalid_actor');
+  end if;
+  select * into c from public.artales_economic_correction_cases where id=p_case_id;
+  if not found then return jsonb_build_object('ok',false,'code','case_not_found'); end if;
+  select user_id into v_user_id from public.orders where id=c.order_id;
+  if not found or v_user_id is null then return jsonb_build_object('ok',false,'code','reconciliation_required'); end if;
+  perform 1 from public.profiles where id in (p_actor_id,v_user_id) order by id for update;
+  if not exists(select 1 from public.profiles where id=p_actor_id and is_active and role::text='admin') then
+    return jsonb_build_object('ok',false,'code','invalid_actor');
+  end if;
+  if exists(select 1 from artales_economic_private.elapsed_membership_losses l where l.case_id=p_case_id) then
+    return jsonb_build_object('ok',false,'code','resolution_conflict');
+  end if;
+  select * into r from public.artales_economic_correction_resolutions where case_id=p_case_id;
+  if found then
+    if r.decision is distinct from 'dismissed_after_review' or r.actor_id is distinct from p_actor_id or r.review_reference is distinct from p_review_reference then
+      return jsonb_build_object('ok',false,'code','resolution_conflict');
+    end if;
+  else
+    if c.outcome<>'review_required' or c.reason='customer_withdrawal' or c.emission_id is null
+      or not artales_economic_private.at_emission_is_held(c.emission_id,v_user_id) then
+      return jsonb_build_object('ok',false,'code','reconciliation_required');
+    end if;
+    v_remaining:=artales_economic_private.emission_remaining(c.emission_id,v_user_id);
+    if v_remaining is null or v_remaining<0 then return jsonb_build_object('ok',false,'code','reconciliation_required'); end if;
+    insert into public.artales_economic_correction_resolutions(case_id,actor_id,decision,review_reference,held_at_released)
+      values(c.id,p_actor_id,'dismissed_after_review',p_review_reference,v_remaining) returning * into r;
+  end if;
+  return jsonb_build_object('ok',true,'code',r.decision,'case_id',r.case_id,'resolution_id',r.id,
+    'held_at_released',r.held_at_released,'external_refund','not_performed');
+end;
+$$;
+
 create or replace function artales_economic_private.reconciliation_offer_display(p_offer_id uuid)
 returns jsonb language sql stable security invoker set search_path=pg_catalog
 as $$
@@ -521,9 +587,9 @@ begin
  if has_table_privilege('authenticated','artales_economic_private.elapsed_membership_losses','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
   or has_table_privilege('anon','artales_economic_private.elapsed_membership_losses','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
   or has_table_privilege('service_role','artales_economic_private.elapsed_membership_losses','UPDATE,DELETE,TRUNCATE')
-  or has_function_privilege('authenticated','public.artales_confirm_elapsed_membership_loss(uuid,uuid,text,boolean)','execute')
+  or has_function_privilege('authenticated','public.artales_confirm_elapsed_membership_loss(uuid,uuid,text,boolean,text)','execute')
   or has_function_privilege('anon','public.artales_read_elapsed_membership_loss(uuid,uuid)','execute')
-  or not has_function_privilege('service_role','public.artales_confirm_elapsed_membership_loss(uuid,uuid,text,boolean)','execute')
+  or not has_function_privilege('service_role','public.artales_confirm_elapsed_membership_loss(uuid,uuid,text,boolean,text)','execute')
   or has_function_privilege('service_role','artales_economic_private.apply_elapsed_membership_loss()','execute')
  then raise exception 'Unexpected elapsed membership loss ACL'; end if;
 end;
