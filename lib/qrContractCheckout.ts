@@ -87,15 +87,16 @@ export function parseQrContractReview(raw: unknown): QrContractReview | null {
   if (!r || !isQrOrderId(r.review_id) || !isDigest(r.review_digest) || (r.locale!=="cs" && r.locale!=="en") ||
       !date(r.prepared_at) || !date(r.expires_at) ||
       Date.parse(r.expires_at)-Date.parse(r.prepared_at)!==30*60*1000 ||
-      r.early_supply!=="not_requested" ||
-      r.terms_action_text!==(r.locale==="cs"?"Souhlasím s uvedenými obchodními podmínkami.":"I agree to the stated terms of sale.") ||
-      r.binding_action_text!==(r.locale==="cs"?"Objednávka zavazující k platbě":"Order with obligation to pay")) return null;
+      r.early_supply!=="not_requested") return null;
+  const termsActionText=r.locale==="cs"?"Souhlasím s uvedenými obchodními podmínkami.":"I agree to the stated terms of sale.";
+  const bindingActionText=r.locale==="cs"?"Objednávka zavazující k platbě":"Order with obligation to pay";
+  if (r.terms_action_text!==termsActionText || r.binding_action_text!==bindingActionText) return null;
   const offer=parseQrContractOffer(r.offer), merchant=parseSeller(r.merchant);
   const terms=parseDocument(r.terms,r.locale),consumer_rights=parseDocument(r.consumer_rights,r.locale);
   if (!offer || !merchant || !terms || !consumer_rights || terms.id===consumer_rights.id) return null;
   return {review_id:r.review_id,review_digest:r.review_digest,locale:r.locale,
     prepared_at:r.prepared_at,expires_at:r.expires_at,offer,merchant,terms,consumer_rights,
-    terms_action_text:r.terms_action_text,binding_action_text:r.binding_action_text,early_supply:"not_requested"};
+    terms_action_text:termsActionText,binding_action_text:bindingActionText,early_supply:"not_requested"};
 }
 function failure(raw: Record<string,unknown> | null): QrCheckoutFailure {
   return {ok:false,reason:raw?.ok===false && typeof raw.code==="string" && denials.has(raw.code)?raw.code:"unknown_result"};
