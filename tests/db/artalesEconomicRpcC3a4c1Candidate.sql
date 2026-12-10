@@ -40,8 +40,12 @@ create function artales_legal_private.guard_release_admission() returns trigger
  language plpgsql security invoker set search_path=pg_catalog as $$
 declare prior artales_legal_private.document_releases%rowtype;
 begin
- -- Serialize the infrequent privileged release admissions, without allowing
- -- an application service to promote or rewrite any document.
+ -- Exclusive half of the document-release fence. Checkout takes a shared
+ -- transaction advisory lock on this same reserved key, not a table SHARE
+ -- lock (which would require unnecessary table write privileges).
+ if current_setting('transaction_isolation')<>'read committed' then
+   raise exception 'Legal document admission requires READ COMMITTED' using errcode='25000';
+ end if;
  perform pg_advisory_xact_lock(647128031);
  new.admitted_at:=clock_timestamp();
  if new.effective_at<new.admitted_at then
@@ -160,7 +164,7 @@ begin
  if current_setting('transaction_isolation')<>'read committed' then raise exception 'Legal review requires READ COMMITTED' using errcode='25000'; end if;
  perform 1 from public.profiles where id=new.user_id and is_active for update;
  if not found then raise exception 'Legal review account unavailable' using errcode='23514'; end if;
- lock table artales_legal_private.document_releases in share mode;
+ perform pg_advisory_xact_lock_shared(647128031);
  new.prepared_at:=clock_timestamp();
  new.expires_at:=new.prepared_at+interval '30 minutes';
  new.bundle:=artales_legal_private.current_qr_bundle(new.locale,new.prepared_at);
@@ -219,7 +223,7 @@ begin
  select * into strict q from artales_legal_private.qr_reviews where id=new.review_id;
  perform 1 from public.profiles where id=q.user_id and is_active for update;
  if not found then raise exception 'Legal confirmation account unavailable' using errcode='23514'; end if;
- lock table artales_legal_private.document_releases in share mode;
+ perform pg_advisory_xact_lock_shared(647128031);
  new.confirmed_at:=clock_timestamp();
  if q.prepared_at>=transaction_timestamp() or q.expires_at<=new.confirmed_at
    or q.bundle is distinct from artales_legal_private.current_qr_bundle(q.locale,new.confirmed_at)
@@ -285,7 +289,7 @@ begin
    then return jsonb_build_object('ok',false,'code','invalid_review'); end if;
  perform 1 from public.profiles where id=p_user_id and is_active for update;
  if not found then return jsonb_build_object('ok',false,'code','invalid_account'); end if;
- lock table artales_legal_private.document_releases in share mode;
+ perform pg_advisory_xact_lock_shared(647128031);
  now_at:=clock_timestamp();
  select * into q from artales_legal_private.qr_reviews where user_id=p_user_id and request_key=p_request_key;
  if found then
@@ -326,7 +330,7 @@ begin
    if not artales_legal_private.qr_order_matches_review(c.order_id,q.id) then raise exception 'Confirmed QR order graph changed' using errcode='23514'; end if;
    return jsonb_build_object('ok',true,'code','order_confirmed','order_id',c.order_id,'evidence_id',c.id,'confirmed_at',c.confirmed_at);
  end if;
- lock table artales_legal_private.document_releases in share mode;
+ perform pg_advisory_xact_lock_shared(647128031);
  now_at:=clock_timestamp();
  if q.prepared_at>=transaction_timestamp() or q.expires_at<=now_at or q.bundle is distinct from artales_legal_private.current_qr_bundle(q.locale,now_at)
    then return jsonb_build_object('ok',false,'code','stale_review'); end if;

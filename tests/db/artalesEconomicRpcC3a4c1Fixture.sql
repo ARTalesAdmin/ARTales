@@ -13,5 +13,8 @@ begin
  select rev,kind,'ci-merchant-v1',at,cs,en,encode(sha256(convert_to(cs,'UTF8')),'hex'),encode(sha256(convert_to(en,'UTF8')),'hex')
  from (values('ci-terms-v1','terms','Zkušební podmínky V1','Synthetic terms V1'),
  ('ci-rights-v1','consumer_rights','Zkušební práva V1','Synthetic rights V1')) d(rev,kind,cs,en);
+ if not exists(select 1 from pg_locks where locktype='advisory' and pid=pg_backend_pid()
+   and classid=0 and objid=647128031 and objsubid=1 and mode='ExclusiveLock' and granted)
+   then raise exception 'Document admission exclusive release fence missing'; end if;
 end $$;
 select pg_sleep(1.1);

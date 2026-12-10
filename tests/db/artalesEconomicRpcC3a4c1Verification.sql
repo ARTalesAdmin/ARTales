@@ -28,6 +28,11 @@ begin
  '{"kind":"credit_topup","package_code":"credit_5","country":"DE","rail":"sepa_qr","currency":"EUR","amount_cents":500,"base_eur_cents":500,"credit_amount":5,"title":"Synthetic credit pack"}');
  if r->>'code' is distinct from 'documents_unavailable' then raise exception 'Unreleased documents accepted: %',r; end if;
  if exists(select 1 from artales_legal_private.qr_reviews) then raise exception 'Unexpected review'; end if;
+ -- The read-only application role holds a shared release fence without any
+ -- INSERT/UPDATE/DELETE/TRUNCATE grant on the document catalog.
+ if not exists(select 1 from pg_locks where locktype='advisory' and pid=pg_backend_pid()
+   and classid=0 and objid=647128031 and objsubid=1 and mode='ShareLock' and granted)
+   then raise exception 'Checkout release read fence missing'; end if;
 end $$;
 reset role;
 \ir artalesEconomicRpcC3a4c1Fixture.sql
