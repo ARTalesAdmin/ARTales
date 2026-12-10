@@ -143,11 +143,9 @@ function PaymentCard({
         </div>
       </dl>
 
-      {isActive ? (
-        <Link className="artales-button-secondary" href={`/checkout/qr?order=${encodeURIComponent(payment.id)}`}>
-          {dictionary.openPaymentInstruction}
-        </Link>
-      ) : null}
+      <Link className="artales-button-secondary" href={`/checkout/qr?order=${encodeURIComponent(payment.id)}`}>
+        {isActive ? dictionary.openPaymentInstruction : (locale==="cs"?"Detail objednávky a dokumenty":"Order details and documents")}
+      </Link>
     </article>
   );
 }

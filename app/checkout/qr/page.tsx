@@ -10,6 +10,7 @@ import {
   getManualQrPaymentConfig,
 } from "@/lib/manualQrPayments";
 import { cancelManualQrOrderAction } from "./actions";
+import { readQrOrderAcknowledgement } from "@/lib/qrOrderAcknowledgementServer";
 
 export const dynamic = "force-dynamic";
 
@@ -129,6 +130,7 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
   ]);
 
   if (!order) notFound();
+  const acknowledgement=await readQrOrderAcknowledgement(order.id);
 
   const isCancelled = order.status === "cancelled" || order.status === "refunded" || Boolean(order.userCancelledAt || order.manualCancelledAt);
   const isClosed = isCancelled || order.status !== "pending_payment" || order.paymentStatus !== "pending" ||
@@ -167,6 +169,18 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
             <strong>{order.variableSymbol}</strong>
             <span>{t.message}: {order.paymentMessage}</span>
           </article>
+        </section>
+
+        <section className="artales-account-panel">
+          <h2>{locale==="cs"?"Dokumenty k objednávce":"Order documents"}</h2>
+          {acknowledgement.ok ? <>
+            <p>{locale==="cs"?"Uložte si potvrzení doručení objednávky včetně přesného znění tehdejších smluvních dokumentů. Nejde o potvrzení platby ani o potvrzení uzavření smlouvy.":"Save the order receipt acknowledgement including the exact contract documents for the order. It is not proof of payment or confirmation of contract conclusion."}</p>
+            <a className="artales-button-secondary" href={`/api/payments/qr/${encodeURIComponent(order.id)}/acknowledgement`} download>
+              {locale==="cs"?"Stáhnout potvrzení objednávky (TXT)":"Download order acknowledgement (TXT)"}
+            </a>
+          </> : acknowledgement.reason==="historical_evidence_unavailable" ?
+            <p>{locale==="cs"?"Pro tuto starší objednávku není doloženo přesné znění potvrzené nabídky. Pokud potřebujete další podklady, kontaktujte nás.":"The exact confirmed offer is not recorded for this historical order. Contact us if you need additional records."}</p>
+          : <p>{locale==="cs"?"Potvrzení objednávky nyní nelze načíst. Zkuste to znovu nebo kontaktujte ARTales.":"The order acknowledgement is currently unavailable. Try again or contact ARTales."}</p>}
         </section>
 
         {!isClosed ? <section className="artales-account-panel artales-qr-payment-panel">

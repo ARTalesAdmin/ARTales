@@ -58,18 +58,54 @@ test("account mutations retain the active profile guard before privileged work",
 });
 test("payment service entry points retain active identity before service access", () => {
   const source = read("lib/manualQrPayments.ts");
-  const create = source.split("export async function createManualQrOrder(")[1]?.split("export async function ")[0];
+  // QR checkout now uses an owned, reviewed offer, not the removed direct
+  // order creator. Keep the identity fence on every replacement entry point.
   const pending = source.split("async function userQrPendingAction(")[1]?.split("export async function ")[0];
-  for (const body of [create,pending]) {
-    assert.ok(body);
-    assert.match(body, /await getCurrentProfile\(\)/);
-    assert.match(body, /!user \|\| !isActiveProfile\(user\)/);
-    assert.ok(body.indexOf("createAdminClient()") >= 0);
-    assert.ok(body.indexOf("!isActiveProfile(user)") < body.indexOf("createAdminClient()"));
-    assert.match(body, /p_(?:user|actor)_id:\s*user\.id/);
+  assert.ok(pending);
+  assert.match(pending, /await getCurrentProfile\(\)/);
+  assert.match(pending, /!user \|\| !isActiveProfile\(user\)/);
+  assert.ok(pending.indexOf("createAdminClient()") >= 0);
+  assert.ok(pending.indexOf("!isActiveProfile(user)") < pending.indexOf("createAdminClient()"));
+  assert.match(pending, /p_actor_id:\s*user\.id/);
+  assert.match(pending, /\.rpc\("artales_manual_qr_pending_action"/);
+  assert.doesNotMatch(source,/artales_create_manual_qr_order|export async function createManualQrOrder/);
+  const checkout=read("lib/qrContractCheckoutServer.ts");
+  assert.match(checkout,/import "server-only"/);
+  const account=checkout.split("async function activeAccount(")[1]?.split("async function readForActor(")[0];
+  const ownRead=checkout.split("async function readForActor(")[1]?.split("export async function ")[0];
+  assert.ok(account && ownRead);
+  assert.match(account,/await getCurrentProfile\(\)/);
+  assert.match(account,/profile && isActiveProfile\(profile\) && isProfileComplete\(profile\)\?profile:null/);
+  assert.doesNotMatch(account,/createAdminClient\(/);
+  assert.match(ownRead,/\.rpc\("artales_read_own_qr_contract_review"/);
+  assert.match(ownRead,/p_user_id:actorId/);
+  assert.doesNotMatch(checkout,/export async function (activeAccount|readForActor)/);
+  for (const [name,rpc] of [["prepareQrContractReview","artales_prepare_qr_contract_review"],
+      ["confirmQrContractReview","artales_confirm_qr_contract_review"]] as const) {
+    const body=checkout.split("export async function "+name+"(")[1]?.split("export async function ")[0];
+    assert.ok(body,name);
+    assert.match(body,/const actor=await activeAccount\(\);/);
+    assert.match(body,/if \(!actor\) return \{ok:false,reason:"not_authenticated"\}/);
+    assert.match(body,/p_user_id:actor\.id/);
+    assert.ok(body.includes('.rpc("'+rpc+'"'),name);
+    assert.ok(body.indexOf("if (!actor)")<body.indexOf("createAdminClient()"),name);
+    if (name==="confirmQrContractReview") {
+      assert.match(body,/await readForActor\(actor\.id,input\.reviewId\)/);
+      assert.ok(body.indexOf("if (!actor)")<body.indexOf("await readForActor"),name);
+    }
   }
-  assert.match(pending!, /\.rpc\("artales_manual_qr_pending_action"/);
-  assert.match(create!, /\.rpc\("artales_create_manual_qr_order"/);
+  const readReview=checkout.split("export async function readQrContractReview(")[1]?.split("export async function ")[0];
+  assert.ok(readReview);
+  assert.match(readReview,/const actor=await activeAccount\(\);/);
+  assert.match(readReview,/return actor\?readForActor\(actor\.id,reviewId\):\{ok:false,reason:"not_authenticated"\}/);
+  const acknowledgement=read("lib/qrOrderAcknowledgementServer.ts");
+  assert.match(acknowledgement,/import "server-only"/);
+  assert.match(acknowledgement,/const actor=await getCurrentProfile\(\)/);
+  assert.match(acknowledgement,/if \(!actor\) return \{ok:false,reason:"not_authenticated"\}/);
+  assert.match(acknowledgement,/if \(!isActiveProfile\(actor\)\) return \{ok:false,reason:"inactive_account"\}/);
+  assert.ok(acknowledgement.indexOf("if (!isActiveProfile(actor))")<acknowledgement.indexOf("createAdminClient()"));
+  assert.match(acknowledgement,/\.rpc\("artales_read_own_qr_contract_evidence"/);
+  assert.match(acknowledgement,/p_user_id:actor\.id/);
   const report=source.split("export async function reportManualQrPaymentSent(")[1]?.split("export async function ")[0];
   const cancel=source.split("export async function cancelManualQrOrderForUser(")[1]?.split("export async function ")[0];
   assert.ok(report && cancel);
