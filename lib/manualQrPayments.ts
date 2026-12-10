@@ -1,5 +1,6 @@
 import "server-only";
-import { isQrOrderId, normalizeQrRequestKey, parseQrCheckoutResult, parseQrPendingResult } from "@/lib/manualQrEconomicContract";
+import { isQrOrderId, parseQrPendingResult } from "@/lib/manualQrEconomicContract";
+import type { QrContractOffer } from "@/lib/qrContractCheckout";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentProfile } from "@/lib/auth";
 import { isActiveProfile } from "@/lib/permissions";
@@ -315,42 +316,33 @@ export function createQrPaymentPayload(params: {
   ].join("*");
 }
 
-export async function createManualQrOrder(params: {
-  kind: ManualQrCheckoutKind;
-  packageCode: string;
-  billingCountry: string;
-  submissionKey?: string | null;
-}) {
+// The existing pricebook, country allowlist and FX resolver remain the only
+// source of offer amounts. The review/confirmation server adapter calls this
+// on both steps; no customer-supplied amount or seller is authoritative.
+export function resolveQrContractOffer(params: {
+  kind: string; packageCode: string; billingCountry: string; locale: SupportedLocale;
+}): { ok: true; offer: QrContractOffer } | { ok: false; reason: string } {
   const kind=normalizeCheckoutKind(params.kind);
   const packageCode=normalizePackageCode(params.packageCode);
   const billingCountry=normalizeCountry(params.billingCountry);
-  if (!kind) return {ok:false as const,reason:"invalid_kind"};
-  if (!billingCountry) return {ok:false as const,reason:"unsupported_country"};
+  if (!kind) return {ok:false,reason:"invalid_kind"};
+  if (!billingCountry) return {ok:false,reason:"unsupported_country"};
   const selectedPackage=getPackage(kind,packageCode);
-  if (!selectedPackage || selectedPackage.amountCents<=0) return {ok:false as const,reason:"invalid_package"};
-  const submissionKey=normalizeQrRequestKey(params.submissionKey);
-  if (!submissionKey) return {ok:false as const,reason:"invalid_request_key"};
-  const user=await getCurrentProfile();
-  if (!user || !isActiveProfile(user)) return {ok:false as const,reason:"not_authenticated"};
+  if (!selectedPackage || selectedPackage.amountCents<=0) return {ok:false,reason:"invalid_package"};
   const paymentAmount=resolveManualQrAmount(selectedPackage,billingCountry);
   if (!Number.isSafeInteger(paymentAmount.amountCents) || paymentAmount.amountCents<=0 || paymentAmount.amountCents>2147483647) {
-    return {ok:false as const,reason:"invalid_checkout_terms"};
+    return {ok:false,reason:"invalid_checkout_terms"};
   }
   const title=kind==="credit_topup"
-    ? `Dobití kreditu ARTales · ${selectedPackage.creditAmount} kreditů`
-    : `Podpora ARTales · ${selectedPackage.title}`;
-  try {
-    const {data,error}=await createAdminClient().rpc("artales_create_manual_qr_order",{
-      p_user_id:user.id,p_request_key:submissionKey,p_kind:kind,p_package_code:selectedPackage.code,
-      p_country:billingCountry,p_rail:paymentAmount.paymentRail,p_currency:paymentAmount.currency,
-      p_amount_cents:paymentAmount.amountCents,p_base_eur_cents:selectedPackage.amountCents,
-      p_credit_amount:selectedPackage.creditAmount??null,p_title:title,
-    });
-    if (error) return {ok:false as const,reason:"unknown_result"};
-    return parseQrCheckoutResult(data);
-  } catch {
-    return {ok:false as const,reason:"unknown_result"};
-  }
+    ? (params.locale==="cs" ? `Dobití kreditu ARTales · ${selectedPackage.creditAmount} AT` : `ARTales credit top-up · ${selectedPackage.creditAmount} AT`)
+    : (params.locale==="cs" ? `Podpora ARTales · ${selectedPackage.title}` : `ARTales support · ${formatManualPaymentAmount(paymentAmount.amountCents,paymentAmount.currency)}`);
+  return {ok:true,offer:{
+    kind,package_code:selectedPackage.code,country:billingCountry,
+    rail:billingCountry==="CZ"?"cz_domestic_qr":"sepa_qr",
+    currency:billingCountry==="CZ"?"CZK":"EUR",
+    amount_cents:paymentAmount.amountCents,base_eur_cents:selectedPackage.amountCents,
+    credit_amount:selectedPackage.creditAmount??null,title,
+  }};
 }
 
 export async function getManualQrOrderSummary(userId: string, orderId: string): Promise<ManualQrOrderSummary | null> {

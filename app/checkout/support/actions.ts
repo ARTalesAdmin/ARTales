@@ -1,33 +1,20 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createManualQrOrder } from "@/lib/manualQrPayments";
+import { prepareQrContractReview } from "@/lib/qrContractCheckoutServer";
+import { readQrSelectionField } from "@/lib/qrContractCheckout";
 import { normalizeQrRequestKey } from "@/lib/manualQrEconomicContract";
 
-function formValue(formData: FormData, key: string) {
-  return String(formData.get(key) ?? "").trim();
-}
-
-export async function createSupportOrder(formData: FormData): Promise<void> {
-  const packageCode = formValue(formData, "package_code");
-  const billingCountry = formValue(formData, "billing_country");
-  const submissionKey = formValue(formData, "submission_key");
-
-  const result = await createManualQrOrder({
-    kind: "support",
-    packageCode,
-    billingCountry,
-    submissionKey,
-  });
-
+export async function prepareSupportReview(formData: FormData): Promise<void> {
+  const packageCode=readQrSelectionField(formData,"package_code");
+  const billingCountry=readQrSelectionField(formData,"billing_country");
+  const submissionKey=readQrSelectionField(formData,"submission_key");
+  const result=await prepareQrContractReview({kind:"support",packageCode,billingCountry,submissionKey});
   if (result.ok) {
-    redirect(`/checkout/qr?order=${encodeURIComponent(result.orderId)}`);
+    if (result.stage==="confirmed") redirect(`/checkout/qr?order=${encodeURIComponent(result.orderId)}`);
+    redirect(`/checkout/review?review=${encodeURIComponent(result.review.review_id)}`);
   }
-
-  if (result.reason === "not_authenticated") {
-    redirect(`/login?error=register_required&next=${encodeURIComponent("/checkout/support")}`);
-  }
-
+  if (result.reason==="not_authenticated") redirect("/login?error=register_required&next=/checkout/support");
   const retry=normalizeQrRequestKey(submissionKey);
   if (retry && result.reason==="unknown_result") {
     const q=new URLSearchParams({error:result.reason,retry,package:packageCode.toLowerCase(),country:billingCountry.toUpperCase()});

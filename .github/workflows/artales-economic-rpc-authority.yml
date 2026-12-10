@@ -53,6 +53,9 @@ on:
       - 'lib/manualQrEconomicContract.ts'
       - 'lib/manualQrAdmin.ts'
       - 'lib/manualQrPayments.ts'
+      - 'lib/qrContractCheckout*.ts'
+      - 'tests/qrContractCheckout.test.ts'
+      - 'components/checkout/SubmitOnceButton.tsx'
       - 'tests/manualQrEconomicContract.test.ts'
       - 'app/checkout/**'
       - 'app/api/payments/qr/**'
@@ -211,6 +214,9 @@ jobs:
           bash tests/db/artalesEconomicRpcC3a4c1Concurrency.sh
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a4c1EdgeVerification.sql
           sha256sum tests/db/artalesEconomicRpcC3a4c1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5aVerification.sql
+          sha256sum tests/db/artalesEconomicRpcC3a5aCandidate.sql
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true
@@ -245,6 +251,10 @@ jobs:
         run: npx eslint lib/economicReporting.ts lib/economicReportingServer.ts lib/purchases.ts app/member/admin/economics/page.tsx app/member/admin/economics/export/route.ts app/member/admin/dashboard/page.tsx app/member/admin/dashboard/export/route.ts app/member/admin/payments/page.tsx tests/economicReporting.test.ts
       - name: QR adapter lint
         run: npx eslint lib/manualQrEconomicContract.ts lib/manualQrAdmin.ts lib/manualQrPayments.ts tests/manualQrEconomicContract.test.ts app/member/admin/payments/actions.ts app/member/admin/payments/page.tsx app/checkout/credits/actions.ts app/checkout/credits/page.tsx app/checkout/support/actions.ts app/checkout/support/page.tsx app/checkout/qr/actions.ts app/checkout/qr/page.tsx 'app/api/payments/qr/[orderId]/route.ts'
+      - name: Reviewed QR checkout lint and tests
+        run: |
+          npx eslint lib/qrContractCheckout.ts lib/qrContractCheckoutServer.ts app/checkout/review components/checkout/SubmitOnceButton.tsx tests/qrContractCheckout.test.ts
+          npx tsx --test tests/qrContractCheckout.test.ts
       - name: Seller profile lint and test
         run: |
           npx eslint lib/merchantProfile.ts components/public/MerchantDetails.tsx app/legal/contact/page.tsx app/legal/terms/page.tsx tests/merchantProfile.test.ts
@@ -262,6 +272,7 @@ jobs:
         run: |
           if grep -En '\.(insert|update|upsert|delete)\(' lib/manualQrAdmin.ts lib/manualQrPayments.ts; then echo 'Unexpected direct QR write'; exit 1; fi
           if git grep -n -E 'markManualQrOrderPaid|markManualQrPaymentPaidAction' -- '*.ts' '*.tsx'; then echo 'Legacy staged confirmation remains'; exit 1; fi
+          if git grep -n -E 'artales_create_manual_qr_order|createManualQrOrder' -- app lib components; then echo 'Direct legacy QR order creator remains in app'; exit 1; fi
       - name: Inspect economic server call sites
         run: |
           git grep -n -E 'activateMembershipWithCredits|grantWelcomeUnlock|hasUsedWelcomeUnlock|artales_gift_reader_credit|unlockOnlineReadWithCredit|grantOnlineReadEntitlement|artales_read_wallet_totals|reader_entitlement_requests|reader_credit_ledger|reader_member_unlock_ledger|reader_entitlements' -- '*.ts' '*.tsx'
