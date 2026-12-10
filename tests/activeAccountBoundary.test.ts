@@ -106,6 +106,14 @@ test("payment service entry points retain active identity before service access"
   assert.ok(acknowledgement.indexOf("if (!isActiveProfile(actor))")<acknowledgement.indexOf("createAdminClient()"));
   assert.match(acknowledgement,/\.rpc\("artales_read_own_qr_contract_evidence"/);
   assert.match(acknowledgement,/p_user_id:actor\.id/);
+  const documents=read("lib/qrOrderDocumentsServer.ts");
+  assert.match(documents,/import "server-only"/);
+  assert.match(documents,/const actor=await getCurrentProfile\(\)/);
+  assert.match(documents,/if\(!actor\)return \{ok:false,reason:"not_authenticated"\}/);
+  assert.match(documents,/if\(!isActiveProfile\(actor\)\)return \{ok:false,reason:"inactive_account"\}/);
+  assert.ok(documents.indexOf("if(!isActiveProfile(actor))")<documents.indexOf("createAdminClient()"));
+  assert.match(documents,/p_user_id:actor\.id,p_order_id:canonicalOrderId/);
+  assert.doesNotMatch(documents,/export async function readOwnQrDocument/);
   const report=source.split("export async function reportManualQrPaymentSent(")[1]?.split("export async function ")[0];
   const cancel=source.split("export async function cancelManualQrOrderForUser(")[1]?.split("export async function ")[0];
   assert.ok(report && cancel);

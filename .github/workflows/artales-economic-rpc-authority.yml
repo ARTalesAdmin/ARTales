@@ -57,6 +57,8 @@ on:
       - 'tests/qrContractCheckout.test.ts'
       - 'lib/qrOrderAcknowledgement*.ts'
       - 'tests/qrOrderAcknowledgement.test.ts'
+      - 'lib/qrOrderDocuments*.ts'
+      - 'tests/qrOrderDocuments.test.ts'
       - 'tests/activeAccountBoundary.test.ts'
       - 'components/checkout/SubmitOnceButton.tsx'
       - 'tests/manualQrEconomicContract.test.ts'
@@ -268,6 +270,10 @@ jobs:
         run: |
           npx eslint lib/qrOrderAcknowledgement.ts lib/qrOrderAcknowledgementServer.ts 'app/api/payments/qr/[orderId]/acknowledgement/route.ts' tests/qrOrderAcknowledgement.test.ts tests/activeAccountBoundary.test.ts
           npx tsx --test tests/qrOrderAcknowledgement.test.ts tests/activeAccountBoundary.test.ts
+      - name: Seller acceptance and verified payment document tests
+        run: |
+          npx eslint lib/qrOrderDocuments.ts lib/qrOrderDocumentsServer.ts 'app/api/payments/qr/[orderId]/documents/[kind]/route.ts' tests/qrOrderDocuments.test.ts
+          npx tsx --test tests/qrOrderDocuments.test.ts
       - name: Seller profile lint and test
         run: |
           npx eslint lib/merchantProfile.ts components/public/MerchantDetails.tsx app/legal/contact/page.tsx app/legal/terms/page.tsx tests/merchantProfile.test.ts

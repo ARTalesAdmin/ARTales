@@ -11,6 +11,7 @@ import {
 } from "@/lib/manualQrPayments";
 import { cancelManualQrOrderAction } from "./actions";
 import { readQrOrderAcknowledgement } from "@/lib/qrOrderAcknowledgementServer";
+import { readQrSellerAcceptance, readQrPaymentReceipt } from "@/lib/qrOrderDocumentsServer";
 
 export const dynamic = "force-dynamic";
 
@@ -131,6 +132,9 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
 
   if (!order) notFound();
   const acknowledgement=await readQrOrderAcknowledgement(order.id);
+  const [sellerAcceptance,paymentReceipt]=acknowledgement.ok
+    ? await Promise.all([readQrSellerAcceptance(order.id),readQrPaymentReceipt(order.id)])
+    : [null,null] as const;
 
   const isCancelled = order.status === "cancelled" || order.status === "refunded" || Boolean(order.userCancelledAt || order.manualCancelledAt);
   const isClosed = isCancelled || order.status !== "pending_payment" || order.paymentStatus !== "pending" ||
@@ -181,6 +185,22 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
           </> : acknowledgement.reason==="historical_evidence_unavailable" ?
             <p>{locale==="cs"?"Pro tuto starší objednávku není doloženo přesné znění potvrzené nabídky. Pokud potřebujete další podklady, kontaktujte nás.":"The exact confirmed offer is not recorded for this historical order. Contact us if you need additional records."}</p>
           : <p>{locale==="cs"?"Potvrzení objednávky nyní nelze načíst. Zkuste to znovu nebo kontaktujte ARTales.":"The order acknowledgement is currently unavailable. Try again or contact ARTales."}</p>}
+          {sellerAcceptance?.ok ? <>
+            <p>{locale==="cs"?"Přijetí objednávky prodávajícím je zaznamenáno. Kopie obsahuje i původní nabídku a její dokumentaci.":"Seller acceptance is recorded. The copy includes the original offer and its documents."}</p>
+            <a className="artales-button-secondary" href={`/api/payments/qr/${encodeURIComponent(order.id)}/documents/seller-acceptance`} download>
+              {locale==="cs"?"Stáhnout potvrzení přijetí (TXT)":"Download seller acceptance (TXT)"}
+            </a>
+          </> : sellerAcceptance ? <p>{sellerAcceptance.reason==="seller_acceptance_unavailable"
+            ?(locale==="cs"?"Pro tuto objednávku není doloženo samostatné přijetí prodávajícím.":"A separate seller acceptance is not recorded for this order.")
+            :(locale==="cs"?"Záznam přijetí nyní nelze načíst.":"The acceptance record is currently unavailable.")}</p>:null}
+          {paymentReceipt?.ok ? <>
+            <p>{locale==="cs"?"Doklad zachycuje původní ověřenou platbu a vyřízení, nikoli pozdější storno nebo vrácení peněz.":"The document records the original verified payment and fulfillment, not any later cancellation or refund."}</p>
+            <a className="artales-button-secondary" href={`/api/payments/qr/${encodeURIComponent(order.id)}/documents/payment-receipt`} download>
+              {locale==="cs"?"Stáhnout potvrzení ověřené platby (TXT)":"Download verified payment confirmation (TXT)"}
+            </a>
+          </> : paymentReceipt ? <p>{["payment_receipt_unavailable","seller_acceptance_unavailable"].includes(paymentReceipt.reason)
+            ?(locale==="cs"?"Pro tuto objednávku zatím není evidován samostatný doklad o ověřené platbě.":"No separate verified payment document is recorded for this order.")
+            :(locale==="cs"?"Doklad o platbě nyní nelze načíst.":"The payment document is currently unavailable.")}</p>:null}
         </section>
 
         {!isClosed ? <section className="artales-account-panel artales-qr-payment-panel">
