@@ -32,6 +32,7 @@ $$;
 do $$
 declare a uuid:='c1000000-0000-4000-8000-000000000001';u uuid:='c5800000-0000-4000-8000-000000000003';
  c uuid;f uuid;q jsonb;r jsonb;d text;g jsonb;ml jsonb;allowance uuid;
+ spend jsonb;wallet jsonb;replay jsonb;first_access jsonb;second_access jsonb;
 begin
  select id,case_id into strict f,c from artales_economic_private.reconciliation_offers where user_id=u;
  q:=public.artales_read_elapsed_membership_loss(a,c);d:=q->'quote'->>'review_digest';
@@ -55,12 +56,30 @@ begin
    and body_cs like '%Nevyužitá členská odemčení vám také zůstávají.%'
    and body_en like '%You also keep your unused member unlocks.%')
    then raise exception 'Retained allowance receipt missing'; end if;
- if public.use_member_online_unlock(u,'33333333-3333-4333-8333-333333333333')->>'code' is distinct from 'member_unlock_used'
-   or public.artales_read_wallet_totals(u)->>'member_unlock_balance' is distinct from '0'
-   or public.artales_confirm_elapsed_membership_loss(a,c,'review-retain-units',true,d) is distinct from r
-   or public.artales_read_effective_reader_access(u,'22222222-2222-4222-8222-222222222222')->>'direct_access' is distinct from 'true'
-   or public.artales_read_effective_reader_access(u,'33333333-3333-4333-8333-333333333333')->>'direct_access' is distinct from 'true'
-   then raise exception 'Retained allowance post-closure spend or historical receipt failed'; end if;
+ -- Separate the volatile write and stable reads into individual statements.
+ -- A STABLE SQL read in the same expression as a write sees that statement's
+ -- initial snapshot, not necessarily the new wallet/grant. Do not weaken any
+ -- assertion or change the runtime reader/wallet volatility to satisfy a test.
+ spend:=public.use_member_online_unlock(u,'33333333-3333-4333-8333-333333333333');
+ if spend->>'code' is distinct from 'member_unlock_used'
+   then raise exception 'Retained allowance post-closure spend failed: %',spend; end if;
+ wallet:=public.artales_read_wallet_totals(u);
+ if wallet->>'member_unlock_balance' is distinct from '0'
+   or wallet->>'available_at_credit' is distinct from '0'
+   or artales_economic_private.member_emission_remaining(allowance,u) is distinct from 0::bigint
+   then raise exception 'Retained allowance post-spend conservation failed: %',wallet; end if;
+ replay:=public.artales_confirm_elapsed_membership_loss(a,c,'review-retain-units',true,d);
+ if replay is distinct from r
+   then raise exception 'Historical loss receipt changed after spend: expected %, got %',r,replay; end if;
+ first_access:=public.artales_read_effective_reader_access(u,'22222222-2222-4222-8222-222222222222');
+ second_access:=public.artales_read_effective_reader_access(u,'33333333-3333-4333-8333-333333333333');
+ if first_access->>'direct_access' is distinct from 'true'
+   then raise exception 'Previously retained book access failed: %',first_access; end if;
+ if second_access->>'direct_access' is distinct from 'true'
+   then raise exception 'New retained book access failed: %',second_access; end if;
+ if (select count(*) from public.artales_inbox_messages where user_id=u
+     and delivery_key='care:elapsed-membership-loss:'||(r->'loss'->>'id'))<>1
+   then raise exception 'Historical loss replay duplicated customer receipt'; end if;
  raise notice 'PASS: elapsed mixed member preserves unused and used unlocks, stale review after spend, no issuance, exact remaining AT, later spend and immutable receipt';
 end;
 $$;
