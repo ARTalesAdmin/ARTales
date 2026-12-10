@@ -1,43 +1,53 @@
-import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
+import { NextResponse, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
-import { classifyPageView } from "@/lib/analytics";
+import { ANALYTICS_CHOICE_COOKIE, ANALYTICS_SESSION_COOKIE } from "@/lib/analyticsConsent";
+import { getAllowedAnalyticsDecision, prepareConsentedPageView } from "@/lib/analyticsIngest";
+import { analyticsNoStore, readSmallAnalyticsJson, setAnalyticsSession, validAnalyticsPost } from "@/lib/analyticsConsentServer";
 
-export async function POST(request: Request) {
+export const dynamic = "force-dynamic";
+
+function ignored() { return new NextResponse(null, { status: 204, headers: analyticsNoStore }); }
+
+export async function POST(request: NextRequest) {
   try {
-    const body = await request.json().catch(() => ({}));
-    const path = String(body.path ?? "").slice(0, 500);
-    const sessionId = body.sessionId ? String(body.sessionId).slice(0, 120) : null;
-    const referrer = body.referrer ? String(body.referrer).slice(0, 500) : null;
-
-    if (!path || path.startsWith("/api/")) {
-      return NextResponse.json({ ok: true });
-    }
-
-    const classification = classifyPageView(path);
-    if (classification.eventType === "api_ignored") {
-      return NextResponse.json({ ok: true });
-    }
-
-    const supabase = await createClient();
-    const { data: authData } = await supabase.auth.getUser();
-    const admin = createAdminClient();
-
-    await admin.from("page_views").insert({
-      session_id: sessionId,
-      user_id: authData.user?.id ?? null,
-      path,
-      referrer,
-      user_agent: request.headers.get("user-agent")?.slice(0, 500) ?? null,
-      environment: classification.environment,
-      event_type: classification.eventType,
-      entity_type: classification.entityType,
-      entity_slug: classification.entitySlug,
+    if (!validAnalyticsPost(request)) return ignored();
+    const now = Date.now();
+    const choiceCookie = request.cookies.get(ANALYTICS_CHOICE_COOKIE)?.value;
+    // Refusal/absence must stop before parsing the event, reading the optional
+    // session or creating any database client.
+    if (!getAllowedAnalyticsDecision(choiceCookie, now)) return ignored();
+    const input = await readSmallAnalyticsJson(request);
+    let admin: ReturnType<typeof createAdminClient> | undefined;
+    const db = () => admin ??= createAdminClient();
+    const event = await prepareConsentedPageView({
+      choiceCookie, now, input,
+      sessionCookie: () => request.cookies.get(ANALYTICS_SESSION_COOKIE)?.value,
+      newSessionId: randomUUID,
+      isPublicEntity: async (type, slug) => {
+        if (type === "work") {
+          const { data, error } = await db().from("works").select("slug")
+            .eq("slug", slug).eq("status", "published").maybeSingle();
+          return !error && data?.slug === slug;
+        }
+        const table = type === "author" ? "authors" : "collections";
+        const { data, error } = await db().from(table).select("slug")
+          .eq("slug", slug).eq("is_public_visible", true).maybeSingle();
+        return !error && data?.slug === slug;
+      },
     });
-
-    return NextResponse.json({ ok: true });
-  } catch (error) {
-    console.error("Page view tracking failed:", error);
-    return NextResponse.json({ ok: true });
+    if (!event) return ignored();
+    const { error } = await db().from("page_views").insert(event.row);
+    if (error) {
+      // Do not log event payload, cookies, user IDs or raw provider errors.
+      console.warn("Optional page view insert failed");
+      return ignored();
+    }
+    const response = ignored();
+    if (event.newSession) setAnalyticsSession(response, event.sessionId, now);
+    return response;
+  } catch {
+    console.warn("Optional page view unavailable");
+    return ignored();
   }
 }

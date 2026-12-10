@@ -35,6 +35,14 @@ on:
       - 'tests/merchantProfile.test.ts'
       - 'lib/legalDocument*.ts'
       - 'tests/legalDocumentRegistry.test.ts'
+      - 'lib/analytics*.ts'
+      - 'tests/analyticsConsent.test.ts'
+      - 'app/api/analytics/**'
+      - 'components/analytics/**'
+      - 'app/analytics-privacy.css'
+      - 'app/layout.tsx'
+      - 'app/legal/privacy/page.tsx'
+      - 'proxy.ts'
       - 'docs/ARTALES_C3_*_V1_DRAFT_20261209.md'
       - 'app/account/credits/**'
       - 'app/account/membership/**'
@@ -239,6 +247,10 @@ jobs:
         run: |
           npx eslint lib/legalDocumentRegistry.ts lib/legalDocumentDrafts.ts tests/legalDocumentRegistry.test.ts
           npx tsx --test tests/legalDocumentRegistry.test.ts
+      - name: Optional analytics privacy gate
+        run: |
+          npx eslint lib/analyticsConsent.ts lib/analyticsIngest.ts lib/analyticsConsentServer.ts app/api/analytics components/analytics/PageViewTracker.tsx app/layout.tsx app/legal/privacy/page.tsx proxy.ts app/checkout/coming-soon/page.tsx tests/analyticsConsent.test.ts
+          npx tsx --test tests/analyticsConsent.test.ts
       - run: npx tsx --test tests/economicRequest.test.ts tests/economicReporting.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts tests/correctionEconomicContract.test.ts tests/inboxContract.test.ts tests/customerCareContract.test.ts tests/reconciliationContract.test.ts tests/membershipPauseContract.test.ts
       - name: QR writer boundary
         run: |

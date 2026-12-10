@@ -1,6 +1,4 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentUser, getCurrentProfile } from "@/lib/auth";
-import { isActiveProfile } from "@/lib/permissions";
 import { environmentLabel } from "@/lib/analytics";
 import type { ProductType } from "@/lib/products";
 
@@ -120,39 +118,11 @@ function uniqueCount<T>(rows: T[], getKey: (row: T) => string | null | undefined
   return set.size;
 }
 
-export async function createPurchaseIntent(params: {
-  productId?: string | null;
-  workId?: string | null;
-  sourceContext?: string;
-  metadata?: Record<string, unknown>;
-}) {
-  const user = await getCurrentUser();
-  const profile = user ? await getCurrentProfile() : null;
-  if (user && (!profile || !isActiveProfile(profile))) return;
-  const userId = user?.id ?? null;
-  const role = profile?.role ? String(profile.role) : null;
-  const admin = createAdminClient();
-
-  const { error } = await admin.from("purchase_intents").insert({
-    user_id: userId,
-    product_id: params.productId || null,
-    work_id: params.workId || null,
-    status: "captured",
-    source_context: params.sourceContext ?? "checkout_coming_soon",
-    user_role: role,
-    metadata: params.metadata ?? {},
-  });
-
-  if (error) {
-    console.error("Purchase intent capture failed:", error);
-  }
-}
-
 async function getPageViewRows(start: string | null) {
   const admin = createAdminClient();
   let query = admin
     .from("page_views")
-    .select("id, session_id, user_id, path, environment, event_type, entity_type, entity_slug, created_at")
+    .select("id, session_id, user_id, environment, event_type, entity_type, entity_slug, created_at")
     .order("created_at", { ascending: false })
     .limit(10000);
   if (start) query = query.gte("created_at", start);
@@ -165,7 +135,6 @@ async function getPageViewRows(start: string | null) {
     id: string;
     session_id: string | null;
     user_id: string | null;
-    path: string | null;
     environment: string | null;
     event_type: string | null;
     entity_type: string | null;
@@ -407,7 +376,8 @@ export function metricsToCsv(metrics: AdminDashboardMetrics) {
     ["Generated at", metrics.generatedAt],
     ["Raw page views", String(metrics.rawPageViews)],
     ["Unique sessions", String(metrics.uniqueSessions)],
-    ["Active signed-in users", String(metrics.activeSignedInUsers)],
+    ["Analytics methodology", "Historical events and new consented public/reader events are not directly comparable; new events do not identify accounts or record private routes"],
+    ["Historical signed-in activity", String(metrics.activeSignedInUsers)],
     ["Public views", String(metrics.publicViews)],
     ["Reader opens", String(metrics.readerOpens)],
     ["Account views", String(metrics.accountViews)],
@@ -416,7 +386,7 @@ export function metricsToCsv(metrics: AdminDashboardMetrics) {
     ["Checkout views", String(metrics.checkoutViews)],
     ["Auth views", String(metrics.authViews)],
     ["Accounts total", String(metrics.accountsTotal)],
-    ["Purchase intents", String(metrics.purchaseIntents)],
+    ["Historical purchase intents", String(metrics.purchaseIntents)],
     ["Orders total", String(metrics.ordersTotal)],
     ["Paid orders", String(metrics.paidOrders)],
     ["Financial report", "See /member/admin/economics; monetary totals not included"],

@@ -5,7 +5,6 @@ import { getPublicDictionary } from "@/lib/i18n/public";
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
 import LocaleSwitcher from "@/components/i18n/LocaleSwitcher";
 import { canAccessMemberZone } from "@/lib/permissions";
-import PageViewTracker from "@/components/analytics/PageViewTracker";
 import ThemeToggle from "@/components/theme/ThemeToggle";
 import { getInboxUnreadCount } from "@/lib/inboxServer";
 import InboxUnreadCount from "@/components/account/InboxUnreadCount";
@@ -38,7 +37,6 @@ export default async function PublicHeader({ active }: PublicHeaderProps) {
 
   return (
     <>
-    <PageViewTracker />
     <header className="artales-public-header">
       <ArtalesBrand href="/" variant="adaptive" size="md" mode="lockup" />
       <nav
