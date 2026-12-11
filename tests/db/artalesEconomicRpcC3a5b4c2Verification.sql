@@ -57,8 +57,9 @@ begin
  cursor_row:=first_page->'items'->1;
  second_page:=public.artales_list_pending_qr_communication_documents(2,(cursor_row->>'queued_at')::timestamptz,(cursor_row->>'queue_id')::uuid);
  if first_page->>'has_more' is distinct from 'true' or second_page->>'has_more' is distinct from 'false'
- or first_page->'items'||second_page->'items' is distinct from all_rows->'items'
- then raise exception 'Keyset paging skipped or duplicated work'; end if;
+ or jsonb_array_length(first_page->'items')<>2 or jsonb_array_length(second_page->'items')<>2
+ or ((first_page->'items')||(second_page->'items')) is distinct from (all_rows->'items')
+ then raise exception 'Keyset paging skipped or duplicated work: first %, second %, expected %',first_page,second_page,all_rows; end if;
  cursor_row:=second_page->'items'->1;
  tail_page:=public.artales_list_pending_qr_communication_documents(2,(cursor_row->>'queued_at')::timestamptz,(cursor_row->>'queue_id')::uuid);
  if tail_page is distinct from '{"ok":true,"has_more":false,"items":[]}'::jsonb then raise exception 'Invalid end cursor'; end if;
