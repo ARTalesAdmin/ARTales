@@ -1,4 +1,6 @@
 import { test } from "node:test";
+import { createHash } from "node:crypto";
+import { materializeQrCommunicationV1 } from "../lib/qrCommunicationMaterialization";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { hashLegalDocument } from "../lib/legalDocumentRegistry";
@@ -107,4 +109,63 @@ test("read-only private download, server-derived owner and allowlisted document 
   const page=read("app/checkout/qr/page.tsx");
   assert.match(page,/readQrSellerAcceptance\(order\.id\)/);
   assert.match(page,/readQrPaymentReceipt\(order\.id\)/);
+});
+
+test("queued confirmation materialization uses exact UTF-8 source and frozen V1 copies, not regenerated JSON",()=>{
+  const expected={queueId:"77777777-7777-4777-8777-777777777777",orderId,recipientUserId:"88888888-8888-4888-8888-888888888888"};
+  const row=(raw:unknown,paid:boolean,locale:"cs"|"en"="cs")=>{
+    const bytes=Buffer.from(JSON.stringify(raw,null,2)+"\n","utf8");
+    return {id:expected.queueId,order_id:expected.orderId,recipient_user_id:expected.recipientUserId,
+      kind:paid?"verified_payment":"seller_acceptance",acceptance_id:acceptanceId,receipt_id:paid?receiptId:null,locale,
+      source_format:"artales-qr-communication-source-v1",
+      document_format:paid?"artales-qr-payment-receipt-v1":"artales-qr-seller-acceptance-v1",
+      source_utf8_hex:bytes.toString("hex"),source_sha256:createHash("sha256").update(bytes).digest("hex"),
+      queued_at:"2026-12-10T13:00:00.002000+00:00"};
+  };
+  const enReview={...review,locale:"en",offer:{...review.offer,kind:"support",package_code:"support_5",country:"DE",
+    rail:"sepa_qr",currency:"EUR",amount_cents:500,credit_amount:null,title:"ARTales support"},
+    terms:doc("ci-terms-v1:en","Original terms"),consumer_rights:doc("ci-rights-v1:en","Original rights"),
+    terms_action_text:"I agree to the stated terms of sale.",binding_action_text:"Order with obligation to pay"};
+  const enAcceptance={...acceptance,locale:"en",statement_text:"ARTales accepts your order on the confirmed terms.",
+    order_evidence:{...evidence,review:enReview}};
+  const enReceipt={...receipt,amount_minor:500,currency:"EUR",issued_at_credit:0,seller_acceptance:enAcceptance};
+  for(const [a,r,locale] of [[acceptance,receipt,"cs"],[enAcceptance,enReceipt,"en"]] as const){
+    const pa=parseQrSellerAcceptance(a,orderId),pr=parseQrPaymentReceipt(r,orderId);
+    assert.ok(pa.ok);assert.ok(pr.ok);
+    for(const [raw,paid,text] of [[a,false,renderQrSellerAcceptanceV1(pa.acceptance)],
+      [r,true,renderQrPaymentReceiptV1(pr.receipt)]] as const){
+      const q=row(raw,paid,locale);
+      const m=materializeQrCommunicationV1(q,expected);
+      assert.ok(m.ok);
+      assert.equal(m.document.contentUtf8Hex,Buffer.from(text,"utf8").toString("hex"));
+      assert.equal(m.document.documentSha256,hashLegalDocument(text));
+      assert.equal(m.document.sourceSha256,q.source_sha256);
+      assert.notEqual(m.document.sourceSha256,m.document.documentSha256);
+      assert.equal(m.document.filename,qrOrderDocumentFilename(orderId,paid?"payment-receipt":"seller-acceptance"));
+      assert.equal(m.document.contentType,"text/plain; charset=utf-8");
+      assert.equal(m.document.recipientUserId,expected.recipientUserId);
+      assert.equal(m.document.receiptId,paid?receiptId:null);
+      assert.equal(Object.isFrozen(m.document),true);
+      assert.deepEqual(materializeQrCommunicationV1(q,expected),m);
+      assert.ok(!("deliveredAt" in m.document)&&!("dispatchedAt" in m.document)&&!("availableAt" in m.document));
+    }
+  }
+  const q=row(receipt,true);
+  for(const bad of [{...q,id:orderId},{...q,order_id:evidenceId},{...q,recipient_user_id:orderId},
+    {...q,receipt_id:evidenceId},{...q,acceptance_id:evidenceId},{...q,locale:"en"},
+    {...q,source_format:"future"},{...q,document_format:"artales-qr-seller-acceptance-v1"},
+    {...q,source_sha256:"0".repeat(64)},{...q,source_utf8_hex:q.source_utf8_hex+"00"},
+    {...q,source_utf8_hex:"a"},{...q,queued_at:"2026-12-10T12:00:00Z"},
+    {...q,delivery_at:receipt.issued_at},row({...receipt,amount_minor:1},true),
+    row({...receipt,seller_acceptance:{...acceptance,order_evidence:{...evidence,review:{...review,
+      terms:{...review.terms,content:"tampered"}}}}},true),
+    {...q,source_utf8_hex:"ff",source_sha256:createHash("sha256").update(Buffer.from("ff","hex")).digest("hex")}])
+    assert.deepEqual(materializeQrCommunicationV1(bad,expected),{ok:false,reason:"invalid_queue_source"});
+  assert.equal(materializeQrCommunicationV1(q,{...expected,recipientUserId:orderId}).ok,false);
+  const compact=Buffer.from(JSON.stringify(receipt),"utf8");
+  const reformatted={...q,source_utf8_hex:compact.toString("hex"),source_sha256:createHash("sha256").update(compact).digest("hex")};
+  const before=materializeQrCommunicationV1(q,expected),after=materializeQrCommunicationV1(reformatted,expected);
+  assert.ok(before.ok);assert.ok(after.ok);
+  assert.notEqual(before.document.sourceSha256,after.document.sourceSha256);
+  assert.equal(before.document.documentSha256,after.document.documentSha256);
 });
