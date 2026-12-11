@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync,writeFileSync } from "node:fs";
 import { parseQrDocumentPage,processQrDocumentBatch,type QrDocumentBatchPort } from "../../lib/qrCommunicationBatch";
-import { type QrDocumentStoreInput } from "../../lib/qrCommunicationProcessor";
+import { type QrDocumentStoreInput,type QrDocumentWorkOutcome } from "../../lib/qrCommunicationProcessor";
 import { materializeQrCommunicationV1 } from "../../lib/qrCommunicationMaterialization";
 import { parseStoredQrDocument } from "../../lib/qrCommunicationStoredDocument";
 import { parseQrSellerAcceptance,parseQrPaymentReceipt,renderQrSellerAcceptanceV1,renderQrPaymentReceiptV1 } from "../../lib/qrOrderDocuments";
@@ -82,7 +82,8 @@ async function main(){
   assert.ok(committed&&results);
   assert.equal(batch.materialized,4);assert.equal(batch.unconfirmed,0);
   for(const item of page.items){
-    const row=results.get(item.queueId),want=expected.get(item.queueId);
+    const row:Record<string,unknown>|undefined=results.get(item.queueId);
+    const want:QrDocumentStoreInput|undefined=expected.get(item.queueId);
     assert.ok(row&&want);
     const kind=want.p_document_format==="artales-qr-seller-acceptance-v1"?"seller-acceptance":"payment-receipt";
     const parsed=parseStoredQrDocument(row.owned,item.orderId,kind);
@@ -91,7 +92,7 @@ async function main(){
     assert.equal(parsed.document.contentUtf8Hex,want.p_content_utf8_hex);
     assert.equal(parsed.document.documentSha256,want.p_document_sha256);
     assert.equal(parsed.document.sourceSha256,want.p_source_sha256);
-    const outcome=batch.results.find(r=>r.queueId===item.queueId)?.outcome;
+    const outcome:QrDocumentWorkOutcome|undefined=batch.results.find(r=>r.queueId===item.queueId)?.outcome;
     assert.ok(outcome?.ok);
     assert.equal(parsed.document.materializedAt,outcome.materializedAt);
     assert.deepEqual(row.other,{ok:false,code:"order_not_found"});
