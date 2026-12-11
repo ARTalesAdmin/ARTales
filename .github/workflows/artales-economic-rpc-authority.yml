@@ -280,7 +280,7 @@ jobs:
           npx tsx --test tests/qrOrderAcknowledgement.test.ts tests/activeAccountBoundary.test.ts
       - name: Seller acceptance and verified payment document tests
         run: |
-          npx eslint lib/qrOrderDocuments.ts lib/qrOrderDocumentsServer.ts lib/qrCommunicationMaterialization.ts 'app/api/payments/qr/[orderId]/documents/[kind]/route.ts' tests/qrOrderDocuments.test.ts
+          npx eslint lib/qrOrderDocuments.ts lib/qrOrderDocumentsServer.ts lib/qrCommunicationMaterialization.ts lib/qrCommunicationStoredDocument.ts lib/qrCommunicationStoredDocumentServer.ts 'app/api/payments/qr/[orderId]/documents/[kind]/route.ts' tests/qrOrderDocuments.test.ts
           npx tsx --test tests/qrOrderDocuments.test.ts
       - name: Seller profile lint and test
         run: |

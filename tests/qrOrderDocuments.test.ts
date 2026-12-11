@@ -1,3 +1,4 @@
+import { parseStoredQrDocument } from "../lib/qrCommunicationStoredDocument";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
 import { materializeQrCommunicationV1 } from "../lib/qrCommunicationMaterialization";
@@ -168,4 +169,56 @@ test("queued confirmation materialization uses exact UTF-8 source and frozen V1 
   assert.ok(before.ok);assert.ok(after.ok);
   assert.notEqual(before.document.sourceSha256,after.document.sourceSha256);
   assert.equal(before.document.documentSha256,after.document.documentSha256);
+});
+
+test("stored documents are read byte-for-byte, never inferred or regenerated",()=>{
+  const queueId="77777777-7777-4777-8777-777777777777";
+  for(const kind of ["seller-acceptance","payment-receipt"] as const){
+    const paid=kind==="payment-receipt";
+    const original=paid?"Verified original receipt\r\n\n":"Původní potvrzení: čtenář · ARTales\r\n\n";
+    const bytes=Buffer.from(original,"utf8");
+    const row={ok:true,code:"document_materialized",queue_id:queueId,order_id:orderId,
+      kind:paid?"verified_payment":"seller_acceptance",locale:paid?"en":"cs",
+      source_sha256:"a".repeat(64),document_format:paid?"artales-qr-payment-receipt-v1":"artales-qr-seller-acceptance-v1",
+      document_sha256:createHash("sha256").update(bytes).digest("hex"),
+      content_utf8_hex:bytes.toString("hex"),content_type:"text/plain; charset=utf-8",
+      materialized_at:"2026-12-11T08:30:01.123456+00:00"};
+    const parsed=parseStoredQrDocument(row,orderId,kind);
+    assert.ok(parsed.ok);
+    assert.equal(parsed.document.contentUtf8Hex,row.content_utf8_hex);
+    assert.equal(Buffer.from(parsed.document.contentUtf8Hex,"hex").toString("utf8"),original);
+    assert.equal(parsed.document.documentSha256,row.document_sha256);
+    assert.equal(parsed.document.sourceSha256,row.source_sha256);
+    assert.equal(parsed.document.materializedAt,row.materialized_at);
+    assert.equal(parsed.document.filename,qrOrderDocumentFilename(orderId,kind));
+    assert.equal(Object.isFrozen(parsed.document),true);
+    assert.deepEqual(parseStoredQrDocument(row,orderId,kind),parsed);
+    assert.ok(!("deliveredAt" in parsed.document)&&!("availableAt" in parsed.document));
+    for(const bad of [{...row,order_id:evidenceId},{...row,queue_id:"invalid"},{...row,locale:"de"},
+      {...row,kind:paid?"seller_acceptance":"verified_payment"},{...row,document_format:"unknown-v2"},
+      {...row,source_sha256:"bad"},{...row,document_sha256:"0".repeat(64)},
+      {...row,content_utf8_hex:row.content_utf8_hex+"00"},{...row,content_utf8_hex:"a"},
+      {...row,content_type:"text/html"},{...row,materialized_at:"2026-12-11"},
+      {...row,delivered_at:row.materialized_at},{...row,recipient_user_id:evidenceId},
+      {...row,content_utf8_hex:"ff",document_sha256:createHash("sha256").update(Buffer.from("ff","hex")).digest("hex")},
+      {...row,content_utf8_hex:"00",document_sha256:createHash("sha256").update(Buffer.from("00","hex")).digest("hex")}])
+      assert.deepEqual(parseStoredQrDocument(bad,orderId,kind),{ok:false,reason:"unknown_result"});
+    assert.equal(parseStoredQrDocument(row,evidenceId,kind).ok,false);
+    for(const code of ["order_not_found","communication_source_unavailable","document_queued"] as const){
+      assert.deepEqual(parseStoredQrDocument({ok:false,code},orderId,kind),{ok:false,reason:code});
+    }
+    assert.deepEqual(parseStoredQrDocument({ok:false,code:"document_queued",delivered_at:"now"},orderId,kind),
+      {ok:false,reason:"unknown_result"});
+  }
+});
+test("stored document adapter is owner-scoped and read-only; no route activation",()=>{
+  const source=readFileSync(new URL("../lib/qrCommunicationStoredDocumentServer.ts",import.meta.url),"utf8");
+  assert.match(source,/import "server-only"/);
+  assert.match(source,/const actor=await getCurrentProfile\(\)/);
+  assert.ok(source.indexOf("if(!isActiveProfile(actor))")<source.indexOf("createAdminClient()"));
+  assert.match(source,/\.rpc\("artales_read_own_qr_communication_document"/);
+  assert.match(source,/p_user_id:actor\.id,p_order_id:canonicalOrderId,p_kind:dbKind/);
+  assert.doesNotMatch(source,/\.(insert|update|upsert|delete)\(/);
+  const route=readFileSync(new URL("../app/api/payments/qr/[orderId]/documents/[kind]/route.ts",import.meta.url),"utf8");
+  assert.doesNotMatch(route,/readOwnStoredQrDocument/);
 });
