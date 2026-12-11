@@ -1,3 +1,4 @@
+import { processQrDocument,type QrDocumentWorkPort } from "../lib/qrCommunicationProcessor";
 import { parseStoredQrDocument } from "../lib/qrCommunicationStoredDocument";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
@@ -221,4 +222,64 @@ test("stored document adapter is owner-scoped and read-only; no route activation
   assert.doesNotMatch(source,/\.(insert|update|upsert|delete)\(/);
   const route=readFileSync(new URL("../app/api/payments/qr/[orderId]/documents/[kind]/route.ts",import.meta.url),"utf8");
   assert.doesNotMatch(route,/readOwnStoredQrDocument/);
+});
+
+test("internal document processor binds actual V1 bytes to queue and verifies committed acknowledgement",async()=>{
+  const item={queueId:"77777777-7777-4777-8777-777777777777",orderId,recipientUserId:"88888888-8888-4888-8888-888888888888"};
+  for(const [raw,paid] of [[acceptance,false],[receipt,true]] as const){
+    const bytes=Buffer.from(JSON.stringify(raw)+"\n","utf8");
+    const source={id:item.queueId,order_id:item.orderId,recipient_user_id:item.recipientUserId,
+      kind:paid?"verified_payment":"seller_acceptance",acceptance_id:acceptanceId,receipt_id:paid?receiptId:null,locale:"cs",
+      source_format:"artales-qr-communication-source-v1",
+      document_format:paid?"artales-qr-payment-receipt-v1":"artales-qr-seller-acceptance-v1",
+      source_utf8_hex:bytes.toString("hex"),source_sha256:createHash("sha256").update(bytes).digest("hex"),
+      queued_at:"2026-12-10T13:00:00.002000+00:00"};
+    const m=materializeQrCommunicationV1(source,item);assert.ok(m.ok);
+    const d=m.document;
+    const expectedInput={p_queue_id:item.queueId,p_order_id:item.orderId,p_recipient_user_id:item.recipientUserId,
+      p_source_sha256:source.source_sha256,p_document_format:source.document_format,
+      p_content_utf8_hex:d.contentUtf8Hex,p_document_sha256:d.documentSha256};
+    const ack={ok:true,code:"document_materialized",queue_id:item.queueId,order_id:item.orderId,
+      source_sha256:source.source_sha256,document_format:source.document_format,document_sha256:d.documentSha256,
+      materialized_at:"2026-12-10T13:00:01.123456+00:00"};
+    let calls=0;
+    const port:QrDocumentWorkPort={
+      async read(id){assert.equal(id,item.queueId);return source;},
+      async store(input){calls++;assert.deepEqual(input,expectedInput);return ack;},
+    };
+    const success={ok:true,queueId:item.queueId,orderId:item.orderId,documentSha256:d.documentSha256,
+      materializedAt:ack.materialized_at};
+    assert.deepEqual(await processQrDocument(item,port),success);
+    assert.deepEqual(await processQrDocument(item,port),success);
+    assert.equal(calls,2);
+    assert.deepEqual(await processQrDocument({...item,recipientUserId:orderId},port),{ok:false,reason:"invalid_queue_source"});
+    assert.deepEqual(await processQrDocument({...item,queueId:"invalid"},port),{ok:false,reason:"invalid_work_item"});
+    assert.deepEqual(await processQrDocument(item,{...port,async read(){return null;}}),{ok:false,reason:"source_unavailable"});
+    assert.deepEqual(await processQrDocument(item,{...port,async read(){return {...source,source_sha256:"0".repeat(64)};}}),
+      {ok:false,reason:"invalid_queue_source"});
+    assert.equal(calls,2);
+    for(const bad of [{...ack,order_id:evidenceId},{...ack,queue_id:evidenceId},
+      {...ack,document_sha256:"0".repeat(64)},{...ack,source_sha256:"0".repeat(64)},
+      {...ack,document_format:"unknown"},{...ack,materialized_at:"2026-12-10T12:00:00Z"},
+      {...ack,delivered_at:ack.materialized_at},null]){
+      assert.deepEqual(await processQrDocument(item,{...port,async store(){return bad;}}),{ok:false,reason:"unknown_result"});
+    }
+    for(const code of ["source_mismatch","invalid_document","document_conflict"] as const){
+      assert.deepEqual(await processQrDocument(item,{...port,async store(){return {ok:false,code};}}),{ok:false,reason:code});
+    }
+    assert.deepEqual(await processQrDocument(item,{...port,async store(input){
+      await port.store(input);throw new Error("Synthetic lost acknowledgement");
+    }}),{ok:false,reason:"unknown_result"});
+    assert.deepEqual(await processQrDocument(item,port),success);
+    assert.deepEqual(await processQrDocument(item,{...port,async read(){throw new Error("Synthetic read failure");}}),
+      {ok:false,reason:"unknown_result"});
+  }
+});
+test("document processor server port uses only the existing source and store RPCs",()=>{
+  const source=readFileSync(new URL("../lib/qrCommunicationProcessorServer.ts",import.meta.url),"utf8");
+  assert.match(source,/import "server-only"/);
+  assert.match(source,/processQrDocument\(item,/);
+  assert.deepEqual([...source.matchAll(/\.rpc\("([^"]+)"/g)].map(m=>m[1]),
+    ["artales_read_qr_communication_source","artales_store_qr_communication_document"]);
+  assert.doesNotMatch(source,/use server|setInterval|setTimeout|\.(insert|update|upsert|delete)\(/);
 });
