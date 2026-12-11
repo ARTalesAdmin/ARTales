@@ -1,3 +1,4 @@
+import { parseQrDocumentPage,processQrDocumentBatch,type QrDocumentBatchPort } from "../lib/qrCommunicationBatch";
 import { processQrDocument,type QrDocumentWorkPort } from "../lib/qrCommunicationProcessor";
 import { parseStoredQrDocument } from "../lib/qrCommunicationStoredDocument";
 import { test } from "node:test";
@@ -282,4 +283,60 @@ test("document processor server port uses only the existing source and store RPC
   assert.deepEqual([...source.matchAll(/\.rpc\("([^"]+)"/g)].map(m=>m[1]),
     ["artales_read_qr_communication_source","artales_store_qr_communication_document"]);
   assert.doesNotMatch(source,/use server|setInterval|setTimeout|\.(insert|update|upsert|delete)\(/);
+});
+
+test("pending document pages preserve microseconds and reject invalid identity, bounds and ordering",()=>{
+  const a={queue_id:"77777777-7777-4777-8777-777777777777",order_id:orderId,
+    recipient_user_id:"88888888-8888-4888-8888-888888888888",queued_at:"2026-12-10T13:00:00.002001Z"};
+  const b={...a,queue_id:"77777777-7777-4777-8777-777777777778",queued_at:"2026-12-10T13:00:00.002002Z"};
+  const page={ok:true,items:[a,b],has_more:true};
+  const parsed=parseQrDocumentPage(page,2,null);
+  assert.ok(parsed);
+  assert.deepEqual(parsed.next,{queueId:b.queue_id,queuedAt:b.queued_at});
+  assert.equal(parsed.items.length,2);
+  assert.equal(parseQrDocumentPage(page,2,{queueId:a.queue_id,queuedAt:a.queued_at}),null);
+  for(const bad of [{...page,items:[b,a]},{...page,items:[a,a]},{...page,items:[a]},
+    {...page,items:[{...a,queued_at:"2026-02-30T13:00:00.000000Z"},b]},
+    {...page,items:[{...a,queued_at:"2026-12-10T13:00:00.002Z"},b]},
+    {...page,items:[{...a,recipient_user_id:"bad"},b]},
+    {...page,items:[{...a,email:"synthetic"},b]},{...page,has_more:"true"}])
+    assert.equal(parseQrDocumentPage(bad,2,null),null);
+  assert.equal(parseQrDocumentPage(page,51,null),null);
+  assert.equal(parseQrDocumentPage(page,1,null),null);
+  assert.deepEqual(parseQrDocumentPage({ok:true,items:[],has_more:false},2,parsed.next),{items:[],next:null});
+});
+test("bounded batch continues past a bad source without writing it, then advances the sweep",async()=>{
+  const recipient="88888888-8888-4888-8888-888888888888";
+  const a={queue_id:"77777777-7777-4777-8777-777777777777",order_id:orderId,
+    recipient_user_id:recipient,queued_at:"2026-12-10T13:00:00.002001Z"};
+  const b={...a,queue_id:"77777777-7777-4777-8777-777777777778",queued_at:"2026-12-10T13:00:00.002002Z"};
+  const bytes=Buffer.from(JSON.stringify(receipt),"utf8");
+  const source={id:b.queue_id,order_id:orderId,recipient_user_id:recipient,
+    kind:"verified_payment",acceptance_id:acceptanceId,receipt_id:receiptId,locale:"cs",
+    source_format:"artales-qr-communication-source-v1",document_format:"artales-qr-payment-receipt-v1",
+    source_utf8_hex:bytes.toString("hex"),source_sha256:createHash("sha256").update(bytes).digest("hex"),
+    queued_at:b.queued_at};
+  let lists=0;const reads:string[]=[];let writes=0;
+  const port:QrDocumentBatchPort={
+    async list(limit,after){lists++;assert.equal(limit,2);assert.equal(after,null);return {ok:true,items:[a,b],has_more:true};},
+    async read(id){reads.push(id);return id===a.queue_id?null:source;},
+    async store(input){writes++;assert.equal(input.p_queue_id,b.queue_id);return {
+      ok:true,code:"document_materialized",queue_id:input.p_queue_id,order_id:input.p_order_id,
+      source_sha256:input.p_source_sha256,document_format:input.p_document_format,
+      document_sha256:input.p_document_sha256,materialized_at:"2026-12-10T13:00:01.123456Z"};
+    },
+  };
+  const result=await processQrDocumentBatch(2,null,port);
+  assert.ok(result.ok);assert.equal(result.attempted,2);assert.equal(result.materialized,1);assert.equal(result.unconfirmed,1);
+  assert.deepEqual(result.results[0],{queueId:a.queue_id,outcome:{ok:false,reason:"source_unavailable"}});
+  assert.equal(result.results[1].outcome.ok,true);
+  assert.deepEqual(result.next,{queueId:b.queue_id,queuedAt:b.queued_at});
+  assert.deepEqual(reads,[a.queue_id,b.queue_id]);assert.equal(writes,1);assert.equal(lists,1);
+  assert.deepEqual(await processQrDocumentBatch(0,null,port),{ok:false,reason:"invalid_request"});
+  assert.deepEqual(await processQrDocumentBatch(2,null,{...port,async list(){return {ok:true,items:[a,a],has_more:false};}}),
+    {ok:false,reason:"discovery_unavailable"});
+  assert.deepEqual(await processQrDocumentBatch(2,result.next,{...port,async list(limit,after){
+    assert.equal(limit,2);assert.deepEqual(after,result.next);return {ok:true,items:[],has_more:false};
+  }}),{ok:true,attempted:0,materialized:0,unconfirmed:0,next:null,results:[]});
+  assert.equal(writes,1);
 });
