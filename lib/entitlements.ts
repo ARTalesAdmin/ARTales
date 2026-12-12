@@ -1,6 +1,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { GalleryWorkItem } from "@/lib/dbWorks";
+import { readWalletTotals } from "@/lib/walletEconomicServer";
+import { readGrantOutcome, parseEffectiveReaderAccess } from "@/lib/walletEconomicContract";
+import { getCurrentUser } from "@/lib/auth";
 
 export type ReaderEntitlementType =
   | "online_read"
@@ -25,6 +28,8 @@ export type ReaderLibrarySummary = {
   savedItems: number;
   recentItems: number;
   atCreditBalance: number;
+  atLedgerCreditBalance: number;
+  atHeldCreditBalance: number;
   welcomeUnlockAvailable: boolean;
   welcomeUnlockUsed: boolean;
 };
@@ -229,26 +234,12 @@ export async function hasOnlineReadEntitlement(userId: string, workId: string) {
 }
 
 export async function hasActiveLibraryMembership(userId: string) {
-  const supabase = await createClient();
-  const now = new Date().toISOString();
-
-  const { data, error } = await supabase
-    .from("reader_entitlements")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("entitlement_type", "membership_access")
-    .eq("is_active", true)
-    .lte("starts_at", now)
-    .or(`expires_at.is.null,expires_at.gt.${now}`)
-    .contains("metadata", { plan: "library" })
-    .maybeSingle();
-
-  if (error) {
-    console.error("Library membership check failed:", error);
+  try {
+    return (await readWalletTotals(userId)).libraryAccess;
+  } catch {
+    // The effective database access projection, not raw paid dates, decides.
     return false;
   }
-
-  return Boolean(data);
 }
 
 export async function hasUsedWelcomeUnlock(userId: string) {
@@ -283,20 +274,7 @@ export type CreditUnlockResult =
   | { status: "error"; message: string };
 
 export async function getAtCreditBalance(userId: string) {
-  const admin = createAdminClient();
-
-  const { data, error } = await admin
-    .from("reader_credit_ledger")
-    .select("amount")
-    .eq("user_id", userId)
-    .eq("credit_type", "at_credit");
-
-  if (error) {
-    console.error("AT credit balance check failed:", error);
-    return 0;
-  }
-
-  return (data ?? []).reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
+  return (await readWalletTotals(userId)).creditBalance;
 }
 
 export async function unlockOnlineReadWithCredit(params: {
@@ -330,18 +308,30 @@ export async function unlockOnlineReadWithCredit(params: {
   return { status: "error", message: result.code ?? "Credit unlock failed." };
 }
 
+// All paid-reader and full-media requests share one DB snapshot. Bind the
+// service-only lookup to the verified session, never to a form-supplied ID.
+async function readEffectiveReaderAccess(userId: string, workId: string) {
+  try {
+    const user = await getCurrentUser();
+    if (!user || user.id !== userId) return null;
+    const { data, error } = await createAdminClient().rpc("artales_read_effective_reader_access", {
+      p_user_id: user.id, p_work_id: workId,
+    });
+    if (error) return null;
+    return parseEffectiveReaderAccess(data, user.id, workId);
+  } catch {
+    return null;
+  }
+}
+
 export async function canReadWorkOnline(
   userId: string | null | undefined,
   workId: string,
 ) {
   if (!userId) return false;
 
-  const [hasDirectEntitlement, hasLibraryMembership] = await Promise.all([
-    hasOnlineReadEntitlement(userId, workId),
-    hasActiveLibraryMembership(userId),
-  ]);
-
-  return hasDirectEntitlement || hasLibraryMembership;
+  const access = await readEffectiveReaderAccess(userId, workId);
+  return Boolean(access && (access.directAccess || access.libraryAccess));
 }
 
 export async function isWorkSavedForUser(userId: string, workId: string) {
@@ -411,10 +401,7 @@ export async function getReaderLibrarySummary(
       .from("reader_library_items")
       .select("item_type", { count: "exact", head: false })
       .eq("user_id", userId),
-    supabase
-      .from("reader_credit_ledger")
-      .select("amount")
-      .eq("user_id", userId),
+    readWalletTotals(userId),
     getWelcomeUnlockStatus(userId),
   ]);
 
@@ -422,11 +409,9 @@ export async function getReaderLibrarySummary(
     console.error("Library entitlement summary failed:", entitlements.error);
   if (libraryItems.error)
     console.error("Library item summary failed:", libraryItems.error);
-  if (credits.error) console.error("Credit summary failed:", credits.error);
 
   const entitlementRows = entitlements.data ?? [];
   const itemRows = libraryItems.data ?? [];
-  const creditRows = credits.data ?? [];
 
   return {
     onlineEntitlements: entitlementRows.filter(
@@ -440,10 +425,9 @@ export async function getReaderLibrarySummary(
     ).length,
     savedItems: itemRows.filter((row) => row.item_type === "saved").length,
     recentItems: itemRows.filter((row) => row.item_type === "recent").length,
-    atCreditBalance: creditRows.reduce(
-      (sum, row) => sum + Number(row.amount ?? 0),
-      0,
-    ),
+    atCreditBalance: credits.creditBalance,
+    atLedgerCreditBalance: credits.ledgerCreditBalance,
+    atHeldCreditBalance: credits.heldCreditBalance,
     welcomeUnlockAvailable: welcome.available,
     welcomeUnlockUsed: welcome.used,
   };
@@ -714,66 +698,15 @@ export async function grantOnlineReadEntitlement(params: {
   grantedByUserId?: string | null;
   note?: string | null;
 }) {
-  const admin = createAdminClient();
-
-  const now = new Date().toISOString();
-
-  const { data: existing, error: loadError } = await admin
-    .from("reader_entitlements")
-    .select("id")
-    .eq("user_id", params.userId)
-    .eq("work_id", params.workId)
-    .eq("entitlement_type", "online_read")
-    .maybeSingle();
-
-  if (loadError) {
-    throw new Error(
-      `Failed to inspect online read entitlement: ${loadError.message}`,
-    );
+  if ((params.source && params.source !== "manual_grant") || !params.grantedByUserId) {
+    throw new Error("Manual grant requires explicit admin actor");
   }
-
-  if (existing?.id) {
-    const { error } = await admin
-      .from("reader_entitlements")
-      .update({
-        source: params.source ?? "manual_grant",
-        granted_by_user_id: params.grantedByUserId ?? null,
-        note: params.note ?? null,
-        is_active: true,
-        updated_at: now,
-      })
-      .eq("id", existing.id);
-
-    if (error) {
-      throw new Error(
-        `Failed to update online read entitlement: ${error.message}`,
-      );
-    }
-
-    return existing.id as string;
-  }
-
-  const { data, error } = await admin
-    .from("reader_entitlements")
-    .insert({
-      user_id: params.userId,
-      work_id: params.workId,
-      entitlement_type: "online_read",
-      source: params.source ?? "manual_grant",
-      granted_by_user_id: params.grantedByUserId ?? null,
-      note: params.note ?? null,
-      is_active: true,
-    })
-    .select("id")
-    .single();
-
-  if (error) {
-    throw new Error(
-      `Failed to grant online read entitlement: ${error.message}`,
-    );
-  }
-
-  return String(data.id);
+  const { data, error } = await createAdminClient().rpc("artales_grant_manual_online_read", {
+    p_actor_id: params.grantedByUserId, p_user_id: params.userId, p_work_id: params.workId,
+    p_note: params.note ?? null,
+  });
+  if (error) throw new Error("Manual grant RPC failed");
+  return readGrantOutcome(data, ["granted", "already_granted"], "entitlement_id");
 }
 
 export async function matchesPublishedWork(slug: string, workId: string) {
@@ -910,13 +843,6 @@ export async function canOpenFullReader(
 ) {
   if (!profile || profile.is_active !== true) return false;
 
-  if (
-    profile.role === "admin" ||
-    profile.role === "editor" ||
-    profile.role === "member"
-  ) {
-    return true;
-  }
-
-  return canReadWorkOnline(profile.id, workId);
+  const access = await readEffectiveReaderAccess(profile.id, workId);
+  return Boolean(access && (access.internalAccess || access.directAccess || access.libraryAccess));
 }

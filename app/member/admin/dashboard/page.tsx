@@ -38,10 +38,10 @@ export default async function AdminDashboardPage({ searchParams }: PageProps) {
     <main className="artales-admin-dashboard">
       <div className="artales-admin-dashboard__header">
         <div>
-          <p className="artales-admin-dashboard__eyebrow">Admin · analytika a účetní přehled</p>
+          <p className="artales-admin-dashboard__eyebrow">Admin · analytika</p>
           <h1>Centrální dashboard</h1>
           <p>
-            Raw eventy zůstávají jako hrubý puls systému. Nad nimi se teď ukazují sessions, prostředí, čtení děl, nákupní zájem a základy budoucích autorských KPI.
+            Nové page views zachycují pouze dobrovolnou analytiku veřejných stránek a knih. Historická data mají jinou metodiku; nelze je přímo srovnávat. Objednávky a nároky vycházejí z provozní evidence.
           </p>
         </div>
         <div className="artales-admin-dashboard__actions">
@@ -53,6 +53,8 @@ export default async function AdminDashboardPage({ searchParams }: PageProps) {
           <Link className="artales-button-secondary" href="/member/admin/payments">
             QR platby
           </Link>
+          <Link className="artales-button-secondary" href="/member/admin/economics">Ekonomika a účetní podklady</Link>
+          <Link className="artales-button-secondary" href="/member/admin/customer-care">Zákaznická péče</Link>
           <Link className="artales-button" href={`/member/admin/dashboard/export?range=${range}`}>
             Stáhnout CSV
           </Link>
@@ -65,14 +67,14 @@ export default async function AdminDashboardPage({ searchParams }: PageProps) {
       </div>
 
       <section className="artales-admin-stat-grid" aria-label="Hlavní metriky">
-        <StatCard label="Raw page views" value={metrics.rawPageViews} note="všechny page eventy" />
+        <StatCard label="Raw page views" value={metrics.rawPageViews} note="historická i nová dobrovolná data" />
         <StatCard label="Unique sessions" value={metrics.uniqueSessions} note="orientační návštěvy" />
-        <StatCard label="Aktivní přihlášení" value={metrics.activeSignedInUsers} note="unikátní user_id" />
+        <StatCard label="Historická přihlášená aktivita" value={metrics.activeSignedInUsers} note="nová analytika účty nespojuje" />
         <StatCard label="Veřejné views" value={metrics.publicViews} />
         <StatCard label="Reader opens" value={metrics.readerOpens} note="otevření readeru" />
-        <StatCard label="Zájem o nákup" value={metrics.purchaseIntents} note="kliknutí na checkout/product CTA" />
+        <StatCard label="Historický zájem o nákup" value={metrics.purchaseIntents} note="pasivní záznam checkoutu vypnut" />
         <StatCard label="Objednávky" value={metrics.ordersTotal} />
-        <StatCard label="Přijato plateb" value={metrics.paymentsReceivedFormatted} note="zatím 0 před checkoutem" />
+        <StatCard label="Objednávky se stavem paid/fulfilled" value={metrics.paidOrders} note="podle vytvoření objednávky; nikoli účetní inkaso" />
       </section>
 
       <section className="artales-admin-dashboard__columns">
@@ -183,7 +185,7 @@ export default async function AdminDashboardPage({ searchParams }: PageProps) {
       <section className="artales-member-panel artales-admin-dashboard__panel artales-admin-dashboard__wide-panel">
         <h2>Interpretace metrik</h2>
         <p>
-          Raw page views jsou hrubý signál aktivity, ne přesný počet čtenářů. Reader opens lépe ukazují čtenářský záměr, ale ne čas strávený čtením. Přesný čas, heartbeat, autor dashboard a provizní KPI patří do další analytické vrstvy.
+          Page views a krátkodobé sessions nejsou počet čtenářů; odmítnuté návštěvy nezachycujeme. Nové account/member/admin/checkout/auth views ani identitu účtu nezaznamenáváme. Staré údaje jsou historické, nikoliv důkaz nového souhlasu. Reader opens nerozlišují plné čtení a ukázku ani čas čtení. Objednávky a finanční evidence zůstávají samostatné.
         </p>
       </section>
     </main>

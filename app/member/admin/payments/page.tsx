@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import { listManualQrAdminOrders } from "@/lib/manualQrAdmin";
+import { correctionReasons, type CorrectionReason } from "@/lib/manualQrEconomicContract";
 import {
   cancelManualQrPaymentAction,
   fulfillManualQrPaymentAction,
-  markManualQrPaymentPaidAction,
+  openManualQrCorrectionAction,
+  retryQrOrderDocumentsAction,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -28,19 +30,37 @@ function normalizeStatus(value: string | string[] | undefined): "active" | "canc
   return "active";
 }
 
+const reasonLabels:Record<CorrectionReason,string>={
+  fraud:"Podvod",customer_withdrawal:"Odstoupení zákazníka",payment_failure:"Selhání platby",admin_error:"Administrativní chyba",
+};
+const reviewLabels:Record<string,string>={
+  withdrawal_policy_review:"Vyhodnotit odstoupení a zákonné podmínky",
+  replacement_payment_or_unwind_review:"Vyřešit náhradní platbu nebo navrácení hodnoty",
+  unproven_payment_or_fulfillment:"Nedoložená platba nebo vyřízení",
+  no_at_emission_to_reverse:"Bez emise AT k odečtení",
+  unproven_emission:"Nedoložená emise AT",
+  allocation_or_consumption_review:"Prověřit čerpání původní emise",
+};
 function getNotice(searchParams: Record<string, string | string[] | undefined>) {
   const success = firstParam(searchParams.success);
   const error = firstParam(searchParams.error);
 
-  if (success === "marked_paid") return { type: "success", text: "Platba byla označena jako zaplacená. Fulfillment můžeš provést samostatně." };
-  if (success === "fulfilled") return { type: "success", text: "Platba byla označena jako zaplacená a nárok byl vyřízen." };
-  if (success === "already_fulfilled") return { type: "success", text: "Objednávka už byla vyřízená, nic se neduplikovalo." };
-  if (success === "cancelled") return { type: "success", text: "Platební pokyn byl stornovaný. Pokud už měl připsaný kredit, systém vložil zápornou korekci." };
-
+  const documents=firstParam(searchParams.documents);
+  if (success === "fulfilled") return { type: "success", text: "Potvrzená platba je vyřízená. Opakování stejného důkazu nevytvoří další kredit."+(documents==="deferred"?" Zpracování dokladů není potvrzené; lze je zopakovat samostatně.":"") };
+  if (documents==="deferred") return {type:"error",text:"Zpracování čekajících dokumentů není potvrzené. Platby ani kredity se touto operací nemění."};
+  if (documents==="checked") return {type:"success",text:"Kontrola a zpracování čekajících dokumentů pro objednávku dokončeno. Starší objednávky bez původních podkladů nevytvářejí nové doklady."};
+  if (success === "internal_corrected") return { type:"success",text:"Interní korekce AT byla zaznamenána. Peněžní refundace nebyla provedena." };
+  if (success === "review_required") return { type:"success",text:"Případ byl založen k individuálnímu posouzení. Doložený nevyčerpaný zbytek sporné emise může být dočasně blokován. Peníze nebyly vráceny." };
+  if (success === "cancelled") return { type: "success", text: "Nezaplacená objednávka byla zrušena. Žádné peníze ani kredity nebyly vráceny." };
+  if (error === "invalid_correction_reason") return {type:"error",text:"Vyber důvod ekonomické korekce."};
+  if (error === "correction_reason_conflict") return {type:"error",text:"Případ již existuje s jiným důvodem. Neměň jeho historii; vyžaduje samostatné posouzení."};
   if (error === "missing_order") return { type: "error", text: "Chybí objednávka." };
-  if (error === "mark_paid_failed") return { type: "error", text: "Platbu se nepodařilo označit jako zaplacenou." };
-  if (error === "fulfillment_failed") return { type: "error", text: "Fulfillment se nepodařilo provést. Zkontroluj typ objednávky a metadata kreditu." };
-  if (error === "cancel_failed") return { type: "error", text: "Platební pokyn se nepodařilo stornovat." };
+  if (error === "invalid_payment_evidence") return { type: "error", text: "Zadej skutečný identifikátor bankovní transakce (nikoli VS nebo číslo objednávky), přijatou částku a měnu a potvrď kontrolu." };
+  if (error === "payment_terms_mismatch") return { type: "error", text: "Částka, měna nebo poskytovatel nesouhlasí s objednávkou. Nevyřízeno." };
+  if (error === "payment_identity_conflict") return { type: "error", text: "Tento platební důkaz je již spojen s jinou transakcí nebo objednávkou." };
+  if (error === "reconciliation_required" || error === "invalid_order_state" || error === "not_pending") return { type: "error", text: "Stav vyžaduje individuální kontrolu. Nelze potvrdit ani stornovat neplatným přechodem." };
+  if (error === "unknown_result") return { type: "error", text: "Výsledek není ověřen. Načti aktuální stav; opakuj pouze stejný důkaz nebo stejný důvod korekce." };
+  if (error) return { type: "error", text: "Operace byla odmítnuta. Zkontroluj stav a oprávnění." };
 
   return null;
 }
@@ -87,7 +107,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
   const page = normalizePage(resolvedSearchParams.page);
   const status = normalizeStatus(resolvedSearchParams.status);
   const pageSize = 25;
-  const { orders, total } = await listManualQrAdminOrders({ page, pageSize, status });
+  const { orders, total, available } = await listManualQrAdminOrders({ page, pageSize, status });
   const totalPages = Math.max(Math.ceil(total / pageSize), 1);
   const pendingCount = orders.filter((order) => order.paymentStatus !== "paid" && order.status !== "fulfilled" && order.status !== "cancelled" && order.status !== "refunded").length;
   const fulfillmentCount = orders.filter((order) => order.paymentStatus === "paid" && order.fulfillmentStatus !== "fulfilled" && order.status !== "fulfilled" && order.status !== "refunded").length;
@@ -99,11 +119,13 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
           <p className="artales-admin-dashboard__eyebrow">Admin · ruční QR platby</p>
           <h1>Platby a fulfillment</h1>
           <p>
-            Tady spáruješ QR platby podle VS. Výchozí pohled skrývá storna, aby se nemíchala do aktivního provozu a budoucích účetních podkladů.
+            Spáruj příchozí bankovní platbu podle VS, ověř skutečný identifikátor transakce, částku a měnu. Potvrzení i připsání proběhnou společně.
           </p>
         </div>
         <div className="artales-admin-dashboard__actions">
           <Link className="artales-button-secondary" href="/member/admin/dashboard">Dashboard</Link>
+          <Link className="artales-button-secondary" href="/member/admin/economics">Ekonomika a účetní podklady</Link>
+          <Link className="artales-button-secondary" href="/member/admin/customer-care">Zákaznická péče</Link>
           <Link className="artales-button-secondary" href="/checkout/credits">Dobití kreditu</Link>
         </div>
       </div>
@@ -114,7 +136,8 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
         </div>
       ) : null}
 
-      <section className="artales-admin-stat-grid" aria-label="Platební stav">
+      {!available ? <p role="alert" className="artales-member-notice artales-member-notice--error">Platební a korekční evidence není úplně dostupná nebo se mezitím změnila. Načti stránku znovu; operace jsou do ověření vypnuté.</p> : null}
+      {available ? <section className="artales-admin-stat-grid" aria-label="Platební stav">
         <article className="artales-admin-stat-card">
           <p>Čeká na platbu</p>
           <strong>{pendingCount}</strong>
@@ -130,14 +153,14 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
           <strong>{total}</strong>
           <span>stránkováno po {pageSize}</span>
         </article>
-      </section>
+      </section> : null}
 
       <section className="artales-member-panel artales-admin-dashboard__panel artales-admin-dashboard__wide-panel">
         <div className="artales-admin-dashboard__section-header artales-admin-payments-header">
           <div>
             <h2>Ruční QR platby</h2>
             <p>
-              U kreditů akce „Zaplaceno + vyřídit“ připíše kredit do ledgeru. Storno vyřízeného kreditu vytvoří zápornou korekci, ne maže historii.
+              Zrušení nezaplacené objednávky, interní korekce AT a skutečná peněžní refundace jsou oddělené. Založení případu může odečíst prokazatelně nečerpanou emisi; sporné případy vyžadují posouzení.
             </p>
           </div>
           <div className="artales-admin-payments-tabs" aria-label="Filtr plateb">
@@ -147,7 +170,9 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
           </div>
         </div>
 
-        {orders.length === 0 ? (
+        {!available ? (
+          <p>Neověřená data nelze bezpečně použít k platbám nebo korekcím.</p>
+        ) : orders.length === 0 ? (
           <p>Zatím tu nejsou žádné QR objednávky pro vybraný filtr.</p>
         ) : (
           <div className="artales-admin-payment-list">
@@ -155,9 +180,9 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
               const isCancelled = order.status === "cancelled" || order.status === "refunded" || Boolean(order.manualCancelledAt || order.userCancelledAt);
               const isFulfilled = order.status === "fulfilled" || order.fulfillmentStatus === "fulfilled";
               const isPaid = order.paymentStatus === "paid" || isFulfilled;
-              const canMarkPaid = !isPaid && !isCancelled;
-              const canFulfill = !isFulfilled && !isCancelled;
-              const canCancel = !isCancelled;
+              const canFulfill = !order.correction && !isFulfilled && !isCancelled && ((order.status === "pending_payment" && order.paymentStatus === "pending") || (order.status === "paid" && order.paymentStatus === "paid"));
+              const canCancel = !order.correction && !isPaid && !isCancelled && order.status === "pending_payment" && order.paymentStatus === "pending";
+              const canCorrect = !order.correction && ["paid","fulfilled","refunded"].includes(order.status) && ["paid","refunded","partially_refunded"].includes(order.paymentStatus);
               const fulfillLabel = order.checkoutKind === "support"
                 ? "Zaplaceno + přijmout podporu"
                 : "Zaplaceno + připsat kredit";
@@ -188,34 +213,53 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
                       <p className="artales-member-card-label">Stav</p>
                       <strong>{getStatusLabel(order.status, order.paymentStatus, order.fulfillmentStatus)}</strong>
                       {order.creditAmount ? <span>{order.creditAmount} kreditů</span> : null}
-                      {order.creditReversedAt ? <span className="artales-admin-payment-card__flag">Kredit odečten korekcí</span> : null}
+                      {order.creditReversedAt ? <span className="artales-admin-payment-card__flag">Historická korekce kreditu</span> : null}
+                      {order.correction ? <span className="artales-admin-payment-card__flag">{order.correction.outcome==="internal_corrected" ? `Interní korekce −${order.correction.reversedAt} AT` : "Případ k posouzení"}</span> : null}
                     </div>
                   </div>
 
+                  {order.correction ? <section className="artales-member-panel">
+                    <h4>Ekonomická korekce</h4>
+                    <p>{reasonLabels[order.correction.reason]} · {formatDate(order.correction.createdAt)}</p>
+                    <p>ID případu: {order.correction.caseId}</p>
+                    {order.correction.emissionId ? <p>Emise: {order.correction.emissionId}</p> : null}
+                    {order.correction.reversalId ? <p>Kompenzační záznam: {order.correction.reversalId}</p> : null}
+                    <p>{order.correction.reviewReason ? reviewLabels[order.correction.reviewReason] : "Interní odečet zaznamenán."}</p>
+                    <p>Peněžní refundace nebyla touto operací provedena. Případ nelze přepsat.</p>
+                    <Link className="artales-button-secondary" href={`/member/admin/payments/corrections/${order.correction.caseId}`}>Detail provenience a posouzení</Link>
+                  </section> : null}
                   <div className="artales-admin-payment-card__actions">
-                    {canMarkPaid ? (
-                      <form action={markManualQrPaymentPaidAction} className="artales-member-inline-form">
-                        <input type="hidden" name="order_id" value={order.id} />
-                        <input name="note" placeholder="Poznámka" />
-                        <button className="artales-button-secondary" type="submit">Označit jako zaplacené</button>
-                      </form>
-                    ) : null}
+                    <form action={retryQrOrderDocumentsAction}>
+                      <input type="hidden" name="order_id" value={order.id}/>
+                      <button className="artales-button-secondary" type="submit">Zpracovat čekající doklady</button>
+                    </form>
                     {canFulfill ? (
                       <form action={fulfillManualQrPaymentAction} className="artales-member-inline-form">
                         <input type="hidden" name="order_id" value={order.id} />
-                        <input name="note" placeholder="Poznámka" />
+                        <label>Identifikátor bankovní transakce <input name="bank_transaction_id" autoComplete="off" maxLength={200} required /></label>
+                        <label>Skutečně přijatá částka <input name="received_amount" inputMode="decimal" placeholder="např. 125,00" required /></label>
+                        <label>Měna <select name="received_currency" defaultValue="" required><option value="" disabled>Vyber skutečnou měnu</option><option value="CZK">CZK</option><option value="EUR">EUR</option></select></label>
+                        <label><input type="checkbox" name="verified" value="yes" required /> Ověřil/a jsem příchozí bankovní transakci, VS, částku a měnu. Identifikátor není VS ani číslo objednávky.</label>
                         <button className="artales-button-primary" type="submit">{fulfillLabel}</button>
                       </form>
                     ) : null}
                     {canCancel ? (
                       <form action={cancelManualQrPaymentAction} className="artales-member-inline-form">
                         <input type="hidden" name="order_id" value={order.id} />
-                        <input name="note" placeholder="Důvod storna" />
-                        <button className="artales-button-secondary artales-button-secondary--danger" type="submit">Stornovat</button>
+                        <label><input type="checkbox" name="unpaid_confirmed" value="yes" required /> Potvrzuji, že objednávka není zaplacena.</label>
+                        <button className="artales-button-secondary artales-button-secondary--danger" type="submit">Zrušit nezaplacenou objednávku</button>
                       </form>
-                    ) : (
-                      <span className="artales-member-muted">Stornováno</span>
-                    )}
+                    ) : null}
+                    {canCorrect ? <form action={openManualQrCorrectionAction} className="artales-member-inline-form">
+                      <input type="hidden" name="order_id" value={order.id} />
+                      <label>Důvod korekce <select name="correction_reason" required defaultValue="">
+                        <option value="" disabled>Vyber důvod</option>
+                        {correctionReasons.map(reason=><option key={reason} value={reason}>{reasonLabels[reason]}</option>)}
+                      </select></label>
+                      <label><input type="checkbox" name="correction_confirmed" value="yes" required /> Potvrzuji založení případu, případný odečet celé prokazatelně nevyčerpané emise nebo dočasnou blokaci jejího doloženého zbytku. Nejde o vrácení peněz.</label>
+                      <button className="artales-button-secondary artales-button-secondary--danger" type="submit">Založit ekonomickou korekci</button>
+                    </form> : null}
+                    {!canFulfill && !canCancel && !canCorrect ? <span className="artales-member-muted">{order.correction ? "Případ již evidován" : "Bez dostupného stavového přechodu"}</span> : null}
                   </div>
                 </article>
               );

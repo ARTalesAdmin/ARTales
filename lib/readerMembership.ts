@@ -1,4 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { readWalletTotals } from "@/lib/walletEconomicServer";
 import { MEMBERSHIP_PRICEBOOK, type MembershipTierCode } from "@/lib/memberPricebook";
 
 export type ActivatableMembershipTierCode = Exclude<MembershipTierCode, "free_reader">;
@@ -9,17 +10,11 @@ export type ReaderMembershipStatus = {
   activeStartsAt: string | null;
   activeExpiresAt: string | null;
   memberUnlockBalance: number;
+  heldMemberUnlocks: number;
+  membershipPauseCount: number;
   creditBalance: number;
-};
-
-type EntitlementRow = {
-  starts_at: string | null;
-  expires_at: string | null;
-  metadata: Record<string, unknown> | null;
-};
-
-type LedgerAmountRow = {
-  amount: number | null;
+  ledgerCreditBalance: number;
+  heldCreditBalance: number;
 };
 
 type ActivationRpcResult = {
@@ -47,46 +42,20 @@ function readPlanFromMetadata(metadata: Record<string, unknown> | null | undefin
 }
 
 export async function getReaderMembershipStatus(userId: string): Promise<ReaderMembershipStatus> {
-  const admin = createAdminClient();
-  const now = new Date().toISOString();
-
-  const [activeMembershipResult, creditResult, unlockResult] = await Promise.all([
-    admin
-      .from("reader_entitlements")
-      .select("starts_at, expires_at, metadata")
-      .eq("user_id", userId)
-      .eq("entitlement_type", "membership_access")
-      .eq("is_active", true)
-      .lte("starts_at", now)
-      .or(`expires_at.is.null,expires_at.gt.${now}`)
-      .order("expires_at", { ascending: false, nullsFirst: false })
-      .limit(1),
-    admin
-      .from("reader_credit_ledger")
-      .select("amount")
-      .eq("user_id", userId),
-    admin
-      .from("reader_member_unlock_ledger")
-      .select("amount")
-      .eq("user_id", userId),
-  ]);
-
-  if (activeMembershipResult.error) console.error("Reader membership load failed:", activeMembershipResult.error);
-  if (creditResult.error) console.error("Reader membership credit balance failed:", creditResult.error);
-  if (unlockResult.error) console.error("Reader member unlock balance failed:", unlockResult.error);
-
-  const active = ((activeMembershipResult.data ?? []) as EntitlementRow[])[0] ?? null;
+  const totals = await readWalletTotals(userId);
+  const active = totals.membership;
   const activeTier = readPlanFromMetadata(active?.metadata);
-  const creditRows = (creditResult.data ?? []) as LedgerAmountRow[];
-  const unlockRows = (unlockResult.data ?? []) as LedgerAmountRow[];
-
   return {
     activeTier,
     activeTierName: getMembershipTierName(activeTier),
     activeStartsAt: active?.starts_at ?? null,
     activeExpiresAt: active?.expires_at ?? null,
-    memberUnlockBalance: unlockRows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
-    creditBalance: creditRows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0),
+    memberUnlockBalance: totals.memberUnlockBalance,
+    heldMemberUnlocks: totals.heldMemberUnlocks,
+    membershipPauseCount: totals.membershipPauseCount,
+    creditBalance: totals.creditBalance,
+    ledgerCreditBalance: totals.ledgerCreditBalance,
+    heldCreditBalance: totals.heldCreditBalance,
   };
 }
 

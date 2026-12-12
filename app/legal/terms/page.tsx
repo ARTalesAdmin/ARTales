@@ -1,5 +1,7 @@
 import Link from "next/link";
 import PublicHeader from "@/components/public/PublicHeader";
+import MerchantDetails from "@/components/public/MerchantDetails";
+import { activeMerchantProfile } from "@/lib/merchantProfile";
 import { getCookieLocale } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +24,7 @@ export default async function TermsPage() {
         <article className="artales-legal-article">
           <p className="artales-public-kicker">ARTales</p>
           <h1>{isCs ? "Podmínky užití" : "Terms of use"}</h1>
+          <MerchantDetails isCs={isCs} />
 
           {isCs ? (
             <>
@@ -44,7 +47,7 @@ export default async function TermsPage() {
               </p>
               <h2>Bez záruky úplnosti</h2>
               <p>
-                ARTales připravuje a zpřístupňuje obsah průběžně. Pokud narazíte na chybu, nejasné metadata nebo problém se zdrojem, napište nám na info@artales.net. Platforma neposkytuje právní, akademickou ani archivní garanci úplnosti.
+                ARTales připravuje a zpřístupňuje obsah průběžně. Pokud narazíte na chybu, nejasné metadata nebo problém se zdrojem, napište nám na <a href={`mailto:${activeMerchantProfile.email}`}>{activeMerchantProfile.email}</a>. Platforma neposkytuje právní, akademickou ani archivní garanci úplnosti.
               </p>
             </>
           ) : (
@@ -67,7 +70,7 @@ export default async function TermsPage() {
               </p>
               <h2>No completeness guarantee</h2>
               <p>
-                ARTales prepares and publishes content continuously. If you notice an error, unclear metadata or a source issue, write to info@artales.net. The platform does not provide legal, academic or archival guarantees of completeness.
+                ARTales prepares and publishes content continuously. If you notice an error, unclear metadata or a source issue, write to <a href={`mailto:${activeMerchantProfile.email}`}>{activeMerchantProfile.email}</a>. The platform does not provide legal, academic or archival guarantees of completeness.
               </p>
             </>
           )}

@@ -1,0 +1,90 @@
+-- Disposable only; real stored documents, synthetic mail bodies and contact.
+do $$
+begin
+ if has_table_privilege('authenticated','artales_legal_private.qr_communication_email_envelopes','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+ or has_table_privilege('anon','artales_legal_private.qr_communication_email_envelopes','SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
+ or has_table_privilege('service_role','artales_legal_private.qr_communication_email_envelopes','UPDATE,DELETE,TRUNCATE')
+ or has_column_privilege('service_role','artales_legal_private.qr_communication_email_envelopes','pinned_at','INSERT')
+ or has_function_privilege('authenticated','public.artales_read_pinned_qr_document_email(uuid)','execute')
+ or has_function_privilege('anon','public.artales_pin_qr_document_email(uuid,uuid,uuid,text,text,text,timestamptz,timestamptz)','execute')
+ or has_function_privilege('authenticated','public.artales_pin_qr_document_email(uuid,uuid,uuid,text,text,text,timestamptz,timestamptz)','execute')
+ or not has_function_privilege('service_role','public.artales_pin_qr_document_email(uuid,uuid,uuid,text,text,text,timestamptz,timestamptz)','execute')
+ or has_function_privilege('service_role','artales_legal_private.guard_qr_email_envelope()','execute')
+ or exists(select 1 from artales_legal_private.qr_communication_email_envelopes)
+ then raise exception 'Email envelope ACL or backfill mismatch'; end if;
+end $$;
+begin;
+update public.profiles set email='ci-document-recipient@example.invalid'
+ where id='c1000000-0000-4000-8000-000000000002';
+set local role service_role;
+do $$
+declare j artales_legal_private.qr_communication_email_jobs%rowtype;
+ q artales_legal_private.qr_communication_queue%rowtype; d artales_legal_private.qr_communication_documents%rowtype;
+ body jsonb; payload text; digest text; altered text; a jsonb; readback jsonb;
+ observed timestamptz; confirmed timestamptz; historical uuid;
+begin
+ for j in select * from artales_legal_private.qr_communication_email_jobs loop
+   select * into strict q from artales_legal_private.qr_communication_queue where id=j.queue_id;
+   select * into strict d from artales_legal_private.qr_communication_documents where queue_id=j.queue_id;
+   observed:=clock_timestamp(); confirmed:=observed-interval '1 day';
+   body:=jsonb_build_object('from','ARTales <notifications@artales.net>','to',jsonb_build_array('ci-document-recipient@example.invalid'),
+      'reply_to','info@artales.net','subject',case when q.locale='cs' and q.kind='seller_acceptance' then 'ARTales – potvrzení přijetí objednávky'
+         when q.locale='cs' then 'ARTales – potvrzení ověřené platby'
+         when q.kind='seller_acceptance' then 'ARTales – order acceptance confirmation' else 'ARTales – verified payment confirmation' end,
+      'text','CI only – text','html','<p>CI only</p>','attachments',jsonb_build_array(jsonb_build_object(
+        'filename','ARTales-order-'||q.order_id||case q.kind when 'seller_acceptance' then '-seller-acceptance-v1.txt' else '-payment-receipt-v1.txt' end,
+        'content',replace(encode(d.content_utf8,'base64'),chr(10),''))));
+   payload:='  '||body::text||chr(10); digest:=encode(sha256(convert_to(payload,'UTF8')),'hex');
+   if public.artales_read_pinned_qr_document_email(j.queue_id) is not null
+   or public.artales_pin_qr_document_email(j.queue_id,q.order_id,q.order_id,j.document_sha256,payload,digest,confirmed,observed)->>'code' is distinct from 'job_mismatch'
+   or public.artales_pin_qr_document_email(j.queue_id,q.order_id,q.recipient_user_id,j.document_sha256,payload,repeat('0',64),confirmed,observed)->>'code' is distinct from 'invalid_envelope'
+   then raise exception 'Email pin identity/digest mismatch'; end if;
+   foreach altered in array array[
+      jsonb_set(body,'{to}',jsonb_build_array('other@example.invalid'))::text,
+      jsonb_set(body,'{to}',jsonb_build_array('ci-document-recipient@example.invalid','other@example.invalid'))::text,
+      jsonb_set(body,'{attachments,0,content}',to_jsonb('YQ=='::text))::text,
+      (body||jsonb_build_object('bcc','other@example.invalid'))::text,
+      jsonb_set(body,'{from}',to_jsonb('Other <other@example.invalid>'::text))::text,
+      'not JSON',
+      '{"to":["other@example.invalid"],'||substring(body::text from 2)
+   ] loop
+     if public.artales_pin_qr_document_email(j.queue_id,q.order_id,q.recipient_user_id,j.document_sha256,
+       altered,encode(sha256(convert_to(altered,'UTF8')),'hex'),confirmed,observed)->>'code' is distinct from 'invalid_envelope'
+     then raise exception 'Invalid email envelope accepted'; end if;
+   end loop;
+   a:=public.artales_pin_qr_document_email(j.queue_id,q.order_id,q.recipient_user_id,j.document_sha256,payload,digest,confirmed,observed);
+   if a->>'code' is distinct from 'email_envelope_pinned' or a->>'payload_sha256' is distinct from digest
+   or public.artales_pin_qr_document_email(j.queue_id,q.order_id,q.recipient_user_id,j.document_sha256,payload,digest,confirmed,clock_timestamp()) is distinct from a
+   then raise exception 'Email envelope pin or replay mismatch'; end if;
+   altered:=payload||' ';
+   if public.artales_pin_qr_document_email(j.queue_id,q.order_id,q.recipient_user_id,j.document_sha256,
+       altered,encode(sha256(convert_to(altered,'UTF8')),'hex'),confirmed,observed)->>'code' is distinct from 'envelope_conflict'
+   or public.artales_pin_qr_document_email(j.queue_id,q.order_id,q.recipient_user_id,j.document_sha256,payload,digest,confirmed-interval '1 second',observed)->>'code' is distinct from 'envelope_conflict'
+   then raise exception 'Email envelope identity rewritten'; end if;
+   readback:=public.artales_read_pinned_qr_document_email(j.queue_id);
+   if readback->>'payload_json' is distinct from payload or readback->>'payload_sha256' is distinct from digest
+     or readback->>'queue_id' is distinct from j.queue_id::text or readback->>'recipient_user_id' is distinct from j.recipient_user_id::text
+     or readback->>'document_sha256' is distinct from j.document_sha256 or readback->>'order_id' is distinct from q.order_id::text
+     or readback->>'idempotency_key' is distinct from 'qr-document-email/v1/'||j.queue_id
+     or readback->>'pinned_at' is distinct from a->>'pinned_at'
+     or (readback->>'contact_observed_at')::timestamptz is distinct from observed
+     or readback ?| array['sent_at','delivered_at','provider_message_id']
+   then raise exception 'Pinned email readback mismatch'; end if;
+ end loop;
+ if (select count(*) from artales_legal_private.qr_communication_email_envelopes)<>4
+ then raise exception 'Email envelope cardinality'; end if;
+ select d0.queue_id into strict historical from artales_legal_private.qr_communication_documents d0
+ where not exists(select 1 from artales_legal_private.qr_communication_email_jobs j0 where j0.queue_id=d0.queue_id)
+ order by d0.materialized_at,d0.queue_id limit 1;
+ if public.artales_read_pinned_qr_document_email(historical) is not null then raise exception 'Historical envelope fabricated'; end if;
+end $$;
+reset role;
+do $$
+begin
+ begin
+   update artales_legal_private.qr_communication_email_envelopes set contact_observed_at=clock_timestamp();
+   raise exception 'Expected immutable envelope';
+ exception when check_violation then if sqlerrm<>'Legal evidence is append-only' then raise; end if; end;
+ raise notice 'PASS: four exact pinned email envelopes, private ACL, wrong contact/attachment/digest denied, immutable replay and conflict';
+end $$;
+rollback;

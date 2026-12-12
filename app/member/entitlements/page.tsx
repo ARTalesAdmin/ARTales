@@ -23,6 +23,8 @@ function getNotice(searchParams: Record<string, string | string[] | undefined>) 
   const error = firstParam(searchParams.error);
 
   if (success === "request_created") return { type: "success", text: "Doporučení bylo uloženo a čeká na schválení adminem." };
+  if (success === "grant_preserved") return { type: "success", text: "Čtenář již má platný přímý přístup. Původní oprávnění zůstalo beze změny." };
+  if (success === "request_approved_preserved") return { type: "success", text: "Doporučení bylo schváleno. Existující přímý přístup zůstal beze změny." };
   if (success === "grant_created") return { type: "success", text: "Online přístup byl čtenáři přidělen." };
   if (success === "request_approved") return { type: "success", text: "Doporučení bylo schváleno a přístup přidělen." };
   if (success === "request_rejected") return { type: "success", text: "Doporučení bylo zamítnuto." };

@@ -58,13 +58,68 @@ test("account mutations retain the active profile guard before privileged work",
 });
 test("payment service entry points retain active identity before service access", () => {
   const source = read("lib/manualQrPayments.ts");
-  for (const name of ["createManualQrOrder", "reportManualQrPaymentSent", "cancelManualQrOrderForUser"]) {
-    const body = source.split(`export async function ${name}(`)[1]?.split("export async function ")[0];
-    assert.ok(body, name);
-    assert.match(body, /await getCurrentProfile\(\)/);
-    assert.match(body, /!user \|\| !isActiveProfile\(user\)/);
-    assert.ok(body.indexOf("!isActiveProfile(user)") < body.indexOf("createAdminClient()"), name);
+  // QR checkout now uses an owned, reviewed offer, not the removed direct
+  // order creator. Keep the identity fence on every replacement entry point.
+  const pending = source.split("async function userQrPendingAction(")[1]?.split("export async function ")[0];
+  assert.ok(pending);
+  assert.match(pending, /await getCurrentProfile\(\)/);
+  assert.match(pending, /!user \|\| !isActiveProfile\(user\)/);
+  assert.ok(pending.indexOf("createAdminClient()") >= 0);
+  assert.ok(pending.indexOf("!isActiveProfile(user)") < pending.indexOf("createAdminClient()"));
+  assert.match(pending, /p_actor_id:\s*user\.id/);
+  assert.match(pending, /\.rpc\("artales_manual_qr_pending_action"/);
+  assert.doesNotMatch(source,/artales_create_manual_qr_order|export async function createManualQrOrder/);
+  const checkout=read("lib/qrContractCheckoutServer.ts");
+  assert.match(checkout,/import "server-only"/);
+  const account=checkout.split("async function activeAccount(")[1]?.split("async function readForActor(")[0];
+  const ownRead=checkout.split("async function readForActor(")[1]?.split("export async function ")[0];
+  assert.ok(account && ownRead);
+  assert.match(account,/await getCurrentProfile\(\)/);
+  assert.match(account,/profile && isActiveProfile\(profile\) && isProfileComplete\(profile\)\?profile:null/);
+  assert.doesNotMatch(account,/createAdminClient\(/);
+  assert.match(ownRead,/\.rpc\("artales_read_own_qr_contract_review"/);
+  assert.match(ownRead,/p_user_id:actorId/);
+  assert.doesNotMatch(checkout,/export async function (activeAccount|readForActor)/);
+  for (const [name,rpc] of [["prepareQrContractReview","artales_prepare_qr_contract_review"],
+      ["confirmQrContractReview","artales_confirm_qr_contract_review"]] as const) {
+    const body=checkout.split("export async function "+name+"(")[1]?.split("export async function ")[0];
+    assert.ok(body,name);
+    assert.match(body,/const actor=await activeAccount\(\);/);
+    assert.match(body,/if \(!actor\) return \{ok:false,reason:"not_authenticated"\}/);
+    assert.match(body,/p_user_id:actor\.id/);
+    assert.ok(body.includes('.rpc("'+rpc+'"'),name);
+    assert.ok(body.indexOf("if (!actor)")<body.indexOf("createAdminClient()"),name);
+    if (name==="confirmQrContractReview") {
+      assert.match(body,/await readForActor\(actor\.id,input\.reviewId\)/);
+      assert.ok(body.indexOf("if (!actor)")<body.indexOf("await readForActor"),name);
+    }
   }
+  const readReview=checkout.split("export async function readQrContractReview(")[1]?.split("export async function ")[0];
+  assert.ok(readReview);
+  assert.match(readReview,/const actor=await activeAccount\(\);/);
+  assert.match(readReview,/return actor\?readForActor\(actor\.id,reviewId\):\{ok:false,reason:"not_authenticated"\}/);
+  const acknowledgement=read("lib/qrOrderAcknowledgementServer.ts");
+  assert.match(acknowledgement,/import "server-only"/);
+  assert.match(acknowledgement,/const actor=await getCurrentProfile\(\)/);
+  assert.match(acknowledgement,/if \(!actor\) return \{ok:false,reason:"not_authenticated"\}/);
+  assert.match(acknowledgement,/if \(!isActiveProfile\(actor\)\) return \{ok:false,reason:"inactive_account"\}/);
+  assert.ok(acknowledgement.indexOf("if (!isActiveProfile(actor))")<acknowledgement.indexOf("createAdminClient()"));
+  assert.match(acknowledgement,/\.rpc\("artales_read_own_qr_contract_evidence"/);
+  assert.match(acknowledgement,/p_user_id:actor\.id/);
+  const documents=read("lib/qrOrderDocumentsServer.ts");
+  assert.match(documents,/import "server-only"/);
+  assert.match(documents,/const actor=await getCurrentProfile\(\)/);
+  assert.match(documents,/if\(!actor\)return \{ok:false,reason:"not_authenticated"\}/);
+  assert.match(documents,/if\(!isActiveProfile\(actor\)\)return \{ok:false,reason:"inactive_account"\}/);
+  assert.ok(documents.indexOf("if(!isActiveProfile(actor))")<documents.indexOf("createAdminClient()"));
+  assert.match(documents,/p_user_id:actor\.id,p_order_id:canonicalOrderId/);
+  assert.doesNotMatch(documents,/export async function readOwnQrDocument/);
+  const report=source.split("export async function reportManualQrPaymentSent(")[1]?.split("export async function ")[0];
+  const cancel=source.split("export async function cancelManualQrOrderForUser(")[1]?.split("export async function ")[0];
+  assert.ok(report && cancel);
+  assert.match(report, /return userQrPendingAction\(orderId,"user_report"\)/);
+  assert.match(cancel, /return userQrPendingAction\(orderId,"user_cancel"\)/);
+  assert.doesNotMatch(report+cancel,/createAdminClient\(\)/);
 });
 test("notes and QR handlers retain account checks; signout and public locale remain available", () => {
   const notes = read("app/api/reader/notes/route.ts");
@@ -75,7 +130,13 @@ test("notes and QR handlers retain account checks; signout and public locale rem
   }
   const qr = read("app/api/payments/qr/[orderId]/route.ts");
   assert.ok(qr.indexOf("!isActiveProfile(user)") >= 0);
-  assert.ok(qr.indexOf("!isActiveProfile(user)") < qr.indexOf("createAdminClient()"));
+  assert.ok(qr.indexOf("getManualQrOrderSummary(user.id,orderId)") >= 0);
+  assert.ok(qr.indexOf("!isActiveProfile(user)") < qr.indexOf("getManualQrOrderSummary(user.id,orderId)"));
+  assert.doesNotMatch(qr,/createAdminClient\(\)/);
+  const summary=read("lib/manualQrPayments.ts").split("export async function getManualQrOrderSummary(")[1]?.split("async function userQrPendingAction(")[0];
+  assert.ok(summary);
+  assert.match(summary,/\.eq\("user_id", userId\)/);
+  assert.match(summary,/\.eq\("provider", "manual_qr"\)/);
   const locale = read("lib/i18n/actions.ts");
   assert.match(locale, /if \(profile && isActiveProfile\(profile\)\)/);
   assert.ok(locale.indexOf("cookieStore.set(") < locale.indexOf("if (profile && isActiveProfile(profile))"));

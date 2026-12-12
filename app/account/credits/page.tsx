@@ -143,11 +143,9 @@ function PaymentCard({
         </div>
       </dl>
 
-      {isActive ? (
-        <Link className="artales-button-secondary" href={`/checkout/qr?order=${encodeURIComponent(payment.id)}`}>
-          {dictionary.openPaymentInstruction}
-        </Link>
-      ) : null}
+      <Link className="artales-button-secondary" href={`/checkout/qr?order=${encodeURIComponent(payment.id)}`}>
+        {isActive ? dictionary.openPaymentInstruction : (locale==="cs"?"Detail objednávky a dokumenty":"Order details and documents")}
+      </Link>
     </article>
   );
 }
@@ -274,6 +272,9 @@ export default async function AccountCreditsPage({ searchParams }: PageProps) {
         <div>
           <p className="artales-account-card__label">{dictionary.balanceLabel}</p>
           <h2>{commerce.creditBalance} {dictionary.creditUnit}</h2>
+          {commerce.heldCreditBalance > 0 ? <p>{locale === "cs"
+            ? `Z ${commerce.ledgerCreditBalance} AT je ${commerce.heldCreditBalance} AT dočasně nedostupných kvůli prověřované platbě.`
+            : `Of your ${commerce.ledgerCreditBalance} AT, ${commerce.heldCreditBalance} AT is temporarily unavailable while we check a payment.`}</p> : null}
           <p>{dictionary.balanceText}</p>
         </div>
         <div className="artales-credit-hero__actions">

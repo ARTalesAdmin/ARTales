@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { qrRetrySelection } from "@/lib/manualQrEconomicContract";
 import Link from "next/link";
 import PublicHeader from "@/components/public/PublicHeader";
 import { requireCompletedAccountProfile } from "@/lib/account";
@@ -9,12 +10,12 @@ import {
   getManualQrCountries,
 } from "@/lib/manualQrPayments";
 import SubmitOnceButton from "@/components/checkout/SubmitOnceButton";
-import { createSupportOrder } from "./actions";
+import { prepareSupportReview } from "./actions";
 
 export const dynamic = "force-dynamic";
 
 type PageProps = {
-  searchParams?: Promise<{ error?: string }>;
+  searchParams?: Promise<{ error?: string; retry?: string; package?: string; country?: string }>;
 };
 
 const copy = {
@@ -28,12 +29,12 @@ const copy = {
     noFulfillmentText:
       "Přímá podpora pomáhá financovat ediční práci, obálky, čtečku a další vrstvy ARTales. Po potvrzení se započítá do mecenášské stopy účtu stejně jako darovaný kredit.",
     country: "Země podporovatele",
-    submit: "Vytvořit QR pokyn",
-    submitPending: "Připravuji QR pokyn…",
+    submit: "Pokračovat k rekapitulaci",
+    submitPending: "Připravuji nabídku…",
     credit: "Raději dobít kredit",
     library: "Moje knihovna",
     supportLabel: "Přímá podpora",
-    priceNote: "Pro Česko se platba na další stránce převede do CZK QR platby.",
+    priceNote: "Přesnou cenu podle země uvidíte v rekapitulaci. Výběr balíčku vás ještě nezavazuje k platbě.",
     errors: {
       invalid_package: "Vybraný příspěvek se nepodařilo načíst.",
       unsupported_country: "QR platby jsou teď dostupné pro podporované země v rámci EHP.",
@@ -50,12 +51,12 @@ const copy = {
     noFulfillmentText:
       "Direct support helps fund editorial work, covers, reader development and the next ARTales layers. Once confirmed, it counts toward the account patronage trail just like gifted credit.",
     country: "Supporter country",
-    submit: "Create QR instruction",
-    submitPending: "Preparing QR instruction…",
+    submit: "Continue to review",
+    submitPending: "Preparing your offer…",
     credit: "Top up credit instead",
     library: "My library",
     supportLabel: "Direct support",
-    priceNote: "For Czechia, the next page converts the payment into a CZK Czech QR payment.",
+    priceNote: "Review the exact price for your country before confirming. Selecting a package is not a payment obligation.",
     errors: {
       invalid_package: "The selected support amount could not be loaded.",
       unsupported_country: "QR payments are currently available for supported countries within the EEA.",
@@ -75,8 +76,15 @@ function getCheckoutError(error: string | undefined, locale: "cs" | "en") {
     case "order_failed":
     case "item_failed":
       return t.fallback;
+    case "documents_unavailable":
+      return locale === "cs" ? "Nové objednávky nyní nelze potvrdit. Smluvní dokumentace není dostupná." : "New orders cannot be confirmed at present. Contract documents are unavailable.";
+    case "stale_review":
+    case "request_conflict":
+      return locale === "cs" ? "Nabídka se změnila nebo vypršela. Zvolte balíček znovu." : "The offer has changed or expired. Select a package again.";
+    case "unknown_result":
+      return locale === "cs" ? "Výsledek přípravy nabídky není ověřen. Zopakujte stejný balíček a zemi." : "The review result is unconfirmed. Retry the same package and country." ;
     default:
-      return null;
+      return error ? t.fallback : null;
   }
 }
 
@@ -90,6 +98,7 @@ export default async function SupportArtalesPage({ searchParams }: PageProps) {
   const countries = getManualQrCountries(locale);
   const params = (await searchParams) ?? {};
   const error = getCheckoutError(params.error, locale);
+  const retry = params.error === "unknown_result" ? qrRetrySelection(params) : null;
 
   return (
     <div className="artales-public-shell">
@@ -116,12 +125,12 @@ export default async function SupportArtalesPage({ searchParams }: PageProps) {
               <p>{item.description}</p>
               <strong>{formatManualPaymentAmount(item.amountCents, "EUR")}</strong>
               <p className="artales-member-muted">{t.priceNote}</p>
-              <form action={createSupportOrder} className="artales-credit-package-card__form">
+              <form action={prepareSupportReview} className="artales-credit-package-card__form">
                 <input type="hidden" name="package_code" value={item.code} />
-                <input type="hidden" name="submission_key" value={`${item.code}-${randomUUID()}`} />
+                <input type="hidden" name="submission_key" value={retry?.packageCode === item.code ? retry.key : `${item.code}-${randomUUID()}`} />
                 <label>
                   {t.country}
-                  <select name="billing_country" defaultValue="CZ" required>
+                  <select name="billing_country" defaultValue={retry?.packageCode === item.code && countries.some(c => c.code === retry.country) ? retry.country : "CZ"} required>
                     {countries.map((country) => (
                       <option key={country.code} value={country.code}>{country.label}</option>
                     ))}

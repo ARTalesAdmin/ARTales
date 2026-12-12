@@ -36,8 +36,7 @@ export default async function PrivacyPage() {
               </p>
               <h2>Analytika a provoz</h2>
               <p>
-                Platforma může zaznamenávat technické události, návštěvy stránek a chyby, aby bylo možné zlepšovat výkon,
-                čitelnost a stabilitu služby.
+                Technické údaje používáme pro funkčnost a bezpečnost. Volitelnou analytiku veřejných stránek a knih spouštíme pouze s vaším souhlasem. Nové analytické záznamy neobsahují identifikátor účtu, referrer ani user-agent. Svou volbu můžete kdykoliv změnit v <a href="#artales-analytics-preferences">nastavení soukromí</a>.
               </p>
               <h2>Prodej dat</h2>
               <p>
@@ -61,8 +60,7 @@ export default async function PrivacyPage() {
               </p>
               <h2>Analytics and operation</h2>
               <p>
-                The platform may record technical events, page visits and errors to improve performance, readability and
-                service stability.
+                We use technical data for functionality and security. Optional analytics of public pages and books starts only with your consent. New analytics records do not contain your account ID, referrer or user-agent. You can change your choice at any time in <a href="#artales-analytics-preferences">privacy preferences</a>.
               </p>
               <h2>Data sale</h2>
               <p>

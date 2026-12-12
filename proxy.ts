@@ -5,6 +5,8 @@ export async function proxy(request: NextRequest) {
   // Public catalogue delivery is intentionally session-independent and cacheable.
   // Do not refresh cookies or attach a user-dependent Set-Cookie response.
   if (request.nextUrl.pathname==="/api/media/catalogue") return NextResponse.next()
+  // Optional analytics has its own origin/preference boundary, no auth identity.
+  if (request.nextUrl.pathname==="/api/analytics/consent" || request.nextUrl.pathname==="/api/analytics/page-view") return NextResponse.next()
   return await updateSession(request)
 }
 

@@ -6,11 +6,70 @@ on:
       - 'tests/db/artalesEconomicRpc*'
       - 'lib/entitlements.ts'
       - 'lib/readerMembership.ts'
+      - 'lib/readerCommerce.ts'
+      - 'lib/walletEconomic*.ts'
+      - 'lib/correctionEconomic*.ts'
+      - 'lib/inbox*.ts'
+      - 'lib/customerCare*.ts'
+      - 'lib/reconciliation*.ts'
+      - 'lib/membershipPauseContract.ts'
+      - 'tests/membershipPauseContract.test.ts'
+      - 'tests/reconciliationContract.test.ts'
+      - 'tests/customerCareContract.test.ts'
+      - 'app/member/admin/customer-care/**'
+      - 'app/member/admin/dashboard/page.tsx'
+      - 'tests/inboxContract.test.ts'
+      - 'app/account/inbox/**'
+      - 'components/account/AccountNav.tsx'
+      - 'components/account/InboxUnreadCount.tsx'
+      - 'components/public/PublicHeader.tsx'
+      - 'tests/correctionEconomicContract.test.ts'
+      - 'app/account/library/**'
+      - 'tests/walletEconomicContract.test.ts'
+      - 'app/member/entitlements/**'
       - 'lib/memberPricebook.ts'
+      - 'lib/merchantProfile.ts'
+      - 'components/public/MerchantDetails.tsx'
+      - 'app/legal/contact/page.tsx'
+      - 'app/legal/terms/page.tsx'
+      - 'tests/merchantProfile.test.ts'
+      - 'lib/legalDocument*.ts'
+      - 'tests/legalDocumentRegistry.test.ts'
+      - 'lib/analytics*.ts'
+      - 'tests/analyticsConsent.test.ts'
+      - 'app/api/analytics/**'
+      - 'components/analytics/**'
+      - 'app/analytics-privacy.css'
+      - 'app/layout.tsx'
+      - 'app/legal/privacy/page.tsx'
+      - 'proxy.ts'
+      - 'docs/ARTALES_C3_*_V1_DRAFT_20261209.md'
       - 'app/account/credits/**'
       - 'app/account/membership/**'
       - 'app/account/unlock/**'
       - 'lib/economicRequest.ts'
+      - 'lib/economicReporting.ts'
+      - 'lib/economicReportingServer.ts'
+      - 'lib/manualQrEconomicContract.ts'
+      - 'lib/manualQrAdmin.ts'
+      - 'lib/manualQrPayments.ts'
+      - 'lib/qrContractCheckout*.ts'
+      - 'tests/qrContractCheckout.test.ts'
+      - 'lib/qrOrderAcknowledgement*.ts'
+      - 'tests/qrOrderAcknowledgement.test.ts'
+      - 'lib/qrOrderDocuments*.ts'
+      - 'lib/qrCommunication*.ts'
+      - 'tests/qrOrderDocuments.test.ts'
+      - 'tests/activeAccountBoundary.test.ts'
+      - 'components/checkout/SubmitOnceButton.tsx'
+      - 'tests/manualQrEconomicContract.test.ts'
+      - 'app/checkout/**'
+      - 'app/api/payments/qr/**'
+      - 'tests/economicReporting.test.ts'
+      - 'app/member/admin/economics/**'
+      - 'app/member/admin/dashboard/**'
+      - 'app/member/admin/payments/**'
+      - 'lib/purchases.ts'
       - 'tests/economicRequest.test.ts'
       - 'app/account/credit-unlock/**'
       - 'supabase/migrations/**'
@@ -39,6 +98,11 @@ jobs:
           persist-credentials: false
       - name: Install client
         run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
       - name: Test exact canonical migration in disposable PostgreSQL
         env:
           PGHOST: 127.0.0.1
@@ -62,6 +126,154 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcRollbackVerification.sql
           bash tests/db/artalesEconomicRpcConcurrency.sh
           sha256sum "$migration" "$integrity"
+          # Candidate only; never loaded by production migration workflows.
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aVerification.sql
+          bash tests/db/artalesEconomicRpcC1aConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC1aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aCheckoutFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1aCheckoutCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aCheckoutVerification.sql
+          bash tests/db/artalesEconomicRpcC1aCheckoutConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC1aCheckoutCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcReportingCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcReportingVerification.sql
+          sha256sum tests/db/artalesEconomicRpcReportingCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1bVerification.sql
+          bash tests/db/artalesEconomicRpcC1bConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC1bCandidate.sql
+          # Negative historical balance must abort the complete C2 cutover.
+          if psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2aCandidate.sql > /tmp/artales-c2-reject.log 2>&1; then
+            echo 'C2 accepted a negative historical balance'; exit 1
+          fi
+          grep -F 'C2 cutover requires nonnegative historical AT balances' /tmp/artales-c2-reject.log
+          test "$(psql -X -Atq -c "select count(*) from pg_namespace where nspname='artales_economic_private'")" = 0
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2aFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2aVerification.sql
+          bash tests/db/artalesEconomicRpcC2aConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2bFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2bVerification.sql
+          bash tests/db/artalesEconomicRpcC2bConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2cFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2cCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2cVerification.sql
+          bash tests/db/artalesEconomicRpcC2cConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2cCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2d1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2d1Verification.sql
+          bash tests/db/artalesEconomicRpcC2d1Concurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2d1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2d2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2d2Verification.sql
+          bash tests/db/artalesEconomicRpcC2d2Concurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2d2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4aFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC4aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4aVerification.sql
+          sha256sum tests/db/artalesEconomicRpcC4aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4b1Fixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC4b1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4b1Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC4b1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC4b2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4b2Verification.sql
+          bash tests/db/artalesEconomicRpcC4b2Concurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC4b2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e1aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e1aVerification.sql
+          sha256sum tests/db/artalesEconomicRpcC2e1aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e1b1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e1b1Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC2e1b1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e1b2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e1b2Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC2e1b2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e2aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e2aVerification.sql
+          sha256sum tests/db/artalesEconomicRpcC2e2aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e2bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e2bVerification.sql
+          bash tests/db/artalesEconomicRpcC2e2bConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2e2bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e3aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e3aVerification.sql
+          sha256sum tests/db/artalesEconomicRpcC2e3aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e3bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e3bVerification.sql
+          sha256sum tests/db/artalesEconomicRpcC2e3bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e3c1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e3c1Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC2e3c1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e3c2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e3c2Verification.sql
+          bash tests/db/artalesEconomicRpcC2e3c2Concurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2e3c2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2e3dCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e3dVerification.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2e3dEdgeVerification.sql
+          bash tests/db/artalesEconomicRpcC2e3dConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2e3dCandidate.sql
+          # Isolated C3 contract evidence; no release or canonical migration.
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a4c1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a4c1Verification.sql
+          bash tests/db/artalesEconomicRpcC3a4c1Concurrency.sh
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a4c1EdgeVerification.sql
+          sha256sum tests/db/artalesEconomicRpcC3a4c1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5aVerification.sql
+          sha256sum tests/db/artalesEconomicRpcC3a5aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b2Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC3a5b2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b3Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b3Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC3a5b3Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b4Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b4Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC3a5b4Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b4bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b4bVerification.sql
+          bash tests/db/artalesEconomicRpcC3a5b4bConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC3a5b4bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b4c2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b4c2Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC3a5b4c2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b43Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b43Preparation.sql
+          sha256sum tests/db/artalesEconomicRpcC3a5b43Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b44Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b44Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC3a5b44Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC4c1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4c1Preparation.sql
+          sha256sum tests/db/artalesEconomicRpcC4c1Candidate.sql
+      - name: Verify actual rendered QR documents against disposable PG17
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGDATABASE: postgres
+          PGUSER: postgres
+          PGPASSWORD: ci-root-only
+          ARTALES_CI_QR_RENDER: '1'
+        run: |
+          set -euo pipefail
+          [[ "$CI" == true && "$PGHOST" == 127.0.0.1 && "$PGDATABASE" == postgres ]]
+          mkdir -p .ci-qr-materialization
+          psql -X -qAt -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b4c3Export.sql > .ci-qr-materialization/sources.json
+          npx tsx tests/db/artalesEconomicRpcC3a5b4c3Integration.ts prepare
+          psql -X -qAt -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b4c3Store.sql > .ci-qr-materialization/stored.json
+          npx tsx tests/db/artalesEconomicRpcC3a5b4c3Integration.ts verify
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b43Verification.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4c1Verification.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC4c3Candidate.sql
+          sha256sum tests/db/artalesEconomicRpcC4c3Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4c3Verification.sql
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true
@@ -80,7 +292,52 @@ jobs:
       - run: npx tsc --noEmit
       - name: Scoped lint
         run: npx eslint lib/economicRequest.ts lib/readerMembership.ts lib/entitlements.ts app/account/credits/actions.ts app/account/credits/page.tsx app/account/membership/actions.ts app/account/membership/page.tsx 'app/account/credit-unlock/[slug]/actions.ts' 'app/account/unlock/[slug]/actions.ts'
-      - run: npx tsx --test tests/economicRequest.test.ts
+      - name: C2c wallet and entitlement adapters lint
+        run: npx eslint lib/walletEconomicContract.ts lib/walletEconomicServer.ts lib/readerCommerce.ts app/member/entitlements/actions.ts app/member/entitlements/page.tsx tests/walletEconomicContract.test.ts
+      - name: C2d correction dossier lint
+        run: npx eslint lib/correctionEconomicContract.ts lib/correctionEconomicServer.ts tests/correctionEconomicContract.test.ts 'app/member/admin/payments/corrections/[caseId]/actions.ts' 'app/member/admin/payments/corrections/[caseId]/page.tsx' app/account/library/page.tsx
+      - name: C4a Inbox lint
+        run: npx eslint lib/inboxContract.ts lib/inboxServer.ts components/account/InboxUnreadCount.tsx components/account/AccountNav.tsx components/public/PublicHeader.tsx app/account/inbox/actions.ts app/account/inbox/page.tsx tests/inboxContract.test.ts
+      - name: C4b customer care lint
+        run: npx eslint lib/customerCareContract.ts lib/customerCareServer.ts tests/customerCareContract.test.ts app/member/admin/customer-care app/member/admin/dashboard/page.tsx
+      - name: C2e reconciliation offer lint
+        run: npx eslint lib/reconciliationContract.ts lib/reconciliationServer.ts tests/reconciliationContract.test.ts app/account/inbox 'app/member/admin/payments/corrections/[caseId]/offerActions.ts'
+      - name: C2e membership pause lint
+        run: npx eslint lib/membershipPauseContract.ts tests/membershipPauseContract.test.ts
+      - name: Reporting lint
+        run: npx eslint lib/economicReporting.ts lib/economicReportingServer.ts lib/purchases.ts app/member/admin/economics/page.tsx app/member/admin/economics/export/route.ts app/member/admin/dashboard/page.tsx app/member/admin/dashboard/export/route.ts app/member/admin/payments/page.tsx tests/economicReporting.test.ts
+      - name: QR adapter lint
+        run: npx eslint lib/manualQrEconomicContract.ts lib/manualQrAdmin.ts lib/manualQrPayments.ts tests/manualQrEconomicContract.test.ts app/member/admin/payments/actions.ts app/member/admin/payments/page.tsx app/checkout/credits/actions.ts app/checkout/credits/page.tsx app/checkout/support/actions.ts app/checkout/support/page.tsx app/checkout/qr/actions.ts app/checkout/qr/page.tsx 'app/api/payments/qr/[orderId]/route.ts'
+      - name: Reviewed QR checkout lint and tests
+        run: |
+          npx eslint lib/qrContractCheckout.ts lib/qrContractCheckoutServer.ts app/checkout/review components/checkout/SubmitOnceButton.tsx tests/qrContractCheckout.test.ts
+          npx tsx --test tests/qrContractCheckout.test.ts
+      - name: Order acknowledgement evidence and access tests
+        run: |
+          npx eslint lib/qrOrderAcknowledgement.ts lib/qrOrderAcknowledgementServer.ts 'app/api/payments/qr/[orderId]/acknowledgement/route.ts' tests/qrOrderAcknowledgement.test.ts tests/activeAccountBoundary.test.ts
+          npx tsx --test tests/qrOrderAcknowledgement.test.ts tests/activeAccountBoundary.test.ts
+      - name: Seller acceptance and verified payment document tests
+        run: |
+          npx eslint lib/qrOrderDocuments.ts lib/qrOrderDocumentsServer.ts lib/qrCommunicationMaterialization.ts lib/qrCommunicationStoredDocument.ts lib/qrCommunicationStoredDocumentServer.ts lib/qrCommunicationDownload.ts lib/qrCommunicationEmail.ts lib/qrCommunicationEmailPreparation.ts lib/qrCommunicationEmailPreparationServer.ts lib/qrCommunicationEmailPin.ts lib/qrCommunicationEmailPinServer.ts lib/qrCommunicationProcessor.ts lib/qrCommunicationProcessorServer.ts lib/qrCommunicationBatch.ts lib/qrCommunicationBatchServer.ts tests/db/artalesEconomicRpcC3a5b4c3Integration.ts 'app/api/payments/qr/[orderId]/documents/[kind]/route.ts' tests/qrOrderDocuments.test.ts
+          npx tsx --test tests/qrOrderDocuments.test.ts
+      - name: Seller profile lint and test
+        run: |
+          npx eslint lib/merchantProfile.ts components/public/MerchantDetails.tsx app/legal/contact/page.tsx app/legal/terms/page.tsx tests/merchantProfile.test.ts
+          npx tsx --test tests/merchantProfile.test.ts
+      - name: Legal document version registry lint and tests
+        run: |
+          npx eslint lib/legalDocumentRegistry.ts lib/legalDocumentDrafts.ts tests/legalDocumentRegistry.test.ts
+          npx tsx --test tests/legalDocumentRegistry.test.ts
+      - name: Optional analytics privacy gate
+        run: |
+          npx eslint lib/analyticsConsent.ts lib/analyticsIngest.ts lib/analyticsConsentServer.ts app/api/analytics components/analytics/PageViewTracker.tsx app/layout.tsx app/legal/privacy/page.tsx proxy.ts app/checkout/coming-soon/page.tsx tests/analyticsConsent.test.ts
+          npx tsx --test tests/analyticsConsent.test.ts
+      - run: npx tsx --test tests/economicRequest.test.ts tests/economicReporting.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts tests/correctionEconomicContract.test.ts tests/inboxContract.test.ts tests/customerCareContract.test.ts tests/reconciliationContract.test.ts tests/membershipPauseContract.test.ts
+      - name: QR writer boundary
+        run: |
+          if grep -En '\.(insert|update|upsert|delete)\(' lib/manualQrAdmin.ts lib/manualQrPayments.ts; then echo 'Unexpected direct QR write'; exit 1; fi
+          if git grep -n -E 'markManualQrOrderPaid|markManualQrPaymentPaidAction' -- '*.ts' '*.tsx'; then echo 'Legacy staged confirmation remains'; exit 1; fi
+          if git grep -n -E 'artales_create_manual_qr_order|createManualQrOrder' -- app lib components; then echo 'Direct legacy QR order creator remains in app'; exit 1; fi
       - name: Inspect economic server call sites
         run: |
-          git grep -n -E 'activateMembershipWithCredits|grantWelcomeUnlock|hasUsedWelcomeUnlock|artales_gift_reader_credit|unlockOnlineReadWithCredit' -- '*.ts' '*.tsx'
+          git grep -n -E 'activateMembershipWithCredits|grantWelcomeUnlock|hasUsedWelcomeUnlock|artales_gift_reader_credit|unlockOnlineReadWithCredit|grantOnlineReadEntitlement|artales_read_wallet_totals|reader_entitlement_requests|reader_credit_ledger|reader_member_unlock_ledger|reader_entitlements' -- '*.ts' '*.tsx'

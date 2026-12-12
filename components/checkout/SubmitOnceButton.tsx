@@ -8,6 +8,8 @@ type SubmitOnceButtonProps = {
   pendingLabel?: string;
   className?: string;
   disabled?: boolean;
+  name?: string;
+  value?: string;
 };
 
 export default function SubmitOnceButton({
@@ -15,12 +17,14 @@ export default function SubmitOnceButton({
   pendingLabel,
   className = "artales-button",
   disabled = false,
+  name,
+  value,
 }: SubmitOnceButtonProps) {
   const { pending } = useFormStatus();
   const isDisabled = disabled || pending;
 
   return (
-    <button className={className} type="submit" disabled={isDisabled} aria-disabled={isDisabled}>
+    <button className={className} type="submit" name={name} value={value} disabled={isDisabled} aria-disabled={isDisabled}>
       {pending ? pendingLabel ?? children : children}
     </button>
   );
