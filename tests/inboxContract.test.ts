@@ -29,3 +29,15 @@ test("read receipt is exact and not a customer decision",()=>{
   assert.match(read("components/account/AccountNav.tsx"),/getInboxUnreadCount/);
   assert.doesNotMatch(read("app/account/inbox/page.tsx"),/grantWelcomeUnlock|dangerouslySetInnerHTML/);
 });
+
+test("document Inbox links are typed order identities, not arbitrary URLs",()=>{
+  const qr={...msg,category:"transaction",destination:null,qr_order_id:id};
+  const parse=(m:unknown)=>parseInboxPage({ok:true,messages:[m],has_more:false},20).messages[0];
+  assert.equal(parse(qr).qrOrderId,id);
+  assert.equal(parse(msg).qrOrderId,null);
+  assert.equal(parse({...msg,qr_order_id:null}).qrOrderId,null);
+  for(const bad of [{...qr,qr_order_id:"https://other.invalid"},{...qr,qr_order_id:"../other"},
+    {...qr,category:"welcome"},{...qr,destination:"credits"},{...qr,action_required:true}])assert.throws(()=>parse(bad));
+  const page=readFileSync("app/account/inbox/page.tsx","utf8");
+  assert.match(page,/\/checkout\/qr\?order=\$\{encodeURIComponent\(message\.qrOrderId\)\}/);
+});

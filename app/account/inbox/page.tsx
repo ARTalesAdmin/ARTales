@@ -36,6 +36,7 @@ function Message({message,locale,welcomeAvailable}:{message:InboxMessage;locale:
     {message.category==="welcome"&&welcomeAvailable?<p>{cs?"Vaše uvítací odemčení je nyní k dispozici v knihovně.":"Your welcome unlock is currently available in your library."}</p>:null}
     <div className="artales-account-actions artales-account-actions--inline">
       {dest?<Link className="artales-button-secondary" href={dest.href}>{dest[locale]}</Link>:null}
+      {message.qrOrderId?<Link className="artales-button-secondary" href={`/checkout/qr?order=${encodeURIComponent(message.qrOrderId)}`}>{cs?"Detail objednávky a dokumenty":"Order details and documents"}</Link>:null}
       {message.category==="welcome"?<Link className="artales-button-secondary" href="/account/membership">{cs?"Jak funguje členství":"How membership works"}</Link>:null}
       {!message.readAt?<form action={markInboxReadAction}>
         <input type="hidden" name="message_id" value={message.id}/>

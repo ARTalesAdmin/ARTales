@@ -244,6 +244,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b4c2Candidate.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b4c2Verification.sql
           sha256sum tests/db/artalesEconomicRpcC3a5b4c2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b43Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b43Preparation.sql
+          sha256sum tests/db/artalesEconomicRpcC3a5b43Candidate.sql
       - name: Verify actual rendered QR documents against disposable PG17
         env:
           PGHOST: 127.0.0.1
@@ -260,6 +263,7 @@ jobs:
           npx tsx tests/db/artalesEconomicRpcC3a5b4c3Integration.ts prepare
           psql -X -qAt -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b4c3Store.sql > .ci-qr-materialization/stored.json
           npx tsx tests/db/artalesEconomicRpcC3a5b4c3Integration.ts verify
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b43Verification.sql
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true

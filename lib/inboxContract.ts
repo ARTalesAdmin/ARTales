@@ -5,7 +5,7 @@ const destinations=["library","gallery","credits","membership","reconciliation"]
 type Destination=typeof destinations[number];
 export type InboxMessage={
   id:string; category:Category; subjectCs:string; subjectEn:string; bodyCs:string; bodyEn:string;
-  createdAt:string; readAt:string|null; actionRequired:boolean; destination:Destination|null;
+  createdAt:string; readAt:string|null; actionRequired:boolean; destination:Destination|null; qrOrderId:string|null;
 };
 export type InboxCursor={createdAt:string;id:string};
 function object(value:unknown):Record<string,unknown>{
@@ -41,9 +41,12 @@ export function parseInboxPage(value:unknown,limit:number){
     if(!isInboxId(m.id)||!categories.includes(m.category as Category)||!timestamp(m.created_at)
       ||(m.read_at!==null&&!timestamp(m.read_at))||typeof m.action_required!=="boolean"
       ||(m.destination!==null&&!destinations.includes(m.destination as Destination)))throw new Error("Invalid Inbox message");
+    const qrOrderId=m.qr_order_id??null;
+    if(qrOrderId!==null&&(!isInboxId(qrOrderId)||m.category!=="transaction"||m.destination!==null||m.action_required))
+      throw new Error("Invalid Inbox order link");
     return {id:m.id,category:m.category as Category,subjectCs:text(m.subject_cs,200),subjectEn:text(m.subject_en,200),
       bodyCs:text(m.body_cs,6000),bodyEn:text(m.body_en,6000),createdAt:m.created_at,readAt:m.read_at as string|null,
-      actionRequired:m.action_required,destination:m.destination as Destination|null};
+      actionRequired:m.action_required,destination:m.destination as Destination|null,qrOrderId};
   });
   if(new Set(messages.map(m=>m.id)).size!==messages.length)throw new Error("Duplicate Inbox message");
   const last=messages.at(-1);
