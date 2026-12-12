@@ -6,9 +6,9 @@ declare j artales_legal_private.qr_communication_email_jobs%rowtype;
  q artales_legal_private.qr_communication_queue%rowtype; a jsonb; original jsonb; historical uuid;
 begin
  if (select count(*) from artales_legal_private.qr_communication_email_jobs)<>4
- or exists(select 1 from artales_legal_private.qr_communication_email_jobs j
-   left join public.artales_inbox_messages m on m.delivery_key='qr-document:v1:'||j.queue_id
-   where m.id is null or m.user_id is distinct from j.recipient_user_id)
+ or exists(select 1 from artales_legal_private.qr_communication_email_jobs job_row
+   left join public.artales_inbox_messages m on m.delivery_key='qr-document:v1:'||job_row.queue_id
+   where m.id is null or m.user_id is distinct from job_row.recipient_user_id)
  then raise exception 'Email job cardinality or Inbox linkage mismatch'; end if;
  for j in select * from artales_legal_private.qr_communication_email_jobs loop
    select * into strict q from artales_legal_private.qr_communication_queue where id=j.queue_id;
@@ -26,7 +26,7 @@ begin
    then raise exception 'Email intent projection mismatch'; end if;
  end loop;
  select d.queue_id into strict historical from artales_legal_private.qr_communication_documents d
- where not exists(select 1 from artales_legal_private.qr_communication_email_jobs j where j.queue_id=d.queue_id)
+ where not exists(select 1 from artales_legal_private.qr_communication_email_jobs prior_job where prior_job.queue_id=d.queue_id)
  order by d.materialized_at,d.queue_id limit 1;
  if public.artales_read_qr_document_email_job(historical) is not null
  or public.artales_read_qr_document_email_job(null) is not null
