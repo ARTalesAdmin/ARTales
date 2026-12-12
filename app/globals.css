@@ -7457,3 +7457,43 @@ html[data-artales-theme="dark"]
   outline: 3px solid var(--artales-internal-focus-ring);
   outline-offset: 2px;
 }
+
+/* Customer Inbox: shared, compact count on both existing navigation surfaces. */
+.artales-inbox-unread-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4em;
+  min-height: 1.4em;
+  margin-inline-start: .45em;
+  padding: .1em .35em;
+  border-radius: 999px;
+  background: var(--artales-color-brand-gold);
+  color: #271a10;
+  font-size: .75em;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  vertical-align: middle;
+}
+.artales-inbox-list {
+  display: grid;
+  gap: 1rem;
+}
+.artales-inbox-message {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.artales-inbox-message--unread {
+  border-inline-start: 3px solid var(--artales-color-brand-gold);
+}
+.artales-inbox-message__body {
+  white-space: pre-wrap;
+  line-height: 1.65;
+}
+.artales-inbox-message__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}

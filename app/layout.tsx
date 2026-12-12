@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./analytics-privacy.css";
+import PageViewTracker from "@/components/analytics/PageViewTracker";
 import PwaRegister from "@/components/pwa/PwaRegister";
 import ThemeScript from "@/components/theme/ThemeScript";
 import { cookies } from "next/headers";
@@ -63,6 +65,7 @@ export default async function RootLayout({
         <ThemeScript initialTheme={initialTheme} />
         <PwaRegister locale={locale} />
         {children}
+        <PageViewTracker locale={locale} />
       </body>
     </html>
   );

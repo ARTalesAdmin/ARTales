@@ -5,8 +5,9 @@ import { getPublicDictionary } from "@/lib/i18n/public";
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
 import LocaleSwitcher from "@/components/i18n/LocaleSwitcher";
 import { canAccessMemberZone } from "@/lib/permissions";
-import PageViewTracker from "@/components/analytics/PageViewTracker";
 import ThemeToggle from "@/components/theme/ThemeToggle";
+import { getInboxUnreadCount } from "@/lib/inboxServer";
+import InboxUnreadCount from "@/components/account/InboxUnreadCount";
 
 export const dynamic = "force-dynamic";
 
@@ -32,10 +33,10 @@ export default async function PublicHeader({ active }: PublicHeaderProps) {
   const { public: t } = getPublicDictionary(currentLocale);
   const hasInternalAccess = canAccessMemberZone(profile);
   const isSignedIn = Boolean(profile);
+  const unread = profile?.is_active === true ? await getInboxUnreadCount() : null;
 
   return (
     <>
-    <PageViewTracker />
     <header className="artales-public-header">
       <ArtalesBrand href="/" variant="adaptive" size="md" mode="lockup" />
       <nav
@@ -112,7 +113,7 @@ export default async function PublicHeader({ active }: PublicHeaderProps) {
         {hasInternalAccess ? (
           <>
             <Link className="artales-public-link" href="/account">
-              {t.myAccount}
+              {t.myAccount} <InboxUnreadCount count={unread} locale={currentLocale}/>
             </Link>
             <Link
               className="artales-public-link artales-public-link--primary"
@@ -126,7 +127,7 @@ export default async function PublicHeader({ active }: PublicHeaderProps) {
             className="artales-public-link artales-public-link--primary"
             href="/account"
           >
-            {t.myAccount}
+            {t.myAccount} <InboxUnreadCount count={unread} locale={currentLocale}/>
           </Link>
         ) : (
           <Link

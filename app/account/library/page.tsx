@@ -188,6 +188,9 @@ export default async function AccountLibraryPage() {
         <article className="artales-account-stat-card">
           <span>{dictionary.stats.credits}</span>
           <strong>{summary.atCreditBalance}</strong>
+          {summary.atHeldCreditBalance > 0 ? <small>{locale === "cs"
+            ? `Dostupné AT · ${summary.atHeldCreditBalance} z ${summary.atLedgerCreditBalance} AT dočasně nedostupných`
+            : `Available AT · ${summary.atHeldCreditBalance} of ${summary.atLedgerCreditBalance} AT temporarily unavailable`}</small> : null}
         </article>
       </div>
 

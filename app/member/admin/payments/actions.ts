@@ -2,75 +2,54 @@
 
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/guards";
-import { cancelManualQrOrderAsAdmin, fulfillManualQrOrder, markManualQrOrderPaid } from "@/lib/manualQrAdmin";
+import { processPendingQrDocumentsForOrder } from "@/lib/qrCommunicationBatchServer";
+import { cancelManualQrOrderAsAdmin, fulfillManualQrOrder, openManualQrCorrection } from "@/lib/manualQrAdmin";
 
-function normalizeFormValue(value: FormDataEntryValue | null) {
-  return String(value ?? "").trim();
-}
-
-export async function markManualQrPaymentPaidAction(formData: FormData): Promise<void> {
-  const profile = await requireAdmin();
-  const orderId = normalizeFormValue(formData.get("order_id"));
-  const note = normalizeFormValue(formData.get("note"));
-
-  if (!orderId) redirect("/member/admin/payments?error=missing_order");
-
-  try {
-    await markManualQrOrderPaid({
-      orderId,
-      adminUserId: profile.id,
-      note: note || undefined,
-    });
-  } catch (error) {
-    console.error("Manual QR mark paid failed:", error);
-    redirect("/member/admin/payments?error=mark_paid_failed");
-  }
-
-  redirect("/member/admin/payments?success=marked_paid");
+function textField(form: FormData,key: string): string {
+  const value=form.get(key);
+  return typeof value==="string" ? value.trim() : "";
 }
 
 export async function fulfillManualQrPaymentAction(formData: FormData): Promise<void> {
-  const profile = await requireAdmin();
-  const orderId = normalizeFormValue(formData.get("order_id"));
-  const note = normalizeFormValue(formData.get("note"));
-
+  const profile=await requireAdmin();
+  const orderId=textField(formData,"order_id");
   if (!orderId) redirect("/member/admin/payments?error=missing_order");
-
-  try {
-    const result = await fulfillManualQrOrder({
-      orderId,
-      adminUserId: profile.id,
-      note: note || undefined,
-    });
-
-    if (result.alreadyFulfilled) {
-      redirect("/member/admin/payments?success=already_fulfilled");
-    }
-  } catch (error) {
-    console.error("Manual QR fulfillment failed:", error);
-    redirect("/member/admin/payments?error=fulfillment_failed");
-  }
-
-  redirect("/member/admin/payments?success=fulfilled");
+  const result=await fulfillManualQrOrder({
+    orderId,adminUserId:profile.id,
+    evidence:{reference:textField(formData,"bank_transaction_id"),amount:textField(formData,"received_amount"),
+      currency:textField(formData,"received_currency"),attested:textField(formData,"verified")},
+  });
+  // Next redirect throws; keep it outside catch blocks. Never log raw evidence.
+  if (!result.ok) redirect("/member/admin/payments?error="+encodeURIComponent(result.reason));
+  const documents=await processPendingQrDocumentsForOrder(profile.id,orderId);
+  redirect("/member/admin/payments?success=fulfilled"+(!documents.ok||documents.unconfirmed>0?"&documents=deferred":""));
 }
 
 export async function cancelManualQrPaymentAction(formData: FormData): Promise<void> {
-  const profile = await requireAdmin();
-  const orderId = normalizeFormValue(formData.get("order_id"));
-  const note = normalizeFormValue(formData.get("note"));
-
+  const profile=await requireAdmin();
+  const orderId=textField(formData,"order_id");
   if (!orderId) redirect("/member/admin/payments?error=missing_order");
-
-  try {
-    await cancelManualQrOrderAsAdmin({
-      orderId,
-      adminUserId: profile.id,
-      note: note || undefined,
-    });
-  } catch (error) {
-    console.error("Manual QR cancel failed:", error);
-    redirect("/member/admin/payments?error=cancel_failed");
-  }
-
+  if (textField(formData,"unpaid_confirmed")!=="yes") redirect("/member/admin/payments?error=invalid_action");
+  const result=await cancelManualQrOrderAsAdmin({orderId,adminUserId:profile.id});
+  if (!result.ok) redirect("/member/admin/payments?error="+encodeURIComponent(result.reason));
   redirect("/member/admin/payments?success=cancelled");
+}
+
+export async function openManualQrCorrectionAction(formData:FormData):Promise<void> {
+  const profile=await requireAdmin();
+  const orderId=textField(formData,"order_id");
+  if (!orderId) redirect("/member/admin/payments?error=missing_order");
+  if (textField(formData,"correction_confirmed")!=="yes") redirect("/member/admin/payments?error=invalid_action");
+  const result=await openManualQrCorrection({orderId,adminUserId:profile.id,reason:textField(formData,"correction_reason")});
+  if (!result.ok) redirect("/member/admin/payments?error="+encodeURIComponent(result.reason));
+  redirect("/member/admin/payments?status=all&success="+result.outcome);
+}
+
+// Independent recovery: no payment evidence, fulfillment, correction or
+// economic retry. Admin may only request the existing queued documents.
+export async function retryQrOrderDocumentsAction(formData:FormData):Promise<void>{
+  const profile=await requireAdmin();
+  const orderId=textField(formData,"order_id");
+  const result=await processPendingQrDocumentsForOrder(profile.id,orderId);
+  redirect("/member/admin/payments?status=all&documents="+(!result.ok||result.unconfirmed>0?"deferred":"checked"));
 }

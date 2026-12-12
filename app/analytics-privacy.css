@@ -1,0 +1,40 @@
+.artales-analytics-preferences {
+  box-sizing: border-box;
+  max-width: 46rem;
+  margin: 1rem auto 2rem;
+  padding: 1rem;
+  background: var(--artales-color-background-surface);
+  color: var(--artales-color-text-primary);
+  border: 1px solid var(--artales-color-border-strong);
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.artales-analytics-preferences--notice {
+  position: fixed;
+  inset-inline-start: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  width: min(28rem, calc(100vw - 2rem));
+  max-height: 45vh;
+  overflow-y: auto;
+  margin: 0;
+  z-index: 45;
+}
+.artales-analytics-preferences h2 { font-size: 1rem; font-weight: 700; margin: 0 0 0.5rem; }
+.artales-analytics-preferences p { margin: 0.4rem 0; }
+.artales-analytics-preferences a { text-decoration: underline; }
+.artales-analytics-preferences__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-block: 0.75rem; }
+.artales-analytics-preferences__actions button {
+  flex: 1 1 10rem;
+  padding: 0.65rem;
+  min-height: 44px;
+  border: 1px solid var(--artales-color-border-strong);
+  border-radius: 0.5rem;
+  background: var(--artales-color-action-secondary-bg);
+  color: var(--artales-color-text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+.artales-analytics-preferences__actions button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.artales-analytics-preferences__actions button:disabled { opacity: 0.6; cursor: wait; }
