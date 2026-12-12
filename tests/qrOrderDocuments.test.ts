@@ -1,3 +1,4 @@
+import { prepareQrDocumentEmail } from "../lib/qrCommunicationEmail";
 import { parseQrDocumentPage,processQrDocumentBatch,processQrOrderDocuments,type QrDocumentBatchPort } from "../lib/qrCommunicationBatch";
 import { processQrDocument,type QrDocumentWorkPort } from "../lib/qrCommunicationProcessor";
 import { parseStoredQrDocument,type StoredQrDocumentFailure } from "../lib/qrCommunicationStoredDocument";
@@ -483,4 +484,36 @@ test("stored document printable view uses the original verified Unicode content,
   assert.match(page,/documents\/seller-acceptance\?format=print/);
   assert.match(page,/documents\/payment-receipt\?format=print/);
   assert.match(page,/target="_blank" rel="noopener noreferrer"/);
+});
+
+test("email intent prepares only the exact stored attachment, without a destination or delivery assertion",()=>{
+  const expected={queueId:"77777777-7777-4777-8777-777777777777",orderId,recipientUserId:"88888888-8888-4888-8888-888888888888"};
+  for(const kind of ["seller-acceptance","payment-receipt"] as const){
+    const paid=kind==="payment-receipt",bytes=Buffer.from("Původní potvrzení · ARTales\r\n\n","utf8");
+    const document={ok:true,code:"document_materialized",queue_id:expected.queueId,order_id:orderId,
+      kind:paid?"verified_payment":"seller_acceptance",locale:paid?"en":"cs",source_sha256:"a".repeat(64),
+      document_format:paid?"artales-qr-payment-receipt-v1":"artales-qr-seller-acceptance-v1",
+      document_sha256:createHash("sha256").update(bytes).digest("hex"),content_utf8_hex:bytes.toString("hex"),
+      materialized_at:"2026-12-11T08:30:01.123456+00:00",content_type:"text/plain; charset=utf-8"};
+    const row={ok:true,code:"email_job_awaiting_recipient",queue_id:expected.queueId,order_id:orderId,
+      recipient_user_id:expected.recipientUserId,template_version:"artales-qr-document-email-v1",
+      queued_at:document.materialized_at,document};
+    const parsed=prepareQrDocumentEmail(row,expected);assert.ok(parsed.ok);
+    assert.deepEqual(Buffer.from(parsed.draft.attachment.contentBase64,"base64"),bytes);
+    assert.equal(parsed.draft.documentSha256,document.document_sha256);
+    assert.equal(parsed.draft.attachment.filename,qrOrderDocumentFilename(orderId,kind));
+    assert.equal(parsed.draft.recipientUserId,expected.recipientUserId);
+    assert.equal(parsed.draft.locale,document.locale);
+    assert.match(parsed.draft.subject,/ARTales/);
+    assert.ok(parsed.draft.text.includes(orderId));
+    assert.ok(Object.isFrozen(parsed.draft)&&Object.isFrozen(parsed.draft.attachment));
+    assert.deepEqual(prepareQrDocumentEmail(row,expected),parsed);
+    assert.ok(!("to" in parsed.draft)&&!("deliveredAt" in parsed.draft)&&!("providerMessageId" in parsed.draft));
+    for(const bad of [{...row,recipient_user_id:orderId},{...row,queue_id:evidenceId},{...row,order_id:evidenceId},
+      {...row,template_version:"future"},{...row,queued_at:"2026-12-12T08:00:00Z"},
+      {...row,to:"other@example.invalid"},{...row,delivered_at:row.queued_at},
+      {...row,document:{...document,content_utf8_hex:"61"}},
+      {...row,document:{...document,queue_id:evidenceId}}])
+      assert.deepEqual(prepareQrDocumentEmail(bad,expected),{ok:false,reason:"invalid_email_job"});
+  }
 });
