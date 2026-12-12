@@ -191,6 +191,9 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
             <a className="artales-button-secondary" href={`/api/payments/qr/${encodeURIComponent(order.id)}/documents/seller-acceptance`} download>
               {locale==="cs"?"Stáhnout potvrzení přijetí (TXT)":"Download seller acceptance (TXT)"}
             </a>
+            <a className="artales-button-secondary" href={`/api/payments/qr/${encodeURIComponent(order.id)}/documents/seller-acceptance?format=print`} target="_blank" rel="noopener noreferrer">
+              {locale==="cs"?"Tisk / uložit jako PDF":"Print / save as PDF"}
+            </a>
           </> : <p>{sellerAcceptance.reason==="document_queued"
             ?(locale==="cs"?"Potvrzení přijetí objednávky se připravuje.":"Your seller acceptance document is being prepared.")
             :sellerAcceptance.reason==="communication_source_unavailable"
@@ -200,6 +203,9 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
             <p>{locale==="cs"?"Uložený doklad zachycuje původní ověřenou platbu a vyřízení, nikoli pozdější storno nebo vrácení peněz.":"The stored document records the original verified payment and fulfillment, not any later cancellation or refund."}</p>
             <a className="artales-button-secondary" href={`/api/payments/qr/${encodeURIComponent(order.id)}/documents/payment-receipt`} download>
               {locale==="cs"?"Stáhnout potvrzení ověřené platby (TXT)":"Download verified payment confirmation (TXT)"}
+            </a>
+            <a className="artales-button-secondary" href={`/api/payments/qr/${encodeURIComponent(order.id)}/documents/payment-receipt?format=print`} target="_blank" rel="noopener noreferrer">
+              {locale==="cs"?"Tisk / uložit jako PDF":"Print / save as PDF"}
             </a>
           </> : <p>{paymentReceipt.reason==="document_queued"
             ?(locale==="cs"?"Doklad o ověřené platbě se připravuje.":"Your verified payment document is being prepared.")

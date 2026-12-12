@@ -435,3 +435,52 @@ test("post-commit processing does not replace payment success or expose a public
   assert.doesNotMatch(read("app/checkout/qr/page.tsx"),/processPendingQrDocumentsForOrder/);
   assert.doesNotMatch(read("app/api/payments/qr/[orderId]/documents/[kind]/route.ts"),/processPendingQrDocumentsForOrder/);
 });
+
+test("stored document printable view uses the original verified Unicode content, not executable markup",async()=>{
+  for(const kind of ["seller-acceptance","payment-receipt"] as const){
+    const paid=kind==="payment-receipt";
+    const original=Buffer.from("Příliš žluťoučký kůň úpěl ďábelské ódy.\n<"+"/div><script>alert(1)</script> & \"citace\"\n","utf8");
+    const row={ok:true,code:"document_materialized",queue_id:"77777777-7777-4777-8777-777777777777",order_id:orderId,
+      kind:paid?"verified_payment":"seller_acceptance",locale:paid?"en":"cs",source_sha256:"a".repeat(64),
+      document_format:paid?"artales-qr-payment-receipt-v1":"artales-qr-seller-acceptance-v1",
+      document_sha256:createHash("sha256").update(original).digest("hex"),content_utf8_hex:original.toString("hex"),
+      materialized_at:"2026-12-11T08:30:01.123456+00:00",content_type:"text/plain; charset=utf-8"};
+    const parsed=parseStoredQrDocument(row,orderId,kind);
+    assert.ok(parsed.ok);
+    const response=storedQrDocumentResponse(parsed,"print");
+    const html=await response.text();
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get("content-type"),"text/html; charset=utf-8");
+    assert.equal(response.headers.get("cache-control"),"private, no-store, max-age=0");
+    assert.equal(response.headers.get("content-disposition"),null);
+    assert.equal(response.headers.get("x-content-type-options"),"nosniff");
+    assert.equal(response.headers.get("x-frame-options"),"DENY");
+    assert.match(response.headers.get("content-security-policy")??"",/default-src 'none'/);
+    assert.match(response.headers.get("content-security-policy")??"",/frame-ancestors 'none'/);
+    assert.match(html,/Příliš žluťoučký kůň úpěl ďábelské ódy\./);
+    assert.match(html,/&lt;\/div&gt;&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; &quot;citace&quot;/);
+    assert.doesNotMatch(html,/<script[ >]|<iframe[ >]/i);
+    assert.ok(html.includes(row.document_sha256));
+    assert.ok(html.includes(paid?'lang="en"':'lang="cs"'));
+    assert.ok(html.includes(paid?"SHA-256 of original TXT (not PDF)":"SHA-256 původního TXT (nikoli PDF)"));
+    assert.match(html,/@media print/);
+    assert.match(html,/white-space: pre-wrap/);
+    assert.deepEqual(Buffer.from(await storedQrDocumentResponse(parsed).arrayBuffer()),original);
+  }
+  for(const [reason,status] of [["not_authenticated",401],["inactive_account",403],["order_not_found",404],
+    ["communication_source_unavailable",404],["document_queued",409],["unknown_result",503]] as const){
+    const response=storedQrDocumentResponse({ok:false,reason},"print");
+    assert.equal(response.status,status);
+    assert.equal(response.headers.get("content-type"),"text/plain; charset=utf-8");
+    assert.equal(response.headers.get("content-disposition"),null);
+    assert.doesNotMatch(await response.text(),/<html/);
+  }
+  const route=readFileSync(new URL("../app/api/payments/qr/[orderId]/documents/[kind]/route.ts",import.meta.url),"utf8");
+  assert.match(route,/searchParams\.getAll\("format"\)/);
+  assert.match(route,/formats\.length>1/);
+  assert.match(route,/await readOwnStoredQrDocument\(orderId,kind\)/);
+  const page=readFileSync(new URL("../app/checkout/qr/page.tsx",import.meta.url),"utf8");
+  assert.match(page,/documents\/seller-acceptance\?format=print/);
+  assert.match(page,/documents\/payment-receipt\?format=print/);
+  assert.match(page,/target="_blank" rel="noopener noreferrer"/);
+});
