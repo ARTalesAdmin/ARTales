@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/guards";
+import { processPendingQrDocumentsForOrder } from "@/lib/qrCommunicationBatchServer";
 import { cancelManualQrOrderAsAdmin, fulfillManualQrOrder, openManualQrCorrection } from "@/lib/manualQrAdmin";
 
 function textField(form: FormData,key: string): string {
@@ -20,7 +21,8 @@ export async function fulfillManualQrPaymentAction(formData: FormData): Promise<
   });
   // Next redirect throws; keep it outside catch blocks. Never log raw evidence.
   if (!result.ok) redirect("/member/admin/payments?error="+encodeURIComponent(result.reason));
-  redirect("/member/admin/payments?success=fulfilled");
+  const documents=await processPendingQrDocumentsForOrder(profile.id,orderId);
+  redirect("/member/admin/payments?success=fulfilled"+(!documents.ok||documents.unconfirmed>0?"&documents=deferred":""));
 }
 
 export async function cancelManualQrPaymentAction(formData: FormData): Promise<void> {
@@ -41,4 +43,13 @@ export async function openManualQrCorrectionAction(formData:FormData):Promise<vo
   const result=await openManualQrCorrection({orderId,adminUserId:profile.id,reason:textField(formData,"correction_reason")});
   if (!result.ok) redirect("/member/admin/payments?error="+encodeURIComponent(result.reason));
   redirect("/member/admin/payments?status=all&success="+result.outcome);
+}
+
+// Independent recovery: no payment evidence, fulfillment, correction or
+// economic retry. Admin may only request the existing queued documents.
+export async function retryQrOrderDocumentsAction(formData:FormData):Promise<void>{
+  const profile=await requireAdmin();
+  const orderId=textField(formData,"order_id");
+  const result=await processPendingQrDocumentsForOrder(profile.id,orderId);
+  redirect("/member/admin/payments?status=all&documents="+(!result.ok||result.unconfirmed>0?"deferred":"checked"));
 }

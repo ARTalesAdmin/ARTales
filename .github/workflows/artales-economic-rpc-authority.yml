@@ -247,6 +247,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b43Candidate.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b43Preparation.sql
           sha256sum tests/db/artalesEconomicRpcC3a5b43Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC3a5b44Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC3a5b44Verification.sql
+          sha256sum tests/db/artalesEconomicRpcC3a5b44Candidate.sql
       - name: Verify actual rendered QR documents against disposable PG17
         env:
           PGHOST: 127.0.0.1

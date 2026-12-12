@@ -6,6 +6,7 @@ import {
   cancelManualQrPaymentAction,
   fulfillManualQrPaymentAction,
   openManualQrCorrectionAction,
+  retryQrOrderDocumentsAction,
 } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +45,10 @@ function getNotice(searchParams: Record<string, string | string[] | undefined>) 
   const success = firstParam(searchParams.success);
   const error = firstParam(searchParams.error);
 
-  if (success === "fulfilled") return { type: "success", text: "Potvrzená platba je vyřízená. Opakování stejného důkazu nevytvoří další kredit." };
+  const documents=firstParam(searchParams.documents);
+  if (success === "fulfilled") return { type: "success", text: "Potvrzená platba je vyřízená. Opakování stejného důkazu nevytvoří další kredit."+(documents==="deferred"?" Zpracování dokladů není potvrzené; lze je zopakovat samostatně.":"") };
+  if (documents==="deferred") return {type:"error",text:"Zpracování čekajících dokumentů není potvrzené. Platby ani kredity se touto operací nemění."};
+  if (documents==="checked") return {type:"success",text:"Kontrola a zpracování čekajících dokumentů pro objednávku dokončeno. Starší objednávky bez původních podkladů nevytvářejí nové doklady."};
   if (success === "internal_corrected") return { type:"success",text:"Interní korekce AT byla zaznamenána. Peněžní refundace nebyla provedena." };
   if (success === "review_required") return { type:"success",text:"Případ byl založen k individuálnímu posouzení. Doložený nevyčerpaný zbytek sporné emise může být dočasně blokován. Peníze nebyly vráceny." };
   if (success === "cancelled") return { type: "success", text: "Nezaplacená objednávka byla zrušena. Žádné peníze ani kredity nebyly vráceny." };
@@ -225,6 +229,10 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
                     <Link className="artales-button-secondary" href={`/member/admin/payments/corrections/${order.correction.caseId}`}>Detail provenience a posouzení</Link>
                   </section> : null}
                   <div className="artales-admin-payment-card__actions">
+                    <form action={retryQrOrderDocumentsAction}>
+                      <input type="hidden" name="order_id" value={order.id}/>
+                      <button className="artales-button-secondary" type="submit">Zpracovat čekající doklady</button>
+                    </form>
                     {canFulfill ? (
                       <form action={fulfillManualQrPaymentAction} className="artales-member-inline-form">
                         <input type="hidden" name="order_id" value={order.id} />

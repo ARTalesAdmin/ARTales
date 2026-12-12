@@ -71,3 +71,22 @@ export async function processQrDocumentBatch(limit:number,after:QrDocumentCursor
   }
   return {ok:true,attempted:results.length,materialized,unconfirmed:results.length-materialized,next:page.next,results};
 }
+
+// A checkout or admin payment callback may process only this order's two
+// possible documents. Reject an inconsistent discovery response before
+// any source read or storage, even if the privileged transport is faulty.
+export async function processQrOrderDocuments(orderId:string,port:QrDocumentBatchPort):Promise<QrDocumentBatchOutcome>{
+  if(!isQrOrderId(orderId))return {ok:false,reason:"invalid_request"};
+  const canonical=orderId.toLowerCase();
+  return processQrDocumentBatch(2,null,{
+    ...port,
+    async list(limit,after){
+      const raw=await port.list(limit,after);
+      const page=parseQrDocumentPage(raw,2,null);
+      if(!page||page.next!==null||page.items.some(item=>item.orderId!==canonical)||
+        new Set(page.items.map(item=>item.recipientUserId)).size>1)
+        throw new Error("Invalid order document discovery");
+      return raw;
+    },
+  });
+}

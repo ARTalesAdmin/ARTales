@@ -1,4 +1,4 @@
-import { parseQrDocumentPage,processQrDocumentBatch,type QrDocumentBatchPort } from "../lib/qrCommunicationBatch";
+import { parseQrDocumentPage,processQrDocumentBatch,processQrOrderDocuments,type QrDocumentBatchPort } from "../lib/qrCommunicationBatch";
 import { processQrDocument,type QrDocumentWorkPort } from "../lib/qrCommunicationProcessor";
 import { parseStoredQrDocument,type StoredQrDocumentFailure } from "../lib/qrCommunicationStoredDocument";
 import { storedQrDocumentResponse } from "../lib/qrCommunicationDownload";
@@ -383,4 +383,55 @@ test("stored document HTTP download preserves exact original bytes and denies un
     assert.equal(response.headers.get("cache-control"),"private, no-store, max-age=0");
     assert.equal(response.headers.get("x-robots-tag"),"noindex, nofollow");
   }
+});
+
+test("order document processing is bounded and fails before reading unrelated work",async()=>{
+  const a={queue_id:"77777777-7777-4777-8777-777777777777",order_id:orderId,
+    recipient_user_id:"88888888-8888-4888-8888-888888888888",queued_at:"2026-12-10T13:00:00.002001Z"};
+  const b={...a,queue_id:"77777777-7777-4777-8777-777777777778",queued_at:"2026-12-10T13:00:00.002002Z"};
+  let reads=0,writes=0,lists=0;
+  const port:QrDocumentBatchPort={
+    async list(limit,after){lists++;assert.equal(limit,2);assert.equal(after,null);return {ok:true,has_more:false,items:[a,b]};},
+    async read(){reads++;return null;},
+    async store(){writes++;return null;},
+  };
+  const result=await processQrOrderDocuments(orderId,port);
+  assert.ok(result.ok);assert.equal(result.attempted,2);assert.equal(result.unconfirmed,2);
+  assert.equal(result.materialized,0);assert.equal(result.next,null);assert.equal(reads,2);assert.equal(writes,0);
+  assert.deepEqual(await processQrOrderDocuments("bad",port),{ok:false,reason:"invalid_request"});
+  assert.equal(lists,1);
+  for(const raw of [{ok:true,has_more:false,items:[a,{...b,order_id:evidenceId}]},
+    {ok:true,has_more:false,items:[a,{...b,recipient_user_id:evidenceId}]},
+    {ok:true,has_more:true,items:[a,b]},{ok:false,code:"order_not_found"}]){
+    assert.deepEqual(await processQrOrderDocuments(orderId,{...port,async list(){return raw;}}),
+      {ok:false,reason:"discovery_unavailable"});
+  }
+  assert.equal(reads,2);assert.equal(writes,0);
+  assert.deepEqual(await processQrOrderDocuments(orderId,{...port,async list(){return {ok:true,has_more:false,items:[]};}}),
+    {ok:true,attempted:0,materialized:0,unconfirmed:0,next:null,results:[]});
+});
+
+test("post-commit processing does not replace payment success or expose a public worker",()=>{
+  const read=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const checkout=read("lib/qrContractCheckoutServer.ts");
+  const confirm=checkout.split("export async function confirmQrContractReview(")[1];
+  assert.ok(confirm);
+  assert.match(confirm,/if\(read\.reviewDigest!==input\.reviewDigest\)return/);
+  assert.match(confirm,/await processPendingQrDocumentsForOrder\(actor\.id,read\.orderId\);\s*return read;/);
+  assert.match(confirm,/const result=parseQrConfirmationOutcome\(data\);\s*if\(result\.ok\)await processPendingQrDocumentsForOrder\(actor\.id,result\.orderId\);\s*return result;/);
+  assert.doesNotMatch(checkout.split("export async function confirmQrContractReview(")[0],/await processPendingQrDocumentsForOrder/);
+  const admin=read("app/member/admin/payments/actions.ts");
+  const fulfill=admin.split("export async function fulfillManualQrPaymentAction(")[1].split("export async function ")[0];
+  assert.ok(fulfill.indexOf("if (!result.ok)")<fulfill.indexOf("await processPendingQrDocumentsForOrder"));
+  assert.match(fulfill,/success=fulfilled/);
+  const retry=admin.split("export async function retryQrOrderDocumentsAction(")[1];
+  assert.match(retry,/const profile=await requireAdmin\(\)/);
+  assert.match(retry,/await processPendingQrDocumentsForOrder\(profile\.id,orderId\)/);
+  assert.doesNotMatch(retry,/fulfillManualQrOrder|openManualQrCorrection|cancelManualQrOrderAsAdmin/);
+  const server=read("lib/qrCommunicationBatchServer.ts");
+  assert.match(server,/import "server-only"/);
+  assert.match(server,/artales_list_pending_qr_documents_for_order/);
+  assert.doesNotMatch(server,/use server|setInterval|setTimeout/);
+  assert.doesNotMatch(read("app/checkout/qr/page.tsx"),/processPendingQrDocumentsForOrder/);
+  assert.doesNotMatch(read("app/api/payments/qr/[orderId]/documents/[kind]/route.ts"),/processPendingQrDocumentsForOrder/);
 });

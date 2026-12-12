@@ -4,6 +4,7 @@ import { isActiveProfile } from "@/lib/permissions";
 import { isProfileComplete } from "@/lib/profileValidation";
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { processPendingQrDocumentsForOrder } from "@/lib/qrCommunicationBatchServer";
 import { isQrOrderId, normalizeQrRequestKey } from "@/lib/manualQrEconomicContract";
 import { resolveQrContractOffer } from "@/lib/manualQrPayments";
 import { parseQrReviewOutcome, parseQrConfirmationOutcome, sameQrContractOffer,
@@ -57,7 +58,9 @@ export async function confirmQrContractReview(input: {
   const read=await readForActor(actor.id,input.reviewId);
   if (!read.ok) return read;
   if (read.stage==="confirmed") {
-    return read.reviewDigest===input.reviewDigest?read:{ok:false,reason:"stale_review"};
+    if(read.reviewDigest!==input.reviewDigest)return {ok:false,reason:"stale_review"};
+    await processPendingQrDocumentsForOrder(actor.id,read.orderId);
+    return read;
   }
   const review=read.review;
   if (review.review_digest!==input.reviewDigest) return {ok:false,reason:"stale_review"};
@@ -71,7 +74,10 @@ export async function confirmQrContractReview(input: {
       p_user_id:actor.id,p_review_id:review.review_id,p_review_digest:input.reviewDigest,
       p_current_offer:resolved.offer,p_terms_accepted:true,p_binding_confirmed:true,
     });
-    return error?{ok:false,reason:"unknown_result"}:parseQrConfirmationOutcome(data);
+    if(error)return {ok:false,reason:"unknown_result"};
+    const result=parseQrConfirmationOutcome(data);
+    if(result.ok)await processPendingQrDocumentsForOrder(actor.id,result.orderId);
+    return result;
   } catch {
     return {ok:false,reason:"unknown_result"};
   }
