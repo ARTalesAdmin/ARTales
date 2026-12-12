@@ -1,3 +1,4 @@
+import { prepareQrResendEmail,resolveQrEmailRecipient,type QrEmailPreparationPort } from "../lib/qrCommunicationEmailPreparation";
 import { prepareQrDocumentEmail } from "../lib/qrCommunicationEmail";
 import { parseQrDocumentPage,processQrDocumentBatch,processQrOrderDocuments,type QrDocumentBatchPort } from "../lib/qrCommunicationBatch";
 import { processQrDocument,type QrDocumentWorkPort } from "../lib/qrCommunicationProcessor";
@@ -516,4 +517,76 @@ test("email intent prepares only the exact stored attachment, without a destinat
       {...row,document:{...document,queue_id:evidenceId}}])
       assert.deepEqual(prepareQrDocumentEmail(bad,expected),{ok:false,reason:"invalid_email_job"});
   }
+});
+
+test("Resend preparation resolves only the verified account contact and preserves exact localized attachment",async()=>{
+  const expected={queueId:"77777777-7777-4777-8777-777777777777",orderId,recipientUserId:"88888888-8888-4888-8888-888888888888"};
+  const at="2026-12-12T12:00:00Z",email="reader+orders@example.invalid";
+  const auth={id:expected.recipientUserId,email,email_confirmed_at:"2026-12-10T12:00:00Z",is_anonymous:false};
+  const profile={id:expected.recipientUserId,email,is_active:true};
+  let reads=0,contacts=0;
+  for(const locale of ["cs","en"] as const){
+    for(const kind of ["seller-acceptance","payment-receipt"] as const){
+      const paid=kind==="payment-receipt",bytes=Buffer.from("Původní potvrzení · ARTales\r\n\n","utf8");
+      const document={ok:true,code:"document_materialized",queue_id:expected.queueId,order_id:orderId,
+        kind:paid?"verified_payment":"seller_acceptance",locale,source_sha256:"a".repeat(64),
+        document_format:paid?"artales-qr-payment-receipt-v1":"artales-qr-seller-acceptance-v1",
+        document_sha256:createHash("sha256").update(bytes).digest("hex"),content_utf8_hex:bytes.toString("hex"),
+        materialized_at:"2026-12-11T08:30:01.123456+00:00",content_type:"text/plain; charset=utf-8"};
+      const row={ok:true,code:"email_job_awaiting_recipient",queue_id:expected.queueId,order_id:orderId,
+        recipient_user_id:expected.recipientUserId,template_version:"artales-qr-document-email-v1",
+        queued_at:document.materialized_at,document};
+      const port:QrEmailPreparationPort={
+        async readJob(id){reads++;assert.equal(id,expected.queueId);return row;},
+        async readContact(id){contacts++;assert.equal(id,expected.recipientUserId);return {authUser:auth,profile};},
+      };
+      const p=await prepareQrResendEmail(expected,port,at);assert.ok(p.ok);
+      const prepared=p.prepared;
+      const body=JSON.parse(prepared.payloadJson);
+      assert.equal(body.from,"ARTales <notifications@artales.net>");
+      assert.deepEqual(body.to,[email]);assert.equal(body.reply_to,"info@artales.net");
+      assert.equal(body.attachments.length,1);
+      assert.equal(body.attachments[0].filename,qrOrderDocumentFilename(orderId,kind));
+      assert.deepEqual(Buffer.from(body.attachments[0].content,"base64"),bytes);
+      assert.equal(prepared.documentSha256,document.document_sha256);
+      assert.equal(prepared.payloadSha256,createHash("sha256").update(prepared.payloadJson,"utf8").digest("hex"));
+      assert.equal(prepared.idempotencyKey,"qr-document-email/v1/"+expected.queueId);
+      assert.equal(prepared.emailConfirmedAt,auth.email_confirmed_at);
+      assert.equal(prepared.observedAt,at);assert.ok(Object.isFrozen(prepared));
+      assert.ok(body.html.includes('lang="'+locale+'"'));
+      assert.ok(body.text.includes(locale==="cs"?"Příloha":"Attachment"));
+      assert.ok(body.html.includes("info@artales.net")&&body.text.includes("info@artales.net"));
+      assert.doesNotMatch(body.html,/<script[ >]|<img[ >]|<iframe[ >]|https?:\/\//i);
+      assert.ok(!("sentAt" in prepared)&&!("deliveredAt" in prepared));
+      assert.deepEqual(await prepareQrResendEmail(expected,port,at),p);
+      const before=contacts;
+      assert.deepEqual(await prepareQrResendEmail(expected,{...port,async readJob(){return {...row,recipient_user_id:orderId};}},at),
+        {ok:false,reason:"invalid_email_job"});
+      assert.equal(contacts,before);
+      assert.deepEqual(await prepareQrResendEmail(expected,{...port,async readContact(){throw Error("unavailable");}},at),
+        {ok:false,reason:"contact_unavailable"});
+      assert.deepEqual(await prepareQrResendEmail(expected,{...port,async readContact(){return {authUser:{...auth,email_confirmed_at:null},profile};}},at),
+        {ok:false,reason:"recipient_review_required"});
+    }
+  }
+  assert.ok(reads>0&&contacts>0);
+  assert.deepEqual(resolveQrEmailRecipient(expected.recipientUserId,auth,profile,at),{ok:true,email,emailConfirmedAt:auth.email_confirmed_at});
+  for(const bad of [{...auth,id:orderId},{...auth,email_confirmed_at:null},{...auth,email_confirmed_at:"2026-12-13T00:00:00Z"},
+    {...auth,is_anonymous:true},{...auth,deleted_at:at},{...auth,new_email:"new@example.invalid"},
+    {...auth,banned_until:"2027-01-01T00:00:00Z"},{...auth,email_change:"new@example.invalid"}]){
+    assert.deepEqual(resolveQrEmailRecipient(expected.recipientUserId,bad,profile,at),{ok:false,reason:"recipient_review_required"});
+  }
+  for(const bad of ["reader@example.invalid,other@example.invalid","Reader <reader@example.invalid>","reader@example.invalid\r\nBcc: other@example.invalid"," reader@example.invalid","a..b@example.invalid","a@-example.invalid"]){
+    assert.deepEqual(resolveQrEmailRecipient(expected.recipientUserId,{...auth,email:bad},{...profile,email:bad},at),
+      {ok:false,reason:"recipient_review_required"});
+  }
+  for(const bad of [null,{...profile,id:orderId},{...profile,is_active:false},{...profile,email:"other@example.invalid"}]){
+    assert.deepEqual(resolveQrEmailRecipient(expected.recipientUserId,auth,bad,at),{ok:false,reason:"recipient_review_required"});
+  }
+  const server=readFileSync(new URL("../lib/qrCommunicationEmailPreparationServer.ts",import.meta.url),"utf8");
+  assert.match(server,/import "server-only"/);
+  assert.match(server,/artales_read_qr_document_email_job/);
+  assert.match(server,/client\.auth\.admin\.getUserById\(userId\)/);
+  assert.match(server,/\.select\("id,email,is_active"\)\.eq\("id",userId\)/);
+  assert.doesNotMatch(server,/fetch\(|\.insert\(|\.update\(|\.delete\(|resend\.emails\.send|use server/);
 });

@@ -315,7 +315,7 @@ jobs:
           npx tsx --test tests/qrOrderAcknowledgement.test.ts tests/activeAccountBoundary.test.ts
       - name: Seller acceptance and verified payment document tests
         run: |
-          npx eslint lib/qrOrderDocuments.ts lib/qrOrderDocumentsServer.ts lib/qrCommunicationMaterialization.ts lib/qrCommunicationStoredDocument.ts lib/qrCommunicationStoredDocumentServer.ts lib/qrCommunicationDownload.ts lib/qrCommunicationEmail.ts lib/qrCommunicationProcessor.ts lib/qrCommunicationProcessorServer.ts lib/qrCommunicationBatch.ts lib/qrCommunicationBatchServer.ts tests/db/artalesEconomicRpcC3a5b4c3Integration.ts 'app/api/payments/qr/[orderId]/documents/[kind]/route.ts' tests/qrOrderDocuments.test.ts
+          npx eslint lib/qrOrderDocuments.ts lib/qrOrderDocumentsServer.ts lib/qrCommunicationMaterialization.ts lib/qrCommunicationStoredDocument.ts lib/qrCommunicationStoredDocumentServer.ts lib/qrCommunicationDownload.ts lib/qrCommunicationEmail.ts lib/qrCommunicationEmailPreparation.ts lib/qrCommunicationEmailPreparationServer.ts lib/qrCommunicationProcessor.ts lib/qrCommunicationProcessorServer.ts lib/qrCommunicationBatch.ts lib/qrCommunicationBatchServer.ts tests/db/artalesEconomicRpcC3a5b4c3Integration.ts 'app/api/payments/qr/[orderId]/documents/[kind]/route.ts' tests/qrOrderDocuments.test.ts
           npx tsx --test tests/qrOrderDocuments.test.ts
       - name: Seller profile lint and test
         run: |
