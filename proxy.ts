@@ -7,6 +7,8 @@ export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname==="/api/media/catalogue") return NextResponse.next()
   // Optional analytics has its own origin/preference boundary, no auth identity.
   if (request.nextUrl.pathname==="/api/analytics/consent" || request.nextUrl.pathname==="/api/analytics/page-view") return NextResponse.next()
+  // Signed provider webhook has no customer session.
+  if (request.nextUrl.pathname==="/api/webhooks/resend") return NextResponse.next()
   return await updateSession(request)
 }
 

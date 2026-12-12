@@ -117,4 +117,27 @@ begin
  raise notice 'PASS: one attempt per envelope, durable result, no duplicate authority';
 end $$;
 reset role;
+
+set local role service_role;
+do $$
+declare x record; a jsonb; observed timestamptz; body jsonb; eid text;
+begin
+ for x in select a0.queue_id,a0.started_at,r.provider_message_id,convert_from(e.payload_utf8,'UTF8')::jsonb as payload
+ from artales_legal_private.qr_email_attempts a0 join artales_legal_private.qr_email_attempt_results r on r.attempt_id=a0.attempt_id
+ join artales_legal_private.qr_communication_email_envelopes e on e.queue_id=a0.queue_id loop
+ observed:=clock_timestamp();body:=x.payload;eid:='msg_'||x.queue_id;
+ a:=public.artales_record_qr_email_delivery_event(eid,x.provider_message_id,'email.delivered',observed,repeat('a',64),body->>'from',body->'to'->>0,body->>'subject');
+ if a->>'code' is distinct from 'delivery_event_recorded'
+ or public.artales_record_qr_email_delivery_event(eid,x.provider_message_id,'email.delivered',observed,repeat('a',64),body->>'from',body->'to'->>0,body->>'subject') is distinct from a
+ or public.artales_record_qr_email_delivery_event(eid,x.provider_message_id,'email.delivered',observed,repeat('b',64),body->>'from',body->'to'->>0,body->>'subject')->>'code' is distinct from 'event_conflict'
+ or public.artales_record_qr_email_delivery_event(eid||'_bad',x.provider_message_id,'email.delivered',observed,repeat('a',64),body->>'from','wrong@example.invalid',body->>'subject')->>'code' is distinct from 'event_mismatch'
+ then raise exception 'Delivery evidence replay or identity mismatch'; end if;
+ perform public.artales_record_qr_email_delivery_event(eid||'_sent',x.provider_message_id,'email.sent',x.started_at,repeat('c',64),body->>'from',body->'to'->>0,body->>'subject');
+ a:=public.artales_read_qr_email_delivery(x.queue_id);
+ if a->>'delivery_observed' is distinct from 'true' or a->>'sent_observed' is distinct from 'true'
+ or a->>'event_count' is distinct from '2' then raise exception 'Delivery projection lost evidence'; end if;
+ end loop;
+ raise notice 'PASS: signed-event storage contract, identity, replay and out-of-order projection';
+end $$;
+reset role;
 rollback;

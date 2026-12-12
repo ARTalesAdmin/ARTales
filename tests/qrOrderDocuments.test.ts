@@ -1,3 +1,5 @@
+import { verifyQrDeliveryWebhook,receiveQrDeliveryWebhook } from "../lib/qrCommunicationEmailDelivery";
+import { createHmac } from "node:crypto";
 import { dispatchPinnedQrEmail,type QrEmailDispatchPort } from "../lib/qrCommunicationEmailDispatch";
 import { pinPreparedQrEmail,type QrEmailPinInput } from "../lib/qrCommunicationEmailPin";
 import { prepareQrResendEmail,resolveQrEmailRecipient,type QrEmailPreparationPort } from "../lib/qrCommunicationEmailPreparation";
@@ -664,4 +666,23 @@ test("Resend dispatch is disabled outside authorized configuration and records a
  assert.equal(calls,3);
  assert.deepEqual(await dispatchPinnedQrEmail(work,config,port),{ok:false,reason:"attempt_exists"});
  assert.equal(calls,3);
+});
+
+test("delivery webhook authenticates raw bytes before recording and retries unlinked events",async()=>{
+ const now=Date.parse("2026-12-12T12:00:00Z"),ts=String(now/1000),id="msg_synthetic";
+ const key=Buffer.alloc(32,7),secret="whsec_"+key.toString("base64");
+ const raw=Buffer.from(JSON.stringify({type:"email.delivered",created_at:"2026-12-12T12:00:00Z",
+ data:{email_id:receiptId,from:"notifications@artales.net",to:["reader@example.invalid"],subject:"ARTales"}}));
+ const signature=createHmac("sha256",key).update(id+"."+ts+".").update(raw).digest("base64");
+ const headers=new Headers({"svix-id":id,"svix-timestamp":ts,"svix-signature":"v1,"+signature});
+ const checked=verifyQrDeliveryWebhook(raw,headers,secret,now);assert.ok(checked.ok&&checked.event);
+ let calls=0;
+ const record=async(event:NonNullable<typeof checked.event>)=>{calls++;return {ok:true,code:"delivery_event_recorded",event_id:event.p_event_id,provider_message_id:event.p_provider_message_id,event_type:event.p_event_type,payload_sha256:event.p_payload_sha256,queue_id:orderId};};
+ assert.equal(await receiveQrDeliveryWebhook(Buffer.concat([raw,Buffer.from(" ")]),headers,secret,now,record),401);
+ assert.equal(await receiveQrDeliveryWebhook(raw,headers,secret,now+301000,record),401);
+ assert.equal(calls,0);
+ assert.equal(await receiveQrDeliveryWebhook(raw,headers,secret,now,record),200);
+ assert.equal(await receiveQrDeliveryWebhook(raw,headers,secret,now,async()=>({ok:false,code:"unlinked"})),503);
+ assert.equal(await receiveQrDeliveryWebhook(raw,headers,secret,now,async()=>({ok:false,code:"event_conflict"})),409);
+ assert.equal(calls,1);
 });
