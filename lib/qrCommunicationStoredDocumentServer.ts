@@ -6,8 +6,8 @@ import { isQrOrderId } from "@/lib/manualQrEconomicContract";
 import { type QrOrderDocumentKind } from "@/lib/qrOrderDocuments";
 import { parseStoredQrDocument,storedQrDocumentDbKind,type StoredQrDocumentOutcome } from "@/lib/qrCommunicationStoredDocument";
 
-// Read-only adapter for the existing isolated candidate RPC. No route or
-// scheduled activation yet: wait for verified materialization and release.
+// Read-only owner-scoped adapter used by the draft checkout and download
+// route. Production activation still requires the approved database rollout.
 export async function readOwnStoredQrDocument(orderId:string,kind:QrOrderDocumentKind):Promise<StoredQrDocumentOutcome>{
   const dbKind=storedQrDocumentDbKind(kind);
   if(!isQrOrderId(orderId)||!dbKind)return {ok:false,reason:"order_not_found"};

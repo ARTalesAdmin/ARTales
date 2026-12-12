@@ -1,6 +1,7 @@
 import { parseQrDocumentPage,processQrDocumentBatch,type QrDocumentBatchPort } from "../lib/qrCommunicationBatch";
 import { processQrDocument,type QrDocumentWorkPort } from "../lib/qrCommunicationProcessor";
-import { parseStoredQrDocument } from "../lib/qrCommunicationStoredDocument";
+import { parseStoredQrDocument,type StoredQrDocumentFailure } from "../lib/qrCommunicationStoredDocument";
+import { storedQrDocumentResponse } from "../lib/qrCommunicationDownload";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
 import { materializeQrCommunicationV1 } from "../lib/qrCommunicationMaterialization";
@@ -104,14 +105,21 @@ test("read-only private download, server-derived owner and allowlisted document 
   assert.match(server,/readOwnQrDocument\(orderId,"artales_read_own_qr_payment_receipt"\)/);
   assert.doesNotMatch(server,/\.from\(|\.(insert|update|delete|upsert)\(/);
   const route=read("app/api/payments/qr/[orderId]/documents/[kind]/route.ts");
-  assert.match(route,/"Cache-Control":"private, no-store, max-age=0"/);
-  assert.match(route,/"Content-Disposition":'attachment;/);
-  assert.match(route,/if\(kind==="seller-acceptance"\)/);
-  assert.match(route,/if\(kind==="payment-receipt"\)/);
+  const response=read("lib/qrCommunicationDownload.ts");
+  assert.match(response,/"Cache-Control":"private, no-store, max-age=0"/);
+  assert.match(response,/"Content-Disposition":'attachment;/);
+  assert.match(route,/if\(kind!=="seller-acceptance"&&kind!=="payment-receipt"\)/);
+  assert.match(route,/await readOwnStoredQrDocument\(orderId,kind\)/);
+  assert.doesNotMatch(route,/renderQr|readQrSellerAcceptance|readQrPaymentReceipt/);
   assert.doesNotMatch(route,/createAdminClient\(|export async function (POST|PUT|PATCH|DELETE)/);
   const page=read("app/checkout/qr/page.tsx");
-  assert.match(page,/readQrSellerAcceptance\(order\.id\)/);
-  assert.match(page,/readQrPaymentReceipt\(order\.id\)/);
+  assert.match(page,/readOwnStoredQrDocument\(order\.id,"seller-acceptance"\)/);
+  assert.match(page,/readOwnStoredQrDocument\(order\.id,"payment-receipt"\)/);
+  assert.match(page,/\{sellerAcceptance\.ok \? <>/);
+  assert.match(page,/\{paymentReceipt\.ok \? <>/);
+  assert.match(page,/sellerAcceptance\.reason==="document_queued"/);
+  assert.match(page,/paymentReceipt\.reason==="document_queued"/);
+  assert.doesNotMatch(page,/readQrSellerAcceptance|readQrPaymentReceipt|renderQrSellerAcceptance|renderQrPaymentReceipt/);
 });
 
 test("queued confirmation materialization uses exact UTF-8 source and frozen V1 copies, not regenerated JSON",()=>{
@@ -213,7 +221,7 @@ test("stored documents are read byte-for-byte, never inferred or regenerated",()
       {ok:false,reason:"unknown_result"});
   }
 });
-test("stored document adapter is owner-scoped and read-only; no route activation",()=>{
+test("stored document adapter is owner-scoped and read-only; route has no write or render fallback",()=>{
   const source=readFileSync(new URL("../lib/qrCommunicationStoredDocumentServer.ts",import.meta.url),"utf8");
   assert.match(source,/import "server-only"/);
   assert.match(source,/const actor=await getCurrentProfile\(\)/);
@@ -222,7 +230,8 @@ test("stored document adapter is owner-scoped and read-only; no route activation
   assert.match(source,/p_user_id:actor\.id,p_order_id:canonicalOrderId,p_kind:dbKind/);
   assert.doesNotMatch(source,/\.(insert|update|upsert|delete)\(/);
   const route=readFileSync(new URL("../app/api/payments/qr/[orderId]/documents/[kind]/route.ts",import.meta.url),"utf8");
-  assert.doesNotMatch(route,/readOwnStoredQrDocument/);
+  assert.match(route,/readOwnStoredQrDocument/);
+  assert.doesNotMatch(route,/processQrDocument|processPending|renderQr|\.rpc\(/);
 });
 
 test("internal document processor binds actual V1 bytes to queue and verifies committed acknowledgement",async()=>{
@@ -339,4 +348,39 @@ test("bounded batch continues past a bad source without writing it, then advance
     assert.equal(limit,2);assert.deepEqual(after,result.next);return {ok:true,items:[],has_more:false};
   }}),{ok:true,attempted:0,materialized:0,unconfirmed:0,next:null,results:[]});
   assert.equal(writes,1);
+});
+
+test("stored document HTTP download preserves exact original bytes and denies unavailable documents",async()=>{
+  for(const kind of ["seller-acceptance","payment-receipt"] as const){
+    const paid=kind==="payment-receipt";
+    const original=Buffer.from(paid?"Original receipt\r\n\n":"Původní potvrzení · ARTales\r\n\n","utf8");
+    const row={ok:true,code:"document_materialized",queue_id:"77777777-7777-4777-8777-777777777777",order_id:orderId,
+      kind:paid?"verified_payment":"seller_acceptance",locale:paid?"en":"cs",source_sha256:"a".repeat(64),
+      document_format:paid?"artales-qr-payment-receipt-v1":"artales-qr-seller-acceptance-v1",
+      document_sha256:createHash("sha256").update(original).digest("hex"),content_utf8_hex:original.toString("hex"),
+      materialized_at:"2026-12-11T08:30:01.123456+00:00",content_type:"text/plain; charset=utf-8"};
+    const parsed=parseStoredQrDocument(row,orderId,kind);
+    assert.ok(parsed.ok);
+    const response=storedQrDocumentResponse(parsed);
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get("content-disposition"),'attachment; filename="'+qrOrderDocumentFilename(orderId,kind)+'"');
+    assert.equal(response.headers.get("content-type"),"text/plain; charset=utf-8");
+    assert.equal(response.headers.get("cache-control"),"private, no-store, max-age=0");
+    assert.equal(response.headers.get("x-content-type-options"),"nosniff");
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),original);
+    const corrupt=storedQrDocumentResponse(parseStoredQrDocument({...row,content_utf8_hex:"61"},orderId,kind));
+    assert.equal(corrupt.status,503);
+    assert.equal(corrupt.headers.get("content-disposition"),null);
+  }
+  const failures:readonly [StoredQrDocumentFailure["reason"],number][]=[
+    ["not_authenticated",401],["inactive_account",403],["order_not_found",404],
+    ["communication_source_unavailable",404],["document_queued",409],["unknown_result",503],
+  ];
+  for(const [reason,status] of failures){
+    const response=storedQrDocumentResponse({ok:false,reason});
+    assert.equal(response.status,status);
+    assert.equal(response.headers.get("content-disposition"),null);
+    assert.equal(response.headers.get("cache-control"),"private, no-store, max-age=0");
+    assert.equal(response.headers.get("x-robots-tag"),"noindex, nofollow");
+  }
 });
