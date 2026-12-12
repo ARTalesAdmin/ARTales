@@ -88,6 +88,21 @@ begin
  raise notice 'PASS: four exact pinned email envelopes, private ACL, wrong contact/attachment/digest denied, immutable replay and conflict';
 end $$;
 
+-- Before attempts, owner and admin see exactly the existing jobs.
+set role service_role;
+do $
+declare x record; a jsonb; owner_page jsonb; admin_id uuid:='c1000000-0000-4000-8000-000000000001';
+begin
+ for x in select distinct q.order_id,q.recipient_user_id from artales_legal_private.qr_communication_email_jobs j
+ join artales_legal_private.qr_communication_queue q on q.id=j.queue_id loop
+ a:=public.artales_list_pending_qr_emails_for_order(admin_id,x.order_id);
+ owner_page:=public.artales_list_pending_qr_emails_for_order(x.recipient_user_id,x.order_id);
+ if a is distinct from owner_page or jsonb_array_length(a->'items')<>2
+ or public.artales_list_pending_qr_emails_for_order('c4100000-0000-4000-8000-000000000001',x.order_id)->>'code' is distinct from 'order_not_found'
+ then raise exception 'Pending email scope mismatch'; end if;
+ end loop;
+end $;
+reset role;
 -- Reuse the four pinned fixtures in this same disposable transaction.
 set local role service_role;
 do $$
@@ -170,5 +185,20 @@ begin
  end loop;
  raise notice 'PASS: admin-only manual review, exact replay and unchanged provider history';
 end $$;
+reset role;
+set local role service_role;
+do $
+declare x record;
+begin
+ for x in select distinct q.order_id,q.recipient_user_id from artales_legal_private.qr_communication_email_jobs j
+ join artales_legal_private.qr_communication_queue q on q.id=j.queue_id loop
+ if public.artales_list_pending_qr_emails_for_order(x.recipient_user_id,x.order_id) is distinct from '{"ok":true,"has_more":false,"items":[]}'::jsonb
+ then raise exception 'Attempted email rediscovered'; end if;
+ end loop;
+ if has_function_privilege('authenticated','public.artales_list_pending_qr_emails_for_order(uuid,uuid)','execute')
+ or has_function_privilege('anon','public.artales_list_pending_qr_emails_for_order(uuid,uuid)','execute')
+ then raise exception 'Email discovery ACL mismatch'; end if;
+ raise notice 'PASS: scoped discovery excludes all attempted emails';
+end $;
 reset role;
 rollback;

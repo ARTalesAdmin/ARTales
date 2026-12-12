@@ -1,3 +1,4 @@
+import {processQrEmailOrder,type QrEmailOrderPort} from "../lib/qrCommunicationEmailOrder";
 import {parseQrOrderCommunication,parseQrManualReviewAck,isQrReviewReference} from "../lib/qrCommunicationAdmin";
 import { verifyQrDeliveryWebhook,receiveQrDeliveryWebhook } from "../lib/qrCommunicationEmailDelivery";
 import { createHmac } from "node:crypto";
@@ -697,4 +698,20 @@ test("administrator communication projection distinguishes missing attempts and 
  assert.throws(()=>parseQrOrderCommunication({ok:true,order_id:orderId,items:[{...row,payload_json:"private"}]},orderId));
  assert.equal(isQrReviewReference("person@example.invalid"),false);
  assert.equal(parseQrManualReviewAck({ok:true,code:"manual_review_recorded",queue_id:evidenceId,review_id:receiptId,review_kind:"contact_required",recorded_at:at},evidenceId,"contact_required").id,receiptId);
+});
+
+test("order email processing is gated, bounded, and isolates unsuccessful jobs",async()=>{
+ const recipient="88888888-8888-4888-8888-888888888888";
+ const row={queue_id:evidenceId,order_id:orderId,recipient_user_id:recipient,queued_at:"2026-12-12T12:00:00.000000Z"};
+ const second={...row,queue_id:receiptId,queued_at:"2026-12-12T12:00:01.000000Z"};
+ let reads=0,pins=0,sends=0;
+ const port:QrEmailOrderPort={async list(){reads++;return {ok:true,has_more:false,items:[row,second]};},
+ async pin(work){pins++;return {ok:work.queueId===second.queue_id};},
+ async dispatch(){sends++;return {ok:true,attemptId:acceptanceId,outcome:"provider_accepted",providerMessageId:receiptId};}};
+ assert.deepEqual(await processQrEmailOrder(orderId,false,port),{ok:false,reason:"disabled"});
+ assert.equal(reads,0);
+ assert.deepEqual(await processQrEmailOrder(orderId,true,{...port,async list(){return {ok:true,has_more:false,items:[{...row,order_id:acceptanceId}]};}}),{ok:false,reason:"discovery_unavailable"});
+ assert.equal(pins,0);
+ assert.deepEqual(await processQrEmailOrder(orderId,true,port),{ok:true,attempted:2,accepted:1,deferred:1});
+ assert.equal(sends,1);
 });

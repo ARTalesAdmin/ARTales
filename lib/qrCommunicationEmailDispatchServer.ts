@@ -6,11 +6,13 @@ import { canDispatchQrEmail,dispatchPinnedQrEmail,type QrEmailDispatchOutcome } 
 
 // Internal candidate only. No route, cron, checkout hook or public action.
 // Production config requires separate explicit release authorization.
-export async function dispatchPendingQrResendEmail(work:QrEmailWork):Promise<QrEmailDispatchOutcome>{
- const config={VERCEL_ENV:process.env.VERCEL_ENV,
+function dispatchConfig(){return {VERCEL_ENV:process.env.VERCEL_ENV,
  ARTALES_TRANSACTIONAL_EMAIL_ENABLED:process.env.ARTALES_TRANSACTIONAL_EMAIL_ENABLED,
- RESEND_API_KEY:process.env.RESEND_API_KEY};
- if(!canDispatchQrEmail(config))return {ok:false,reason:"disabled"};
+ RESEND_API_KEY:process.env.RESEND_API_KEY};}
+export function isQrEmailOperational(){return canDispatchQrEmail(dispatchConfig())&&/^whsec_[A-Za-z0-9+/]+={0,2}$/.test(process.env.ARTALES_RESEND_WEBHOOK_SECRET??"");}
+export async function dispatchPendingQrResendEmail(work:QrEmailWork):Promise<QrEmailDispatchOutcome>{
+ const config=dispatchConfig();
+ if(!isQrEmailOperational())return {ok:false,reason:"disabled"};
  try{
    const client=createAdminClient();
    return await dispatchPinnedQrEmail(work,config,{

@@ -1,4 +1,7 @@
 import "server-only";
+import {after} from "next/server";
+import {processPendingQrEmailsForOrder} from "@/lib/qrCommunicationEmailOrderServer";
+import {isQrEmailOperational} from "@/lib/qrCommunicationEmailDispatchServer";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isQrOrderId } from "@/lib/manualQrEconomicContract";
 import { processQrDocumentBatch,processQrOrderDocuments,type QrDocumentCursor,type QrDocumentBatchOutcome } from "@/lib/qrCommunicationBatch";
@@ -48,6 +51,9 @@ export async function processPendingQrDocumentsForOrder(actorId:string,orderId:s
       },
     });
     if(!outcome.ok||outcome.unconfirmed>0)console.warn("QR document processing remains unconfirmed");
+    if(isQrEmailOperational()){
+      try{after(async()=>{await processPendingQrEmailsForOrder(actorId,orderId);});}catch{/* durable jobs remain available for admin */}
+    }
     return outcome;
   }catch{
     // Do not turn an already committed economic result into an apparent

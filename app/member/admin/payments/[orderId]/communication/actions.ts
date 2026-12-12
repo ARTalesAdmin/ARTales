@@ -1,4 +1,5 @@
 "use server";
+import {processPendingQrEmailsForOrder} from "@/lib/qrCommunicationEmailOrderServer";
 import {redirect} from "next/navigation";
 import {requireAdmin} from "@/lib/guards";
 import {isQrOrderId} from "@/lib/manualQrEconomicContract";
@@ -13,4 +14,13 @@ export async function recordEmailReviewAction(form:FormData){
  let confirmed=false;
  try{await recordQrEmailReview({actorId:actor.id,orderId,queueId,kind,reference});confirmed=true;}catch{/* no inferred success */}
  redirect(href+(confirmed?"recorded":"unconfirmed"));
+}
+
+export async function processEmailOrderAction(form:FormData){
+ const actor=await requireAdmin();
+ const orderId=form.get("order_id");
+ if(!isQrOrderId(orderId))redirect("/member/admin/payments?error=missing_order");
+ const result=await processPendingQrEmailsForOrder(actor.id,orderId);
+ const status=!result.ok?(result.reason==="disabled"?"disabled":"deferred"):result.deferred?"deferred":"checked";
+ redirect("/member/admin/payments/"+encodeURIComponent(orderId)+"/communication?email="+status);
 }

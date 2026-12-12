@@ -2,7 +2,8 @@ import Link from "next/link";
 import {requireAdmin} from "@/lib/guards";
 import {readQrOrderCommunication} from "@/lib/qrCommunicationAdminServer";
 import {qrReviewKinds,qrReviewLabels} from "@/lib/qrCommunicationAdmin";
-import {recordEmailReviewAction} from "./actions";
+import {isQrEmailOperational} from "@/lib/qrCommunicationEmailDispatchServer";
+import {recordEmailReviewAction,processEmailOrderAction} from "./actions";
 export const dynamic="force-dynamic";
 export default async function CommunicationPage({params,searchParams}:{params:Promise<{orderId:string}>;searchParams?:Promise<Record<string,string|string[]|undefined>>}){
  const actor=await requireAdmin();
@@ -12,6 +13,8 @@ export default async function CommunicationPage({params,searchParams}:{params:Pr
  return <main className="artales-admin-dashboard">
  <div className="artales-admin-dashboard__header"><div><h1>Komunikace objednávky</h1><p>{orderId}</p></div><Link href="/member/admin/payments?status=all">Zpět na platby</Link></div>
  {notice.review==="recorded"?<p role="status">Ruční posouzení zaznamenáno. Nejde o potvrzení doručení.</p>:notice.review==="unconfirmed"?<p role="alert">Záznam nepotvrzen. Ověř aktuální historii.</p>:null}
+ {notice.email==="disabled"?<p role="status">Odesílání není aktivní.</p>:notice.email==="deferred"?<p role="alert">Některé zásilky vyžadují kontrolu.</p>:notice.email==="checked"?<p role="status">Čekající zásilky zpracovány; stav doručení je uveden níže.</p>:null}
+ {isQrEmailOperational()&&items?.some(item=>item.jobReady&&!item.attemptOutcome)?<form action={processEmailOrderAction}><input type="hidden" name="order_id" value={orderId}/><button type="submit" className="artales-button-secondary">Zpracovat čekající e-maily</button></form>:null}
  {items===null?<p role="alert">Evidence komunikace není dostupná.</p>:items.length===0?<p>Žádné zdrojové události dokumentů pro tuto objednávku.</p>:items.map(item=><section className="artales-member-panel" key={item.queueId}>
  <h2>{item.kind==="seller_acceptance"?"Potvrzení přijetí objednávky":"Potvrzení ověřené platby"} · {item.locale.toUpperCase()}</h2>
  <p>Dokument: {item.documentReady?"uložen":"čeká"} · E-mail: {item.jobReady?"ve frontě":"bez požadavku"} · Zásilka: {item.pinnedAt?"připravena":"nepřipravena"}</p>
