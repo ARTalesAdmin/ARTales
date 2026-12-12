@@ -1,3 +1,4 @@
+import { dispatchPinnedQrEmail,type QrEmailDispatchPort } from "../lib/qrCommunicationEmailDispatch";
 import { pinPreparedQrEmail,type QrEmailPinInput } from "../lib/qrCommunicationEmailPin";
 import { prepareQrResendEmail,resolveQrEmailRecipient,type QrEmailPreparationPort } from "../lib/qrCommunicationEmailPreparation";
 import { prepareQrDocumentEmail } from "../lib/qrCommunicationEmail";
@@ -622,4 +623,45 @@ test("pinning acknowledges only the exact prepared envelope, not sending or deli
  assert.match(server,/if\(!prepared\.ok\)return prepared/);
  assert.match(server,/\.rpc\("artales_pin_qr_document_email",input\)/);
  assert.doesNotMatch(server,/fetch\(|use server|resend\.emails\.send/);
+});
+
+test("Resend dispatch is disabled outside authorized configuration and records a single attempt",async()=>{
+ const work={queueId:"77777777-7777-4777-8777-777777777777",orderId,recipientUserId:"88888888-8888-4888-8888-888888888888"};
+ const payloadJson='{"synthetic":"ČR"}',at="2026-12-12T12:00:00Z";
+ const p={...work,documentSha256:"a".repeat(64),templateVersion:"artales-qr-document-email-v1",envelopeVersion:"artales-qr-resend-envelope-v1",
+ emailConfirmedAt:"2026-12-10T12:00:00Z",observedAt:at,idempotencyKey:"qr-document-email/v1/"+work.queueId,
+ payloadJson,payloadSha256:createHash("sha256").update(payloadJson,"utf8").digest("hex")} as const;
+ const pin={ok:true,code:"email_envelope_pinned",queue_id:work.queueId,order_id:orderId,recipient_user_id:work.recipientUserId,
+ document_sha256:p.documentSha256,template_version:p.templateVersion,envelope_version:p.envelopeVersion,email_confirmed_at:p.emailConfirmedAt,
+ contact_observed_at:"2026-12-12T11:00:00Z",pinned_at:"2026-12-12T11:00:01Z",payload_json:payloadJson,payload_sha256:p.payloadSha256,idempotency_key:p.idempotencyKey};
+ const config={VERCEL_ENV:"production",ARTALES_TRANSACTIONAL_EMAIL_ENABLED:"true",RESEND_API_KEY:"re_synthetic"};
+ let calls=0,begun=false,reads=0;let recorded:string|null=null;
+ const port:QrEmailDispatchPort={
+ async readPinned(){reads++;return pin;},
+ async prepareFresh(){return {ok:true,prepared:p};},
+ async begin(){if(begun)return {ok:false,code:"attempt_exists"};begun=true;return {ok:true,code:"email_attempt_started",queue_id:work.queueId,attempt_id:evidenceId,payload_sha256:p.payloadSha256,started_at:at};},
+ async request(url,init){calls++;assert.equal(url,"https://api.resend.com/emails");assert.equal(init.body,payloadJson);assert.equal(init.redirect,"error");assert.equal(new Headers(init.headers).get("Idempotency-Key"),p.idempotencyKey);return Response.json({id:receiptId});},
+ async record(input){recorded=input.p_outcome;return {ok:true,code:"email_attempt_result_recorded",queue_id:work.queueId,attempt_id:evidenceId,outcome:input.p_outcome,provider_message_id:input.p_provider_message_id,recorded_at:at};},
+ now:()=>Date.parse(at),
+ };
+ assert.deepEqual(await dispatchPinnedQrEmail(work,{...config,VERCEL_ENV:"preview"},port),{ok:false,reason:"disabled"});
+ assert.deepEqual(await dispatchPinnedQrEmail(work,{...config,ARTALES_TRANSACTIONAL_EMAIL_ENABLED:"false"},port),{ok:false,reason:"disabled"});
+ assert.equal(reads,0);
+ assert.deepEqual(await dispatchPinnedQrEmail(work,config,{...port,async readPinned(){return {...pin,payload_json:"changed"};}}),{ok:false,reason:"envelope_mismatch"});
+ assert.deepEqual(await dispatchPinnedQrEmail(work,config,{...port,async begin(){throw Error("lost acknowledgement");}}),{ok:false,reason:"attempt_unconfirmed"});
+ assert.equal(calls,0);
+ assert.deepEqual(await dispatchPinnedQrEmail(work,config,port),{ok:true,attemptId:evidenceId,outcome:"provider_accepted",providerMessageId:receiptId});
+ assert.equal(recorded,"provider_accepted");
+ assert.deepEqual(await dispatchPinnedQrEmail(work,config,port),{ok:false,reason:"attempt_exists"});
+ assert.equal(calls,1);
+ begun=false;
+ assert.deepEqual(await dispatchPinnedQrEmail(work,config,{...port,async request(){calls++;throw Error("timeout");}}),{ok:true,attemptId:evidenceId,outcome:"unknown",providerMessageId:null});
+ assert.equal(recorded,"unknown");
+ assert.deepEqual(await dispatchPinnedQrEmail(work,config,port),{ok:false,reason:"attempt_exists"});
+ assert.equal(calls,2);
+ begun=false;
+ assert.deepEqual(await dispatchPinnedQrEmail(work,config,{...port,async record(){throw Error("lost result");}}),{ok:false,reason:"result_unconfirmed"});
+ assert.equal(calls,3);
+ assert.deepEqual(await dispatchPinnedQrEmail(work,config,port),{ok:false,reason:"attempt_exists"});
+ assert.equal(calls,3);
 });

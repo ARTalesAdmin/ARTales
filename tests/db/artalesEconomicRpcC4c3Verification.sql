@@ -87,4 +87,34 @@ begin
  exception when check_violation then if sqlerrm<>'Legal evidence is append-only' then raise; end if; end;
  raise notice 'PASS: four exact pinned email envelopes, private ACL, wrong contact/attachment/digest denied, immutable replay and conflict';
 end $$;
+
+-- Reuse the four pinned fixtures in this same disposable transaction.
+set local role service_role;
+do $$
+declare e record; a jsonb; result jsonb; observed timestamptz; aid uuid; provider uuid;
+begin
+ for e in select x.*,q.order_id,j.recipient_user_id from artales_legal_private.qr_communication_email_envelopes x
+ join artales_legal_private.qr_communication_queue q on q.id=x.queue_id
+ join artales_legal_private.qr_communication_email_jobs j on j.queue_id=x.queue_id loop
+ observed:=clock_timestamp();
+ if public.artales_begin_qr_email_attempt(e.queue_id,e.order_id,e.recipient_user_id,e.payload_sha256,e.email_confirmed_at,observed-interval '2 minutes')->>'code' is distinct from 'contact_review_required'
+ or public.artales_begin_qr_email_attempt(e.queue_id,e.order_id,e.recipient_user_id,repeat('0',64),e.email_confirmed_at,observed)->>'code' is distinct from 'envelope_mismatch'
+ then raise exception 'Invalid attempt accepted'; end if;
+ a:=public.artales_begin_qr_email_attempt(e.queue_id,e.order_id,e.recipient_user_id,e.payload_sha256,e.email_confirmed_at,observed);
+ if a->>'code' is distinct from 'email_attempt_started' then raise exception 'Attempt not started'; end if;
+ aid:=(a->>'attempt_id')::uuid;
+ if public.artales_begin_qr_email_attempt(e.queue_id,e.order_id,e.recipient_user_id,e.payload_sha256,e.email_confirmed_at,clock_timestamp())->>'code' is distinct from 'attempt_exists'
+ or public.artales_read_qr_email_attempt(e.queue_id)->>'outcome' is distinct from 'unconfirmed'
+ then raise exception 'Attempt replay or initial state mismatch'; end if;
+ provider:=gen_random_uuid();
+ result:=public.artales_record_qr_email_attempt_result(e.queue_id,aid,e.payload_sha256,'provider_accepted',provider);
+ if result->>'code' is distinct from 'email_attempt_result_recorded'
+ or public.artales_record_qr_email_attempt_result(e.queue_id,aid,e.payload_sha256,'provider_accepted',provider) is distinct from result
+ or public.artales_record_qr_email_attempt_result(e.queue_id,aid,e.payload_sha256,'unknown',null)->>'code' is distinct from 'result_conflict'
+ or public.artales_read_qr_email_attempt(e.queue_id)->>'outcome' is distinct from 'provider_accepted'
+ then raise exception 'Result replay or conflict mismatch'; end if;
+ end loop;
+ raise notice 'PASS: one attempt per envelope, durable result, no duplicate authority';
+end $$;
+reset role;
 rollback;
