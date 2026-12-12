@@ -1,3 +1,4 @@
+import { pinPreparedQrEmail,type QrEmailPinInput } from "../lib/qrCommunicationEmailPin";
 import { prepareQrResendEmail,resolveQrEmailRecipient,type QrEmailPreparationPort } from "../lib/qrCommunicationEmailPreparation";
 import { prepareQrDocumentEmail } from "../lib/qrCommunicationEmail";
 import { parseQrDocumentPage,processQrDocumentBatch,processQrOrderDocuments,type QrDocumentBatchPort } from "../lib/qrCommunicationBatch";
@@ -589,4 +590,36 @@ test("Resend preparation resolves only the verified account contact and preserve
   assert.match(server,/client\.auth\.admin\.getUserById\(userId\)/);
   assert.match(server,/\.select\("id,email,is_active"\)\.eq\("id",userId\)/);
   assert.doesNotMatch(server,/fetch\(|\.insert\(|\.update\(|\.delete\(|resend\.emails\.send|use server/);
+});
+
+test("pinning acknowledges only the exact prepared envelope, not sending or delivery",async()=>{
+ const payloadJson='  {"synthetic":"exact bytes · ČR"}\n';
+ const p={queueId:"77777777-7777-4777-8777-777777777777",orderId,
+ recipientUserId:"88888888-8888-4888-8888-888888888888",documentSha256:"a".repeat(64),
+ templateVersion:"artales-qr-document-email-v1",envelopeVersion:"artales-qr-resend-envelope-v1",
+ emailConfirmedAt:"2026-12-10T12:00:00Z",observedAt:"2026-12-12T12:00:00Z",
+ idempotencyKey:"qr-document-email/v1/77777777-7777-4777-8777-777777777777",
+ payloadJson,payloadSha256:createHash("sha256").update(payloadJson,"utf8").digest("hex")} as const;
+ const ack={ok:true,code:"email_envelope_pinned",queue_id:p.queueId,document_sha256:p.documentSha256,
+ payload_sha256:p.payloadSha256,idempotency_key:p.idempotencyKey,pinned_at:"2026-12-12T12:00:01.123456+00:00"};
+ const expected:QrEmailPinInput={p_queue_id:p.queueId,p_order_id:p.orderId,p_recipient_user_id:p.recipientUserId,
+ p_document_sha256:p.documentSha256,p_payload_json:p.payloadJson,p_payload_sha256:p.payloadSha256,
+ p_email_confirmed_at:p.emailConfirmedAt,p_contact_observed_at:p.observedAt};
+ let writes=0;
+ const success=await pinPreparedQrEmail(p,async input=>{writes++;assert.deepEqual(input,expected);return ack;});
+ assert.deepEqual(success,{ok:true,queueId:p.queueId,payloadSha256:p.payloadSha256,pinnedAt:ack.pinned_at});
+ assert.deepEqual(await pinPreparedQrEmail({...p,observedAt:"2026-12-13T12:00:00Z"},async()=>ack),success);
+ for(const bad of [{...p,payloadJson:p.payloadJson+" "},{...p,idempotencyKey:"other"},{...p,emailConfirmedAt:"2027-01-01T00:00:00Z"}]){
+ assert.deepEqual(await pinPreparedQrEmail(bad,async()=>{writes++;return ack;}),{ok:false,reason:"invalid_envelope"});}
+ assert.equal(writes,1);
+ for(const code of ["job_mismatch","envelope_conflict","invalid_envelope"] as const)
+ assert.deepEqual(await pinPreparedQrEmail(p,async()=>({ok:false,code})),{ok:false,reason:code});
+ for(const bad of [null,{...ack,queue_id:evidenceId},{...ack,payload_sha256:"b".repeat(64)},{...ack,idempotency_key:"other"},{...ack,pinned_at:"bad"},{...ack,delivered_at:p.observedAt}])
+ assert.deepEqual(await pinPreparedQrEmail(p,async()=>bad),{ok:false,reason:"unknown_result"});
+ assert.deepEqual(await pinPreparedQrEmail(p,async()=>{throw Error("transport lost");}),{ok:false,reason:"unknown_result"});
+ const server=readFileSync(new URL("../lib/qrCommunicationEmailPinServer.ts",import.meta.url),"utf8");
+ assert.match(server,/import "server-only"/);
+ assert.match(server,/if\(!prepared\.ok\)return prepared/);
+ assert.match(server,/\.rpc\("artales_pin_qr_document_email",input\)/);
+ assert.doesNotMatch(server,/fetch\(|use server|resend\.emails\.send/);
 });
