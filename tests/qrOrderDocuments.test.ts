@@ -1,3 +1,4 @@
+import {parseQrOrderCommunication,parseQrManualReviewAck,isQrReviewReference} from "../lib/qrCommunicationAdmin";
 import { verifyQrDeliveryWebhook,receiveQrDeliveryWebhook } from "../lib/qrCommunicationEmailDelivery";
 import { createHmac } from "node:crypto";
 import { dispatchPinnedQrEmail,type QrEmailDispatchPort } from "../lib/qrCommunicationEmailDispatch";
@@ -685,4 +686,15 @@ test("delivery webhook authenticates raw bytes before recording and retries unli
  assert.equal(await receiveQrDeliveryWebhook(raw,headers,secret,now,async()=>({ok:false,code:"unlinked"})),503);
  assert.equal(await receiveQrDeliveryWebhook(raw,headers,secret,now,async()=>({ok:false,code:"event_conflict"})),409);
  assert.equal(calls,1);
+});
+
+test("administrator communication projection distinguishes missing attempts and manual reviews",()=>{
+ const at="2026-12-12T12:00:00Z";
+ const row={queue_id:evidenceId,kind:"seller_acceptance",locale:"cs",queued_at:at,document_ready:true,job_ready:true,pinned_at:null,attempt_started_at:null,attempt_outcome:null,provider_message_id:null,delivery:null,review_count:1,reviews:[{id:receiptId,actor_id:acceptanceId,review_kind:"contact_required",evidence_ref:"CI-ref",recorded_at:at}]};
+ const result=parseQrOrderCommunication({ok:true,order_id:orderId,items:[row]},orderId);
+ assert.equal(result[0].attemptOutcome,null);assert.equal(result[0].reviewCount,1);
+ assert.throws(()=>parseQrOrderCommunication({ok:true,order_id:orderId,items:[{...row,attempt_outcome:"provider_accepted"}]},orderId));
+ assert.throws(()=>parseQrOrderCommunication({ok:true,order_id:orderId,items:[{...row,payload_json:"private"}]},orderId));
+ assert.equal(isQrReviewReference("person@example.invalid"),false);
+ assert.equal(parseQrManualReviewAck({ok:true,code:"manual_review_recorded",queue_id:evidenceId,review_id:receiptId,review_kind:"contact_required",recorded_at:at},evidenceId,"contact_required").id,receiptId);
 });

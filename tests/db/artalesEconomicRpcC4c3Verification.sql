@@ -140,4 +140,35 @@ begin
  raise notice 'PASS: signed-event storage contract, identity, replay and out-of-order projection';
 end $$;
 reset role;
+
+do $$
+begin
+ if has_function_privilege('authenticated','public.artales_read_qr_order_communication(uuid,uuid)','execute')
+ or has_function_privilege('anon','public.artales_record_qr_email_manual_review(uuid,uuid,uuid,text,text)','execute')
+ or has_table_privilege('service_role','artales_legal_private.qr_email_manual_reviews','UPDATE,DELETE,TRUNCATE')
+ then raise exception 'Manual review ACL mismatch'; end if;
+end $$;
+set local role service_role;
+do $$
+declare q record; a jsonb; before_state jsonb; item jsonb; actor uuid:='c1000000-0000-4000-8000-000000000001';
+begin
+ for q in select j.queue_id,j.recipient_user_id,s.order_id from artales_legal_private.qr_communication_email_jobs j
+ join artales_legal_private.qr_communication_queue s on s.id=j.queue_id loop
+ before_state:=public.artales_read_qr_email_delivery(q.queue_id);
+ if public.artales_read_qr_order_communication(q.recipient_user_id,q.order_id)->>'code' is distinct from 'forbidden'
+ or public.artales_record_qr_email_manual_review(q.recipient_user_id,q.order_id,q.queue_id,'provider_reviewed','CI-ref')->>'code' is distinct from 'forbidden'
+ or public.artales_record_qr_email_manual_review(actor,null,q.queue_id,'provider_reviewed','CI-ref')->>'code' is distinct from 'job_mismatch'
+ then raise exception 'Manual review authority mismatch'; end if;
+ a:=public.artales_record_qr_email_manual_review(actor,q.order_id,q.queue_id,'provider_reviewed','CI-ref');
+ if a->>'code' is distinct from 'manual_review_recorded'
+ or public.artales_record_qr_email_manual_review(actor,q.order_id,q.queue_id,'provider_reviewed','CI-ref') is distinct from a
+ or public.artales_read_qr_email_delivery(q.queue_id) is distinct from before_state
+ then raise exception 'Manual review replay or provider history mismatch'; end if;
+ select value into strict item from jsonb_array_elements(public.artales_read_qr_order_communication(actor,q.order_id)->'items') where value->>'queue_id'=q.queue_id::text;
+ if item->>'review_count' is distinct from '1' or item->'reviews'->0->>'id' is distinct from a->>'review_id'
+ then raise exception 'Manual review projection mismatch'; end if;
+ end loop;
+ raise notice 'PASS: admin-only manual review, exact replay and unchanged provider history';
+end $$;
+reset role;
 rollback;

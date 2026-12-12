@@ -229,6 +229,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
                     <Link className="artales-button-secondary" href={`/member/admin/payments/corrections/${order.correction.caseId}`}>Detail provenience a posouzení</Link>
                   </section> : null}
                   <div className="artales-admin-payment-card__actions">
+                    <Link className="artales-button-secondary" href={`/member/admin/payments/${order.id}/communication`}>Komunikace objednávky</Link>
                     <form action={retryQrOrderDocumentsAction}>
                       <input type="hidden" name="order_id" value={order.id}/>
                       <button className="artales-button-secondary" type="submit">Zpracovat čekající doklady</button>
