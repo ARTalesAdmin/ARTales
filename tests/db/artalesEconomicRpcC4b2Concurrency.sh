@@ -37,6 +37,18 @@ y=$!
 wait "$x"; wait "$y"
 case "$(cat "$tmp/a"):$(cat "$tmp/b")" in prepared:event_conflict|event_conflict:prepared) ;; *) echo 'Inconsistent cross-task event identity race'; exit 1;; esac
 [[ "$(psqlq "select count(*) from public.artales_customer_care_events where id='$eid';")" == 1 ]]
+# Concurrent exact retry on the same task must return one original identity,
+# revision and response, not a second event or a stale-task result.
+sameid=c4220000-0000-4000-8000-000000000006
+same_revision="$(psqlq "select max(revision) from public.artales_customer_care_events where task_id='$t';")"
+psqlq "set role service_role; select public.artales_record_customer_care_event('$a','$t','$sameid',$same_revision,'prepared',null,null);" >"$tmp/a" &
+x=$!
+psqlq "set role service_role; select public.artales_record_customer_care_event('$a','$t','$sameid',$same_revision,'prepared',null,null);" >"$tmp/b" &
+y=$!
+wait "$x"; wait "$y"
+cmp "$tmp/a" "$tmp/b"
+grep -F '"kind": "prepared"' "$tmp/a" >/dev/null
+[[ "$(psqlq "select count(*) from public.artales_customer_care_events where id='$sameid' and task_id='$t' and revision=$((same_revision+1));")" == 1 ]]
 # Establish receipt and race a date extension vs actual reply. Losing reply
 # must be retried on refreshed revision; never allow a deadline to survive it.
 revision="$(psqlq "select max(revision) from public.artales_customer_care_events where task_id='$t';")"

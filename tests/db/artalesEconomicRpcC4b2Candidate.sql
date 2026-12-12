@@ -177,6 +177,16 @@ declare v jsonb;
 begin
   v:=artales_economic_private.evaluate_customer_care_event(new.actor_id,new.task_id,new.id,new.revision-1,
     new.kind,new.evidence_ref,new.observed_at);
+  -- The RPC and this guard evaluate in separate READ COMMITTED statements.
+  -- An independent task can commit the same global event ID in between.
+  -- In that case the existing identity is a primary-key conflict, whether
+  -- observed here or by the unique index at INSERT. Preserve the same
+  -- structured RPC outcome; direct table writes must still fail.
+  if v->>'ok'='false' and v->>'code'='event_conflict' then
+    raise exception 'Care event rejected: event_conflict'
+      using errcode='23505',constraint='artales_customer_care_events_pkey',
+        schema='public',table='artales_customer_care_events';
+  end if;
   if v->>'mode' is distinct from 'new' then
     raise exception 'Care event rejected: %',coalesce(v->>'code','duplicate_event') using errcode='23514';
   end if;
