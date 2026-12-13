@@ -8,6 +8,7 @@ import {
   formatManualPaymentAmount,
   getManualQrOrderSummary,
   getManualQrPaymentConfig,
+  MANUAL_QR_PURCHASES_OPEN,
 } from "@/lib/manualQrPayments";
 import { cancelManualQrOrderAction } from "./actions";
 
@@ -131,17 +132,21 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
   if (!order) notFound();
 
   const isCancelled = order.status === "cancelled" || order.status === "refunded" || Boolean(order.userCancelledAt || order.manualCancelledAt);
-  const isClosed = isCancelled || order.paymentStatus === "paid" || order.status === "fulfilled";
+  const isClosed = isCancelled || order.status !== "pending_payment" || order.paymentStatus !== "pending" ||
+    !["not_ready","pending","manual_required"].includes(order.item?.fulfillmentStatus ?? "");
+  const canPay = MANUAL_QR_PURCHASES_OPEN && !isClosed;
   const successNotice = params.success === "cancelled" ? t.cancelled : null;
-  const errorNotice = params.error ? t.alreadyClosed : null;
+  const errorNotice = params.error === "unknown_result"
+    ? (locale === "cs" ? "Výsledek zrušení není ověřen. Zkontroluj stav objednávky, případně kontaktuj podporu." : "Cancellation outcome is unconfirmed. Check the order status or contact support.")
+    : params.error ? t.alreadyClosed : null;
 
   return (
     <div className="artales-public-shell">
       <PublicHeader active="gallery" />
       <main className="artales-checkout-coming-soon artales-checkout-qr">
         <p className="artales-product-panel__eyebrow">{t.eyebrow}</p>
-        <h1>{t.title}</h1>
-        <p>{t.intro}</p>
+        <h1>{isClosed ? t.alreadyClosed : canPay ? t.title : (locale === "cs" ? "QR platby jsou dočasně pozastavené" : "QR payments are temporarily paused")}</h1>
+        {canPay ? <p>{t.intro}</p> : null}
 
         {successNotice ? <div className="artales-account-notice artales-account-notice--success">{successNotice}</div> : null}
         {errorNotice ? <div className="artales-account-notice artales-account-notice--error">{errorNotice}</div> : null}
@@ -166,7 +171,7 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
           </article>
         </section>
 
-        <section className="artales-account-panel artales-qr-payment-panel">
+        {canPay ? <section className="artales-account-panel artales-qr-payment-panel">
           <div>
             <p className="artales-account-card__label">{t.paymentDetails}</p>
             <h2>{config.accountName}</h2>
@@ -188,9 +193,9 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
               <p>{t.qrMissingText}</p>
             </div>
           )}
-        </section>
+        </section> : null}
 
-        {!config.isConfigured ? (
+        {canPay && !config.isConfigured ? (
           <div className="artales-account-notice artales-account-notice--error">
             {t.configMissing}
           </div>

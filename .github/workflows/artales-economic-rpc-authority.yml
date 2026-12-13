@@ -11,6 +11,13 @@ on:
       - 'app/account/membership/**'
       - 'app/account/unlock/**'
       - 'lib/economicRequest.ts'
+      - 'lib/manualQrEconomicContract.ts'
+      - 'lib/manualQrAdmin.ts'
+      - 'lib/manualQrPayments.ts'
+      - 'tests/manualQrEconomicContract.test.ts'
+      - 'app/checkout/**'
+      - 'app/api/payments/qr/**'
+      - 'app/member/admin/payments/**'
       - 'tests/economicRequest.test.ts'
       - 'app/account/credit-unlock/**'
       - 'supabase/migrations/**'
@@ -62,6 +69,21 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcRollbackVerification.sql
           bash tests/db/artalesEconomicRpcConcurrency.sh
           sha256sum "$migration" "$integrity"
+          # Candidate only; never loaded by production migration workflows.
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aVerification.sql
+          bash tests/db/artalesEconomicRpcC1aConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC1aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aCheckoutFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1aCheckoutCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aCheckoutVerification.sql
+          bash tests/db/artalesEconomicRpcC1aCheckoutConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC1aCheckoutCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1bVerification.sql
+          bash tests/db/artalesEconomicRpcC1bConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC1bCandidate.sql
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true
@@ -80,7 +102,13 @@ jobs:
       - run: npx tsc --noEmit
       - name: Scoped lint
         run: npx eslint lib/economicRequest.ts lib/readerMembership.ts lib/entitlements.ts app/account/credits/actions.ts app/account/credits/page.tsx app/account/membership/actions.ts app/account/membership/page.tsx 'app/account/credit-unlock/[slug]/actions.ts' 'app/account/unlock/[slug]/actions.ts'
-      - run: npx tsx --test tests/economicRequest.test.ts
+      - name: QR adapter lint
+        run: npx eslint lib/manualQrEconomicContract.ts lib/manualQrAdmin.ts lib/manualQrPayments.ts tests/manualQrEconomicContract.test.ts app/member/admin/payments/actions.ts app/member/admin/payments/page.tsx app/checkout/credits/actions.ts app/checkout/credits/page.tsx app/checkout/support/actions.ts app/checkout/support/page.tsx app/checkout/qr/actions.ts app/checkout/qr/page.tsx 'app/api/payments/qr/[orderId]/route.ts'
+      - run: npx tsx --test tests/economicRequest.test.ts tests/manualQrEconomicContract.test.ts
+      - name: QR writer boundary
+        run: |
+          if grep -En '\.(insert|update|upsert|delete)\(' lib/manualQrAdmin.ts lib/manualQrPayments.ts; then echo 'Unexpected direct QR write'; exit 1; fi
+          if git grep -n -E 'markManualQrOrderPaid|markManualQrPaymentPaidAction' -- '*.ts' '*.tsx'; then echo 'Legacy staged confirmation remains'; exit 1; fi
       - name: Inspect economic server call sites
         run: |
           git grep -n -E 'activateMembershipWithCredits|grantWelcomeUnlock|hasUsedWelcomeUnlock|artales_gift_reader_credit|unlockOnlineReadWithCredit' -- '*.ts' '*.tsx'
