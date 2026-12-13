@@ -111,4 +111,39 @@ try {
  const denial=await request("rpc/activate_reader_membership_with_credits",args,status.ANON_KEY);
  assert.ok(denial.status>=400);
  console.log("PASS: C2a/b candidate applied under actual local Supabase role after exact C1; allocation and benefit tests, real PostgREST membership/replay/unlock, C1 correction scope and anonymous denial");
+ // C2c source-only database proof. Existing application reads and RPC
+ // signatures stay operational; only stale internal manual writes fail closed.
+ psql(["-f","tests/db/artalesEconomicRpcC2cFixture.sql"]);
+ psql(["-1","-f","tests/db/artalesEconomicRpcC2cCandidate.sql"]);
+ psql(["-f","tests/db/artalesEconomicRpcC2cVerification.sql"]);
+ query("notify pgrst, 'reload schema'");
+ const large="c2400000-0000-4000-8000-000000000005";
+ const editor="c2400000-0000-4000-8000-000000000001";
+ let totals;
+ for(let i=0;i<10;i++){
+  totals=await rpc("artales_read_wallet_totals",[large]);
+  if(totals.status<300||totals.body.code!=="PGRST202")break;
+  await new Promise(r=>setTimeout(r,500));
+ }
+ assert.equal(totals.status,200,JSON.stringify(totals.body));
+ assert.equal(totals.body.at_credit_balance,"1098");
+ assert.equal(totals.body.member_unlock_balance,"1102");
+ assert.equal(totals.body.patronage_total_at,"1008");
+ const book="22222222-2222-4222-8222-222222222222";
+ const staleGrant=await request("reader_entitlements",{user_id:large,work_id:book,entitlement_type:"online_read",source:"manual_grant"});
+ assert.equal(staleGrant.body.code,"23514");
+ const recommendation=await rpc("artales_request_online_read_grant",[editor,large,book,"Provider proof"]);
+ assert.equal(recommendation.status,200,JSON.stringify(recommendation.body));
+ assert.equal(recommendation.body.code,"request_created");
+ const reviewArgs=[actor,recommendation.body.request_id,"approved","Provider proof"];
+ const review=await rpc("artales_review_entitlement_request",reviewArgs);
+ assert.equal(review.status,200,JSON.stringify(review.body));
+ assert.equal(review.body.code,"approved");
+ assert.equal(review.body.grant_outcome,"granted");
+ assert.deepEqual(await rpc("artales_review_entitlement_request",reviewArgs),review);
+ const other=await rpc("artales_review_entitlement_request",[actor,recommendation.body.request_id,"rejected","Provider proof"]);
+ assert.equal(other.body.code,"request_already_reviewed");
+ const forbidden=await rpc("artales_read_wallet_totals",[large],status.ANON_KEY);
+ assert.ok(forbidden.status>=400);
+ console.log("PASS: C2c provider-local exact wallet totals beyond API page limits, stale grant denied, real recommendation and atomic review/replay/conflict, anonymous denial");
 }finally{rmSync(root,{recursive:true,force:true});}
