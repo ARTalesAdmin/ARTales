@@ -1,6 +1,6 @@
 // Disposable loopback Supabase only; no production credentials or linked project.
 import assert from "node:assert/strict";
-import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,copyFileSync,rmSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,copyFileSync,rmSync,readdirSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
@@ -25,7 +25,13 @@ const owner=JSON.parse(query("select json_build_object('role',current_user,'supe
 assert.equal(owner.role,"postgres");assert.equal(owner.superuser,false,"must exercise non-superuser provider role");
 // Standard local Supabase already provisions the three API roles.
 const fixture=readFileSync("tests/db/artalesEconomicRpcFixture.sql","utf8").replace(/^create role (anon|authenticated|service_role) [^;]+;\n/gm,"");
-psql(["-f","-"],{input:fixture.replaceAll("\\ir ../../","\\i ")});
+// Match the existing production FK cleanup behavior in this synthetic fixture.
+const productionFkFixture=fixture
+ .replaceAll("user_id uuid not null references public.profiles(id)","user_id uuid not null references public.profiles(id) on delete cascade")
+ .replaceAll("related_work_id uuid references public.works(id)","related_work_id uuid references public.works(id) on delete set null")
+ .replace("work_id uuid references public.works(id),\n  entitlement_type","work_id uuid references public.works(id) on delete cascade,\n  entitlement_type")
+ .replace("granted_by_user_id uuid references public.profiles(id),","granted_by_user_id uuid references public.profiles(id) on delete set null,");
+psql(["-f","-"],{input:productionFkFixture.replaceAll("\\ir ../../","\\i ")});
 // Reconstruct pre-existing production profile ACL in this synthetic fixture.
 // Supabase default table grants differ from plain PG17. Leave provider defaults
 // intact for newly created C1 objects so their actual revokes are still tested.
@@ -83,18 +89,82 @@ try {
  const anon=await rpc("artales_create_manual_qr_order",[user,"provider-anon-denied","credit_topup","credit_5","DE","sepa_qr","EUR",500,500,5,"Synthetic"],status.ANON_KEY);
  assert.ok(anon.status>=400);
  console.log("PASS: actual local Supabase non-superuser migration, exact ledger, PostgREST canonical RPC and stale-write rejection");
- // C2 is still source-only. The provider database is disposable, and C1
- // above was applied from the exact committed canonical SQL. Unlike the
- // full A1 regression, this clean fixture has no intentionally negative wallet.
+ // All three fixture histories predate the atomic migration. The provider
+ // database is disposable; do not copy any production customer data.
  const c2Fixture=readFileSync("tests/db/artalesEconomicRpcC2aFixture.sql","utf8");
  const c2Start=c2Fixture.indexOf("insert into public.profiles(id,role,is_active)");
  assert.ok(c2Start>=0);
  psql(["-f","-"],{input:c2Fixture.slice(c2Start)});
- psql(["-1","-f","tests/db/artalesEconomicRpcC2aCandidate.sql"]);
- psql(["-f","tests/db/artalesEconomicRpcC2aVerification.sql"]);
  psql(["-f","tests/db/artalesEconomicRpcC2bFixture.sql"]);
- psql(["-1","-f","tests/db/artalesEconomicRpcC2bCandidate.sql"]);
+ psql(["-f","tests/db/artalesEconomicRpcC2cFixture.sql"]);
+ // Use exactly one PostgreSQL statement, as with C1. The native CLI does
+ // not guarantee an explicit transaction across multiple input statements.
+ const parts=["a","b","c"].map(part=>readFileSync("tests/db/artalesEconomicRpcC2"+part+"Candidate.sql","utf8").trimEnd());
+ const body=[
+  "-- ARTales C2a-c: AT and member benefit provenance, complete balances and atomic grants.",
+  "-- One atomic statement, for native CLI 2.122.0; no historical allocation inference.",
+  "DO $artales_c2_atomic$",
+  "BEGIN",
+  "set local lock_timeout = '5s';",
+  "lock table public.profiles in exclusive mode;",
+  "lock table public.reader_credit_ledger,public.reader_member_unlock_ledger,public.reader_entitlements,public.reader_entitlement_requests in share row exclusive mode;",
+  "if not exists(select 1 from supabase_migrations.schema_migrations where version='20261213073118')",
+  "  or not coalesce((select 'application_name=artales_c1_qr_rpc_scope'=any(proconfig) from pg_proc where oid='public.artales_open_economic_correction(uuid,uuid,text)'::regprocedure),false)",
+  "then raise exception 'C2 requires applied C1 and its writer scope'; end if;",
+  "if exists(select 1 from public.reader_credit_ledger where credit_type='at_credit' group by user_id having sum(amount)<0)",
+  "  or exists(select 1 from public.reader_member_unlock_ledger group by user_id having sum(amount)<0)",
+  "then raise exception 'C2 requires nonnegative historical balances'; end if;",
+  ...parts,
+  "END;",
+  "$artales_c2_atomic$;",
+  ""
+ ].join("\n");
+ const sourceDir=resolve("supabase/migrations");
+ const suffix="_artales_credit_provenance_v1.sql";
+ const committed=readdirSync(sourceDir).filter(name=>name.endsWith(suffix));
+ assert.ok(committed.length<=1,"ambiguous canonical C2 filename");
+ const cliArgs=["exec","--yes","--package=supabase@2.122.0","--","supabase"];
+ const cli=(args)=>run("npm",[...cliArgs,...args],{cwd:root});
+ const stageDir=join(root,"supabase","migrations");
+ let c2Name;
+ if(committed.length===1){
+  c2Name=committed[0];
+  assert.equal(readFileSync(join(sourceDir,c2Name),"utf8"),body,"committed C2 differs from tested candidates");
+  copyFileSync(join(sourceDir,c2Name),join(stageDir,c2Name));
+ }else{
+  cli(["migration","new","--help"]);
+  cli(["migration","new","artales_credit_provenance_v1"]);
+  const generated=readdirSync(stageDir).filter(name=>name.endsWith(suffix));
+  assert.equal(generated.length,1);
+  c2Name=generated[0];
+  writeFileSync(join(stageDir,c2Name),body);
+ }
+ assert.match(c2Name,/^\d{14}_artales_credit_provenance_v1\.sql$/);
+ const version=c2Name.slice(0,14);
+ assert.ok(version>"20261213073118");
+ const snapshot=()=>query("select json_build_array("+["profiles","reader_credit_ledger","reader_member_unlock_ledger","reader_entitlements","reader_entitlement_requests","orders","order_items"].map(t=>"(select md5(coalesce(jsonb_agg(to_jsonb(x)-'economic_review_result' order by id)::text,'[]')) from public."+t+" x)").join(",")+")");
+ const priorSnapshot=snapshot();
+ const c1Before=query("select pg_get_functiondef('public.artales_open_economic_correction(uuid,uuid,text)'::regprocedure)");
+ // Late failure at C2c after the allocation and benefit definitions.
+ // The local fixture's injected duplicate column is never in the release.
+ query("alter table public.reader_entitlement_requests add column economic_review_result jsonb");
+ const pushArgs=["db","push","--db-url",db.toString(),"--skip-vault","--output-format","json"];
+ assert.throws(()=>cli(pushArgs),/economic_review_result/);
+ assert.equal(query("select not exists(select 1 from pg_namespace where nspname='artales_economic_private') and to_regprocedure('public.artales_read_wallet_totals(uuid)') is null and not exists(select 1 from supabase_migrations.schema_migrations where version='"+version+"')"),"t");
+ assert.equal(query("select pg_get_functiondef('public.artales_open_economic_correction(uuid,uuid,text)'::regprocedure)"),c1Before);
+ assert.equal(snapshot(),priorSnapshot);
+ query("alter table public.reader_entitlement_requests drop column economic_review_result");
+ cli(pushArgs);
+ assert.equal(snapshot(),priorSnapshot,"C2 changed existing economic records");
+ const c2Row=JSON.parse(query("select json_build_object('statementCount',cardinality(statements),'ledgerSha256',encode(sha256(convert_to(to_json(statements)::text,'UTF8')),'hex'),'statements',to_json(statements)) from supabase_migrations.schema_migrations where version='"+version+"'"));
+ assert.equal(c2Row.statementCount,1);
+ assertLedgerSourceMatch(c2Row,body);
+ const out=process.env.ARTALES_C2_CANONICAL_ARTIFACT_DIR;
+ if(out){mkdirSync(out,{recursive:true});copyFileSync(join(stageDir,c2Name),join(out,c2Name));}
+ console.log("PASS: atomic native C2 migration, late failure rollback, original rows preserved, exact single ledger statement: "+c2Name);
+ psql(["-f","tests/db/artalesEconomicRpcC2aVerification.sql"]);
  psql(["-f","tests/db/artalesEconomicRpcC2bVerification.sql"]);
+ psql(["-f","tests/db/artalesEconomicRpcC2cVerification.sql"]);
  assert.equal(query("select 'application_name=artales_c1_qr_rpc_scope'=any(proconfig) from pg_proc where oid='public.artales_open_economic_correction(uuid,uuid,text)'::regprocedure"),"t");
  query("notify pgrst, 'reload schema'");
  const c2User="c2300000-0000-4000-8000-000000000003";
@@ -111,11 +181,8 @@ try {
  const denial=await request("rpc/activate_reader_membership_with_credits",args,status.ANON_KEY);
  assert.ok(denial.status>=400);
  console.log("PASS: C2a/b candidate applied under actual local Supabase role after exact C1; allocation and benefit tests, real PostgREST membership/replay/unlock, C1 correction scope and anonymous denial");
- // C2c source-only database proof. Existing application reads and RPC
- // signatures stay operational; only stale internal manual writes fail closed.
- psql(["-f","tests/db/artalesEconomicRpcC2cFixture.sql"]);
- psql(["-1","-f","tests/db/artalesEconomicRpcC2cCandidate.sql"]);
- psql(["-f","tests/db/artalesEconomicRpcC2cVerification.sql"]);
+ // Existing application reads and RPC signatures stay operational; only
+ // stale internal manual writes fail closed after the atomic C2 cutover.
  query("notify pgrst, 'reload schema'");
  const large="c2400000-0000-4000-8000-000000000005";
  const editor="c2400000-0000-4000-8000-000000000001";
@@ -146,4 +213,5 @@ try {
  const forbidden=await rpc("artales_read_wallet_totals",[large],status.ANON_KEY);
  assert.ok(forbidden.status>=400);
  console.log("PASS: C2c provider-local exact wallet totals beyond API page limits, stale grant denied, real recommendation and atomic review/replay/conflict, anonymous denial");
+ psql(["-f","tests/db/artalesEconomicRpcC2RetentionVerification.sql"]);
 }finally{rmSync(root,{recursive:true,force:true});}
