@@ -125,6 +125,13 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4aFixture.sql
           psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC4aCandidate.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4aVerification.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2d1Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2d1Verification.sql
+          bash tests/db/artalesEconomicRpcC2d1Concurrency.sh
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2d2Candidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2d2Verification.sql
+          bash tests/db/artalesEconomicRpcC2d2Concurrency.sh
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2dReleaseVerification.sql
       - name: Inventory ledger and entitlement call sites
         run: |
           git grep -n -E 'reader_(credit_ledger|member_unlock_ledger|entitlements|entitlement_requests)|grantOnlineReadEntitlement' -- app lib || true

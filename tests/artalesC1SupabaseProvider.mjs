@@ -363,4 +363,30 @@ try {
  assert.equal(catalogue.status,200,JSON.stringify(catalogue.body));
  assert.deepEqual(catalogue.body,[{id:1}]);
  console.log("PASS: actual Auth sign-in and PostgREST own Inbox/read receipt, cross-account rejection, preference confirmation, stale-device guard and settings change; legacy anonymous profile columns and public catalogue policy preserved");
+ // C2d review only: exact applied C1/C2a-c/C4a above, no new migration.
+ psql(["-1","-f","tests/db/artalesEconomicRpcC2d1Candidate.sql"]);
+ psql(["-f","tests/db/artalesEconomicRpcC2d1Verification.sql"]);
+ psql(["-1","-f","tests/db/artalesEconomicRpcC2d2Candidate.sql"]);
+ psql(["-f","tests/db/artalesEconomicRpcC2d2Verification.sql"]);
+ psql(["-f","tests/db/artalesEconomicRpcC2dReleaseVerification.sql"]);
+ query("notify pgrst, 'reload schema'");
+ const dUser="c2600000-0000-4000-8000-000000000003";
+ const dCase=query("select c.id from public.artales_economic_correction_cases c join public.orders o on o.id=c.order_id where o.user_id='"+dUser+"'");
+ assert.match(dCase,/^[0-9a-f-]{36}$/i);
+ let dossier;
+ for(let i=0;i<10;i++){
+  dossier=await rpc("artales_read_economic_correction",[dCase,actor]);
+  if(dossier.status<300||dossier.body.code!=="PGRST202")break;
+  await new Promise(r=>setTimeout(r,500));
+ }
+ assert.equal(dossier.status,200,JSON.stringify(dossier.body));
+ assert.equal(dossier.body.unsettled_at_credit,"1");
+ assert.equal((await rpc("artales_read_economic_correction",[dCase,dUser])).body.code,"invalid_actor");
+ assert.ok((await rpc("artales_read_economic_correction",[dCase,actor],status.ANON_KEY)).status>=400);
+ assert.ok((await rpc("artales_read_economic_correction",[dCase,actor],first.token)).status>=400);
+ const dTotals=await rpc("artales_read_wallet_totals",[dUser]);
+ assert.equal(dTotals.status,200,JSON.stringify(dTotals.body));
+ assert.equal(dTotals.body.available_at_credit,"7");
+ assert.equal(dTotals.body.held_at_credit,"0");
+ console.log("PASS: C2d candidate after canonical C1/C2/C4a, scoped writer, service-only dossier, exact totals and provider-role regression");
 }finally{rmSync(root,{recursive:true,force:true});}
