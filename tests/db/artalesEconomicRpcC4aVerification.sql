@@ -151,6 +151,14 @@ end; $$;
 reset role;
 set role anon;
 do $$ begin
+  if has_table_privilege('anon','public.profiles','SELECT')
+    or has_column_privilege('anon','public.profiles','preferred_contact_channel','SELECT,UPDATE')
+    or not has_column_privilege('anon','public.profiles','id','SELECT')
+    or not has_column_privilege('anon','public.profiles','role','SELECT')
+    or not has_column_privilege('anon','public.profiles','is_active','SELECT')
+    then raise exception 'Legacy profile ACL transition incorrect'; end if;
+  if (select count(id) from public.profiles)<>0 then raise exception 'Anonymous profile row exposed'; end if;
+  if (select count(*) from public.ci_c4a_public_catalogue)<>1 then raise exception 'Public catalogue policy regressed'; end if;
   begin
     perform preferred_contact_channel from public.profiles;
     raise exception 'Anon preference access';
@@ -158,4 +166,4 @@ do $$ begin
   end;
 end; $$;
 reset role;
-do $$ begin raise notice 'PASS: explicit preference, stale-panel guard and narrow ACL'; end; $$;
+do $$ begin raise notice 'PASS: explicit preference, stale-panel guard, production-shaped ACL, anonymous catalogue preserved'; end; $$;
