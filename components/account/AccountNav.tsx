@@ -2,6 +2,8 @@ import Link from "next/link";
 import { canAccessMemberZone, type PermissionProfile } from "@/lib/permissions";
 import { getPublicDictionary } from "@/lib/i18n/public";
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
+import { getInboxUnreadCount } from "@/lib/inboxServer";
+import InboxUnreadCount from "@/components/account/InboxUnreadCount";
 
 export default async function AccountNav({
   profile,
@@ -12,10 +14,12 @@ export default async function AccountNav({
   const cookieLocale = await getCookieLocale();
   const locale = resolveProfileLocale(profile, cookieLocale);
   const dictionary = getPublicDictionary(locale).account.nav;
+  const unread = profile.is_active === true ? await getInboxUnreadCount() : null;
 
   const accountLinks = [
     { href: "/account", label: dictionary.overview },
     { href: "/account/library", label: dictionary.library },
+    { href: "/account/inbox", label: locale === "cs" ? "Zprávy · Inbox" : "Inbox" },
     { href: "/account/credits", label: dictionary.credits },
     { href: "/account/profile", label: dictionary.profile },
     { href: "/account/security", label: dictionary.security },
@@ -36,6 +40,7 @@ export default async function AccountNav({
             className="artales-account-nav__link"
           >
             {link.label}
+            {link.href === "/account/inbox" ? <InboxUnreadCount count={unread} locale={locale}/> : null}
           </Link>
         ))}
 
