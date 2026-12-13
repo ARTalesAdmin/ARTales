@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'tests/db/artalesEconomicRpc*'
+      - 'tests/artalesC1SupabaseProvider.mjs'
       - 'lib/entitlements.ts'
       - 'lib/readerMembership.ts'
       - 'lib/memberPricebook.ts'
@@ -87,6 +88,29 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1CutoverCandidate.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CutoverVerification.sql
           sha256sum tests/db/artalesEconomicRpcC1CutoverCandidate.sql
+          # This A1 regression deliberately has a negative historical fixture.
+          if psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2aCandidate.sql > /tmp/artales-c2-reject.log 2>&1; then
+            echo 'C2 accepted a negative historical balance'; exit 1
+          fi
+          grep -F 'C2 cutover requires nonnegative historical AT balances' /tmp/artales-c2-reject.log
+          test "$(psql -X -Atq -c "select count(*) from pg_namespace where nspname='artales_economic_private'")" = 0
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2aFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2aVerification.sql
+          bash tests/db/artalesEconomicRpcC2aConcurrency.sh
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2bFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2bVerification.sql
+          bash tests/db/artalesEconomicRpcC2bConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2aCandidate.sql tests/db/artalesEconomicRpcC2bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2cFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC2cCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2cVerification.sql
+          bash tests/db/artalesEconomicRpcC2cConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC2cCandidate.sql
+      - name: Inventory ledger and entitlement call sites
+        run: |
+          git grep -n -E 'reader_(credit_ledger|member_unlock_ledger|entitlements|entitlement_requests)|grantOnlineReadEntitlement' -- app lib || true
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true
@@ -228,7 +252,7 @@ jobs:
           node-version: '22'
       - name: Install PostgreSQL client
         run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
-      - name: Apply exact C1 migration under actual local Supabase postgres role
+      - name: Apply exact C1 and test C2 provenance under actual local Supabase postgres role
         env:
           SUPABASE_EXPERIMENTAL_STACK: '0'
           ARTALES_LOCAL_C1_ONLY: '1'
@@ -244,4 +268,10 @@ jobs:
           cli start >"$root/start.log" 2>&1 || { echo "Local Supabase start failed"; exit 1; }
           cli status -o json >"$root/status.json"
           cd "$repo"
-          ARTALES_LOCAL_SUPABASE_STATUS="$root/status.json" node tests/artalesC1SupabaseProvider.mjs
+          ARTALES_LOCAL_SUPABASE_STATUS="$root/status.json" ARTALES_C2_CANONICAL_ARTIFACT_DIR="$RUNNER_TEMP/artales-c2-canonical" node tests/artalesC1SupabaseProvider.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artales-c2-canonical-migration
+          path: ${{ runner.temp }}/artales-c2-canonical/*.sql
+          if-no-files-found: error
+          retention-days: 7
