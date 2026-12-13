@@ -140,7 +140,7 @@ jobs:
           node-version: '22'
       - name: Install PostgreSQL client
         run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
-      - name: Generate and verify one canonical C1 migration on disposable PG17
+      - name: Apply exact canonical C1 migration on disposable PG17
         env:
           PGHOST: 127.0.0.1
           PGPORT: '5432'
@@ -157,17 +157,9 @@ jobs:
           printf 'project_id = "artales_c1_fixture"\n' > supabase/config.toml
           cli() { npm exec --yes --package=supabase@2.122.0 -- supabase "$@"; }
           [[ "$(cli --version)" == 2.122.0 ]]
-          cli migration new --help
-          cli migration new artales_qr_economic_integrity_v1
-          files=(supabase/migrations/*_artales_qr_economic_integrity_v1.sql)
-          [[ "${#files[@]}" == 1 && -f "${files[0]}" ]]
-          migration="$stage/${files[0]}"
           cd "$repo"
-          cat tests/db/artalesEconomicRpcC1AdmissionCandidate.sql \
-            tests/db/artalesEconomicRpcC1aCandidate.sql \
-            tests/db/artalesEconomicRpcC1aCheckoutCandidate.sql \
-            tests/db/artalesEconomicRpcC1bCandidate.sql \
-            tests/db/artalesEconomicRpcC1CutoverCandidate.sql > "$migration"
+          migration="$repo/supabase/migrations/20261213073118_artales_qr_economic_integrity_v1.sql"
+          cp "$migration" "$stage/supabase/migrations/"
           printf 'CANONICAL_C1_FILENAME=%s\n' "$(basename "$migration")"
           sha256sum "$migration"
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcFixture.sql
@@ -177,12 +169,43 @@ jobs:
           sed '/^-- 1 topup;/,$d' tests/db/artalesEconomicRpcC1aFixture.sql | psql -X -v ON_ERROR_STOP=1
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aCheckoutFixture.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CanonicalFixture.sql
+          # Force a late DDL collision after the C1a objects would have been created.
+          # The entire schema transition and migration history row must stay absent.
+          psql -X -v ON_ERROR_STOP=1 -c 'create index artales_emission_reversal_uidx on public.reader_credit_ledger(id)'
           cd "$stage"
           cli db push --help
-          cli db push --db-url "postgresql://postgres:ci-root-only@127.0.0.1:5432/postgres?sslmode=disable" --skip-vault --output-format json
+          db_url="postgresql://postgres:ci-root-only@127.0.0.1:5432/postgres?sslmode=disable"
+          if cli db push --db-url "$db_url" --skip-vault --output-format json > "$stage/rejected.json" 2>&1; then
+            echo "Expected late DDL collision"; exit 1
+          fi
+          grep -q 'artales_emission_reversal_uidx' "$stage/rejected.json"
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $
+          begin
+            if to_regclass('public.artales_verified_provider_payment_uidx') is not null
+              or to_regclass('public.artales_economic_correction_cases') is not null
+              or to_regprocedure('public.artales_fulfill_verified_payment(uuid,text,text,integer,text,uuid)') is not null
+              or exists(select 1 from supabase_migrations.schema_migrations where version='20261213073118')
+            then raise exception 'Partial migration survived late DDL error'; end if;
+          end;
+          $;
+          drop index public.artales_emission_reversal_uidx;
+          SQL
+          cli db push --db-url "$db_url" --skip-vault --output-format json
           cd "$repo"
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CutoverVerification.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CanonicalVerification.sql
+          # Verify the full ordered stored statement against the exact committed SQL.
+          psql -X -v ON_ERROR_STOP=1 -Atc "select json_build_object('statementCount',cardinality(statements),'ledgerSha256',encode(sha256(convert_to(to_json(statements)::text,'UTF8')),'hex'),'statements',to_json(statements)) from supabase_migrations.schema_migrations where version='20261213073118' and name='artales_qr_economic_integrity_v1'" > "$stage/ledger.json"
+          node --input-type=module - "$migration" "$stage/ledger.json" <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {assertLedgerSourceMatch} from './scripts/artales-migration-history.mjs';
+          const row=JSON.parse(readFileSync(process.argv[3],'utf8'));
+          assert.equal(row.statementCount,1);
+          assertLedgerSourceMatch(row,readFileSync(process.argv[2],'utf8'));
+          console.log('PASS: exact canonical SQL matches the single provider ledger statement');
+          JS
           psql -X -v ON_ERROR_STOP=1 -Atc "select version || '_' || name from supabase_migrations.schema_migrations"
           mkdir -p "$RUNNER_TEMP/artales-c1-canonical"
           cp "$migration" "$RUNNER_TEMP/artales-c1-canonical/"
