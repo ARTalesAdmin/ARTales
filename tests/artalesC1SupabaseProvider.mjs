@@ -26,6 +26,11 @@ assert.equal(owner.role,"postgres");assert.equal(owner.superuser,false,"must exe
 // Standard local Supabase already provisions the three API roles.
 const fixture=readFileSync("tests/db/artalesEconomicRpcFixture.sql","utf8").replace(/^create role (anon|authenticated|service_role) [^;]+;\n/gm,"");
 psql(["-f","-"],{input:fixture.replaceAll("\\ir ../../","\\i ")});
+// Reconstruct pre-existing production profile ACL in this synthetic fixture.
+// Supabase default table grants differ from plain PG17. Leave provider defaults
+// intact for newly created C1 objects so their actual revokes are still tested.
+query("revoke insert,update on public.profiles from public,anon,authenticated; grant update(display_name) on public.profiles to authenticated");
+assert.equal(query("select not has_table_privilege('anon','public.profiles','INSERT') and not has_table_privilege('anon','public.profiles','UPDATE') and not has_table_privilege('authenticated','public.profiles','INSERT') and not has_table_privilege('authenticated','public.profiles','UPDATE') and has_column_privilege('authenticated','public.profiles','display_name','UPDATE') and has_table_privilege('service_role','public.profiles','UPDATE')"),"t");
 psql(["-1","-f","supabase/migrations/20261126125926_artales_economic_rpc_authority_v1.sql"]);
 psql(["-1","-f","supabase/migrations/20261126131030_artales_economic_rpc_integrity_v1.sql"]);
 const orderFixture=readFileSync("tests/db/artalesEconomicRpcC1aFixture.sql","utf8").split("-- 1 topup;")[0];
