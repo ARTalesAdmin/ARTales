@@ -1,6 +1,23 @@
 -- C4a customer Inbox candidate, disposable PG17 only. Not a migration.
 -- No payment, credit, entitlement or mail effect.
 lock table public.profiles in share row exclusive mode;
+-- Preserve the existing anonymous read scope for legacy policy subqueries,
+-- but do not let the historical table-wide SELECT extend to the new column.
+-- Production has table SELECT for anon and authenticated; own-profile RLS
+-- still prevents anon from seeing any rows. No existing column is removed.
+do $profile_contact_acl$
+declare legacy_columns text;
+begin
+  if has_table_privilege('anon','public.profiles','SELECT') then
+    select string_agg(format('%I',attname),', ' order by attnum)
+      into legacy_columns from pg_attribute
+      where attrelid='public.profiles'::regclass and attnum>0 and not attisdropped;
+    if legacy_columns is null then raise exception 'Missing legacy profile columns'; end if;
+    revoke select on public.profiles from anon;
+    execute format('grant select (%s) on public.profiles to anon',legacy_columns);
+  end if;
+end;
+$profile_contact_acl$;
 -- NULL = no explicit selection; effective service-contact fallback is email.
 alter table public.profiles add column preferred_contact_channel text
   check(preferred_contact_channel in ('email','inbox'));
@@ -8,7 +25,8 @@ grant select(preferred_contact_channel),update(preferred_contact_channel) on pub
 grant select(preferred_contact_channel) on public.profiles to service_role;
 revoke all(preferred_contact_channel) on public.profiles from public,anon;
 do $$ begin
-  if has_column_privilege('anon','public.profiles','preferred_contact_channel','SELECT,UPDATE')
+  if has_table_privilege('anon','public.profiles','SELECT')
+    or has_column_privilege('anon','public.profiles','preferred_contact_channel','SELECT,UPDATE')
     or has_table_privilege('authenticated','public.profiles','UPDATE')
     or has_column_privilege('authenticated','public.profiles','role','UPDATE')
     then raise exception 'Unexpected contact preference privileges'; end if;

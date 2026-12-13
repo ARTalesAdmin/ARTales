@@ -228,8 +228,13 @@ try {
  const inboxFixture=readFileSync("tests/db/artalesEconomicRpcC4aFixture.sql","utf8");
  const inboxStart=inboxFixture.indexOf("alter table public.profiles add column profile_completed_at");
  assert.ok(inboxStart>=0);
- query("revoke select on public.profiles from public,anon,authenticated");
+ // Reproduce production table-level SELECT, rather than stripping the legacy
+ // grant before the test (the original fixture masked the C4a APPLY failure).
  psql(["-f","-"],{input:inboxFixture.slice(inboxStart)});
+ const legacyProfileACL=query("select relacl::text from pg_class where oid='public.profiles'::regclass");
+ const anonProfileColumns=()=>query("select json_agg(attname order by attnum)::text from pg_attribute where attrelid='public.profiles'::regclass and attnum>0 and not attisdropped and has_column_privilege('anon',attrelid,attnum,'SELECT')");
+ const legacyAnonColumns=anonProfileColumns();
+ assert.equal(query("select has_table_privilege('anon','public.profiles','SELECT') and has_table_privilege('authenticated','public.profiles','SELECT') and not has_table_privilege('authenticated','public.profiles','UPDATE')"),"t");
  // Generate the only canonical C4a migration with the pinned native CLI.
  // Test the same single-statement body on the real non-superuser local provider.
  const c4body=[
@@ -275,9 +280,14 @@ try {
  assert.throws(()=>cli(rejectArgs),/function "artales_mark_inbox_read" already exists with same argument types/);
  assert.equal(query("select to_regclass('public.artales_inbox_messages') is null and to_regclass('public.artales_inbox_read_receipts') is null and not exists(select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='preferred_contact_channel') and not exists(select 1 from pg_trigger where tgname='artales_inbox_welcome_after_profile') and not exists(select 1 from supabase_migrations.schema_migrations where version='"+c4Version+"')"),"t");
  assert.equal(inboxSnapshot(),inboxBefore,"failed C4a modified existing rows");
+ assert.equal(query("select relacl::text from pg_class where oid='public.profiles'::regclass"),legacyProfileACL,"failed C4a changed legacy profile ACL");
+ assert.equal(anonProfileColumns(),legacyAnonColumns,"failed C4a changed legacy column rights");
  query("drop function public.artales_mark_inbox_read(uuid)");
  cli(pushArgs);
  assert.equal(inboxSnapshot(),inboxBefore,"C4a modified existing profile or economic rows");
+ assert.equal(anonProfileColumns(),legacyAnonColumns,"C4a changed anonymous read scope of pre-existing columns");
+ assert.equal(query("select not has_table_privilege('anon','public.profiles','SELECT') and not has_column_privilege('anon','public.profiles','preferred_contact_channel','SELECT,UPDATE') and has_table_privilege('authenticated','public.profiles','SELECT') and has_column_privilege('authenticated','public.profiles','preferred_contact_channel','UPDATE') and not has_column_privilege('authenticated','public.profiles','role','UPDATE')"),"t");
+ console.log("PASS: production legacy table SELECT narrowed to original columns only; authenticated ACL preserved");
  const c4Row=JSON.parse(query("select json_build_object('statementCount',cardinality(statements),'ledgerSha256',encode(sha256(convert_to(to_json(statements)::text,'UTF8')),'hex'),'statements',to_json(statements)) from supabase_migrations.schema_migrations where version='"+c4Version+"'"));
  assert.equal(c4Row.statementCount,1);
  assertLedgerSourceMatch(c4Row,c4body);
@@ -343,5 +353,14 @@ try {
  assert.deepEqual(settings.body,[{preferred_contact_channel:"email"}]);
  const guest=await request("rpc/artales_inbox_summary",{},status.ANON_KEY);
  assert.ok(guest.status>=400);
- console.log("PASS: actual Auth sign-in and PostgREST own Inbox/read receipt, cross-account rejection, preference confirmation, stale-device guard and settings change");
+ const anonymous={token:status.ANON_KEY};
+ const anonOld=await own(anonymous,"profiles?select=id,role,is_active");
+ assert.equal(anonOld.status,200,JSON.stringify(anonOld.body));
+ assert.deepEqual(anonOld.body,[]);
+ const anonNew=await own(anonymous,"profiles?select=preferred_contact_channel");
+ assert.ok(anonNew.status>=400,"anonymous preference column exposed");
+ const catalogue=await own(anonymous,"ci_c4a_public_catalogue?select=id&order=id");
+ assert.equal(catalogue.status,200,JSON.stringify(catalogue.body));
+ assert.deepEqual(catalogue.body,[{id:1}]);
+ console.log("PASS: actual Auth sign-in and PostgREST own Inbox/read receipt, cross-account rejection, preference confirmation, stale-device guard and settings change; legacy anonymous profile columns and public catalogue policy preserved");
 }finally{rmSync(root,{recursive:true,force:true});}
