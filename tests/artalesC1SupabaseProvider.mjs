@@ -225,4 +225,12 @@ try {
  assert.ok(forbidden.status>=400);
  console.log("PASS: C2c provider-local exact wallet totals beyond API page limits, stale grant denied, real recommendation and atomic review/replay/conflict, anonymous denial");
  psql(["-f","tests/db/artalesEconomicRpcC2RetentionVerification.sql"]);
+ const inboxFixture=readFileSync("tests/db/artalesEconomicRpcC4aFixture.sql","utf8");
+ const inboxStart=inboxFixture.indexOf("alter table public.profiles add column profile_completed_at");
+ assert.ok(inboxStart>=0);
+ query("revoke select on public.profiles from public,anon,authenticated");
+ psql(["-f","-"],{input:inboxFixture.slice(inboxStart)});
+ psql(["-1","-f","tests/db/artalesEconomicRpcC4aCandidate.sql"]);
+ psql(["-f","tests/db/artalesEconomicRpcC4aVerification.sql"]);
+ console.log("PASS: Inbox and explicit contact preference under actual local Supabase role and native auth.uid");
 }finally{rmSync(root,{recursive:true,force:true});}

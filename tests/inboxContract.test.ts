@@ -25,7 +25,7 @@ test("read receipt is exact and not a customer decision",()=>{
   const read=(p:string)=>readFileSync(p,"utf8");
   assert.doesNotMatch(read("lib/inboxServer.ts"),/createAdminClient|service_role/);
   assert.match(read("app/account/inbox/actions.ts"),/await requireAccountProfile\(\)/);
-  assert.match(read("components/public/PublicHeader.tsx"),/profile\?\.is_active === true \? await getInboxUnreadCount/);
+  assert.match(read("components/public/PublicHeader.tsx"),/profile\?\.is_active === true\s*\? await Promise\.all\(\[getInboxUnreadCount\(\),readContactPreference/);
   assert.match(read("components/account/AccountNav.tsx"),/getInboxUnreadCount/);
   assert.doesNotMatch(read("app/account/inbox/page.tsx"),/grantWelcomeUnlock|dangerouslySetInnerHTML/);
 });
