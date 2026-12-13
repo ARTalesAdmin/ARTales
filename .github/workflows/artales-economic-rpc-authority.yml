@@ -180,7 +180,7 @@ jobs:
           fi
           grep -q 'artales_emission_reversal_uidx' "$stage/rejected.json"
           psql -X -v ON_ERROR_STOP=1 <<'SQL'
-          do $
+          do $$
           begin
             if to_regclass('public.artales_verified_provider_payment_uidx') is not null
               or to_regclass('public.artales_economic_correction_cases') is not null
@@ -188,7 +188,7 @@ jobs:
               or exists(select 1 from supabase_migrations.schema_migrations where version='20261213073118')
             then raise exception 'Partial migration survived late DDL error'; end if;
           end;
-          $;
+          $$;
           drop index public.artales_emission_reversal_uidx;
           SQL
           cli db push --db-url "$db_url" --skip-vault --output-format json
