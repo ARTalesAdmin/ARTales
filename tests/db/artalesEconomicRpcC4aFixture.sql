@@ -9,6 +9,8 @@ alter table public.profiles add column profile_completed_at timestamptz;
 alter table public.profiles enable row level security;
 grant select(id,is_active) on public.profiles to authenticated;
 create policy ci_inbox_own_profile on public.profiles for select to authenticated using(id=(select auth.uid()));
+create policy ci_inbox_own_active_update on public.profiles for update to authenticated
+using(id=(select auth.uid()) and is_active is true) with check(id=(select auth.uid()) and is_active is true);
 insert into public.profiles(id,role,is_active,profile_completed_at) values
  ('c4100000-0000-4000-8000-000000000001','reader',true,now()),
  ('c4100000-0000-4000-8000-000000000002','editor',true,now()),

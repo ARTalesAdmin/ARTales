@@ -113,4 +113,49 @@ begin
 end;
 $$;
 reset role;
-do $ begin raise notice 'PASS: Inbox role separation, active-profile boundary, once-only welcome, no economic effects'; end; $;
+do $$ begin raise notice 'PASS: Inbox role separation, active-profile boundary, once-only welcome, no economic effects'; end; $$;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','c4100000-0000-4000-8000-000000000001',false);
+do $$
+begin
+  if (select preferred_contact_channel from public.profiles where id=(select auth.uid())) is not null then raise exception 'Fabricated confirmation'; end if;
+  update public.profiles set preferred_contact_channel='inbox' where id=(select auth.uid()) and preferred_contact_channel is null;
+  if not found or (select preferred_contact_channel from public.profiles where id=(select auth.uid())) is distinct from 'inbox' then raise exception 'Confirmation failed'; end if;
+  update public.profiles set preferred_contact_channel='email' where id=(select auth.uid()) and preferred_contact_channel is null;
+  if found then raise exception 'Stale panel overwrote choice'; end if;
+  update public.profiles set preferred_contact_channel='email' where id=(select auth.uid());
+  if (select preferred_contact_channel from public.profiles where id=(select auth.uid())) is distinct from 'email' then raise exception 'Settings change failed'; end if;
+  update public.profiles set preferred_contact_channel='inbox' where id='c4100000-0000-4000-8000-000000000002';
+  if found then raise exception 'Cross-account preference write'; end if;
+  begin
+    update public.profiles set preferred_contact_channel='sms' where id=(select auth.uid());
+    raise exception 'Invalid channel accepted';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.profiles set role='admin' where id=(select auth.uid());
+    raise exception 'Role escalation';
+  exception when insufficient_privilege then null;
+  end;
+end; $$;
+select set_config('request.jwt.claim.sub','c4100000-0000-4000-8000-000000000002',false);
+do $$ begin
+  if (select preferred_contact_channel from public.profiles where id=(select auth.uid())) is not null then raise exception 'Other account changed'; end if;
+end; $$;
+select set_config('request.jwt.claim.sub','c4100000-0000-4000-8000-000000000004',false);
+do $$ begin
+  update public.profiles set preferred_contact_channel='inbox' where id=(select auth.uid());
+  if found then raise exception 'Inactive profile changed preference'; end if;
+end; $$;
+reset role;
+set role anon;
+do $$ begin
+  begin
+    perform preferred_contact_channel from public.profiles;
+    raise exception 'Anon preference access';
+  exception when insufficient_privilege then null;
+  end;
+end; $$;
+reset role;
+do $$ begin raise notice 'PASS: explicit preference, stale-panel guard and narrow ACL'; end; $$;

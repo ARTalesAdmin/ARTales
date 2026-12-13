@@ -1,6 +1,18 @@
 -- C4a customer Inbox candidate, disposable PG17 only. Not a migration.
 -- No payment, credit, entitlement or mail effect.
 lock table public.profiles in share row exclusive mode;
+-- NULL = no explicit selection; effective service-contact fallback is email.
+alter table public.profiles add column preferred_contact_channel text
+  check(preferred_contact_channel in ('email','inbox'));
+grant select(preferred_contact_channel),update(preferred_contact_channel) on public.profiles to authenticated;
+grant select(preferred_contact_channel) on public.profiles to service_role;
+revoke all(preferred_contact_channel) on public.profiles from public,anon;
+do $$ begin
+  if has_column_privilege('anon','public.profiles','preferred_contact_channel','SELECT,UPDATE')
+    or has_table_privilege('authenticated','public.profiles','UPDATE')
+    or has_column_privilege('authenticated','public.profiles','role','UPDATE')
+    then raise exception 'Unexpected contact preference privileges'; end if;
+end; $$;
 create table public.artales_inbox_messages (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -87,8 +99,10 @@ create trigger artales_inbox_welcome_after_profile after insert or update of pro
 for each row execute function artales_economic_private.inbox_welcome_after_profile();
 -- One-time informational backfill for already-completed active accounts.
 -- No reconstruction of old messages or welcome eligibility.
-select artales_economic_private.deliver_inbox_welcome(p.id)
-  from public.profiles p where p.is_active is true and p.profile_completed_at is not null;
+do $$ begin
+  perform artales_economic_private.deliver_inbox_welcome(p.id)
+    from public.profiles p where p.is_active is true and p.profile_completed_at is not null;
+end; $$;
 
 -- All reader-facing RPCs are invoker-only and bind identity to auth.uid().
 -- No input user ID. RLS is also effective on direct Data API reads.
