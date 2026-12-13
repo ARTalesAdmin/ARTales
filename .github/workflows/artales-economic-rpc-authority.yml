@@ -11,6 +11,13 @@ on:
       - 'app/account/membership/**'
       - 'app/account/unlock/**'
       - 'lib/economicRequest.ts'
+      - 'lib/manualQrEconomicContract.ts'
+      - 'lib/manualQrAdmin.ts'
+      - 'lib/manualQrPayments.ts'
+      - 'tests/manualQrEconomicContract.test.ts'
+      - 'app/checkout/**'
+      - 'app/api/payments/qr/**'
+      - 'app/member/admin/payments/**'
       - 'tests/economicRequest.test.ts'
       - 'app/account/credit-unlock/**'
       - 'supabase/migrations/**'
@@ -62,6 +69,24 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcRollbackVerification.sql
           bash tests/db/artalesEconomicRpcConcurrency.sh
           sha256sum "$migration" "$integrity"
+          # Candidate only; never loaded by production migration workflows.
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aVerification.sql
+          bash tests/db/artalesEconomicRpcC1aConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC1aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aCheckoutFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1aCheckoutCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aCheckoutVerification.sql
+          bash tests/db/artalesEconomicRpcC1aCheckoutConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC1aCheckoutCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1bVerification.sql
+          bash tests/db/artalesEconomicRpcC1bConcurrency.sh
+          sha256sum tests/db/artalesEconomicRpcC1bCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC1CutoverCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CutoverVerification.sql
+          sha256sum tests/db/artalesEconomicRpcC1CutoverCandidate.sql
       - name: Inspect compatibility helper call sites
         run: |
           git grep -n 'unlockOnlineReadWithCredit' -- '*.ts' '*.tsx' || true
@@ -80,7 +105,113 @@ jobs:
       - run: npx tsc --noEmit
       - name: Scoped lint
         run: npx eslint lib/economicRequest.ts lib/readerMembership.ts lib/entitlements.ts app/account/credits/actions.ts app/account/credits/page.tsx app/account/membership/actions.ts app/account/membership/page.tsx 'app/account/credit-unlock/[slug]/actions.ts' 'app/account/unlock/[slug]/actions.ts'
-      - run: npx tsx --test tests/economicRequest.test.ts
+      - name: QR adapter lint
+        run: npx eslint lib/manualQrEconomicContract.ts lib/manualQrAdmin.ts lib/manualQrPayments.ts tests/manualQrEconomicContract.test.ts app/member/admin/payments/actions.ts app/member/admin/payments/page.tsx app/checkout/credits/actions.ts app/checkout/credits/page.tsx app/checkout/support/actions.ts app/checkout/support/page.tsx app/checkout/qr/actions.ts app/checkout/qr/page.tsx 'app/api/payments/qr/[orderId]/route.ts'
+      - run: npx tsx --test tests/economicRequest.test.ts tests/manualQrEconomicContract.test.ts
+      - name: QR writer boundary
+        run: |
+          if grep -En '\.(insert|update|upsert|delete)\(' lib/manualQrAdmin.ts lib/manualQrPayments.ts; then echo 'Unexpected direct QR write'; exit 1; fi
+          if git grep -n -E 'markManualQrOrderPaid|markManualQrPaymentPaidAction' -- '*.ts' '*.tsx'; then echo 'Legacy staged confirmation remains'; exit 1; fi
       - name: Inspect economic server call sites
         run: |
           git grep -n -E 'activateMembershipWithCredits|grantWelcomeUnlock|hasUsedWelcomeUnlock|artales_gift_reader_credit|unlockOnlineReadWithCredit' -- '*.ts' '*.tsx'
+
+  c1-canonical-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-root-only
+          POSTGRES_DB: postgres
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install PostgreSQL client
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Apply exact canonical C1 migration on disposable PG17
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGDATABASE: postgres
+          PGUSER: postgres
+          PGPASSWORD: ci-root-only
+        run: |
+          set -euo pipefail
+          [[ "$PGHOST" == 127.0.0.1 && "$PGDATABASE" == postgres ]]
+          repo="$PWD"
+          stage="$(mktemp -d)"
+          mkdir -p "$stage/supabase/migrations"
+          cd "$stage"
+          printf 'project_id = "artales_c1_fixture"\n' > supabase/config.toml
+          cli() { npm exec --yes --package=supabase@2.122.0 -- supabase "$@"; }
+          [[ "$(cli --version)" == 2.122.0 ]]
+          cd "$repo"
+          migration="$repo/supabase/migrations/20261213073118_artales_qr_economic_integrity_v1.sql"
+          cp "$migration" "$stage/supabase/migrations/"
+          printf 'CANONICAL_C1_FILENAME=%s\n' "$(basename "$migration")"
+          sha256sum "$migration"
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261126125926_artales_economic_rpc_authority_v1.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261126131030_artales_economic_rpc_integrity_v1.sql
+          # Reuse the production-shaped order schema but not the deliberately inconsistent C1 unit-test rows.
+          sed '/^-- 1 topup;/,$d' tests/db/artalesEconomicRpcC1aFixture.sql | psql -X -v ON_ERROR_STOP=1
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aCheckoutFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CanonicalFixture.sql
+          # Force a late DDL collision after the C1a objects would have been created.
+          # The entire schema transition and migration history row must stay absent.
+          psql -X -v ON_ERROR_STOP=1 -c 'create index artales_emission_reversal_uidx on public.reader_credit_ledger(id)'
+          cd "$stage"
+          cli db push --help
+          db_url="postgresql://postgres:ci-root-only@127.0.0.1:5432/postgres?sslmode=disable"
+          if cli db push --db-url "$db_url" --skip-vault --output-format json > "$stage/rejected.json" 2>&1; then
+            echo "Expected late DDL collision"; exit 1
+          fi
+          grep -q 'artales_emission_reversal_uidx' "$stage/rejected.json"
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          begin
+            if to_regclass('public.artales_verified_provider_payment_uidx') is not null
+              or to_regclass('public.artales_economic_correction_cases') is not null
+              or to_regprocedure('public.artales_fulfill_verified_payment(uuid,text,text,integer,text,uuid)') is not null
+              or exists(select 1 from supabase_migrations.schema_migrations where version='20261213073118')
+            then raise exception 'Partial migration survived late DDL error'; end if;
+          end;
+          $$;
+          drop index public.artales_emission_reversal_uidx;
+          SQL
+          cli db push --db-url "$db_url" --skip-vault --output-format json
+          cd "$repo"
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CutoverVerification.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CanonicalVerification.sql
+          # Verify the full ordered stored statement against the exact committed SQL.
+          psql -X -v ON_ERROR_STOP=1 -Atc "select json_build_object('statementCount',cardinality(statements),'ledgerSha256',encode(sha256(convert_to(to_json(statements)::text,'UTF8')),'hex'),'statements',to_json(statements)) from supabase_migrations.schema_migrations where version='20261213073118' and name='artales_qr_economic_integrity_v1'" > "$stage/ledger.json"
+          node --input-type=module - "$migration" "$stage/ledger.json" <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {assertLedgerSourceMatch} from './scripts/artales-migration-history.mjs';
+          const row=JSON.parse(readFileSync(process.argv[3],'utf8'));
+          assert.equal(row.statementCount,1);
+          assertLedgerSourceMatch(row,readFileSync(process.argv[2],'utf8'));
+          console.log('PASS: exact canonical SQL matches the single provider ledger statement');
+          JS
+          psql -X -v ON_ERROR_STOP=1 -Atc "select version || '_' || name from supabase_migrations.schema_migrations"
+          mkdir -p "$RUNNER_TEMP/artales-c1-canonical"
+          cp "$migration" "$RUNNER_TEMP/artales-c1-canonical/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artales-c1-canonical-migration
+          path: ${{ runner.temp }}/artales-c1-canonical/*.sql
+          if-no-files-found: error
+          retention-days: 7
