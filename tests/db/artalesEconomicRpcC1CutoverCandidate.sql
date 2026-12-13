@@ -1,22 +1,23 @@
 -- Disposable C1 cutover candidate; NOT a canonical production migration.
 -- Fence stale direct QR writers. The service role remains trusted: this
--- scoped function setting is not protection against arbitrary privileged SQL.
--- SET on a function is restored on exit, including an error/subtransaction.
+-- function-scoped application_name is not an authentication boundary and is not
+-- protection against arbitrary privileged SQL. No custom GUC or extra privilege.
+-- PostgreSQL restores the previous application_name on function exit, including errors.
 alter function public.artales_create_manual_qr_order(uuid,text,text,text,text,text,text,integer,integer,integer,text)
-  set artales.qr_writer = 'c1';
+  set application_name = 'artales_c1_qr_rpc_scope';
 alter function public.artales_manual_qr_pending_action(uuid,uuid,text)
-  set artales.qr_writer = 'c1';
+  set application_name = 'artales_c1_qr_rpc_scope';
 alter function public.artales_fulfill_verified_payment(uuid,text,text,integer,text,uuid)
-  set artales.qr_writer = 'c1';
+  set application_name = 'artales_c1_qr_rpc_scope';
 alter function public.artales_open_economic_correction(uuid,uuid,text)
-  set artales.qr_writer = 'c1';
+  set application_name = 'artales_c1_qr_rpc_scope';
 
 create function public.artales_guard_qr_economic_write()
 returns trigger language plpgsql security invoker set search_path=pg_catalog
 as $$
 declare v_qr boolean := false;
 begin
-  if current_setting('artales.qr_writer',true)='c1' then return new; end if;
+  if current_user='service_role' and current_setting('application_name',true)='artales_c1_qr_rpc_scope' then return new; end if;
   if tg_table_name='orders' then
     v_qr:=new.provider='manual_qr';
     if tg_op='UPDATE' then v_qr:=coalesce(v_qr,false) or coalesce(old.provider='manual_qr',false); end if;

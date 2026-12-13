@@ -8,12 +8,13 @@ declare
   a uuid:='c1000000-0000-4000-8000-000000000001';
   u uuid:='c1300000-0000-4000-8000-000000000001';
   o uuid; o2 uuid; r jsonb; x text;
+  original_application_name text:=current_setting('application_name',true);
 begin
   -- Canonical checkout still creates all three rows atomically.
   r:=public.artales_create_manual_qr_order(u,'cutover-checkout-1','credit_topup','credit_5','DE','sepa_qr','EUR',500,500,5,'Synthetic');
   if r->>'code' is distinct from 'order_created' then raise exception 'Canonical checkout failed: %',r; end if;
   o:=(r->>'order_id')::uuid;
-  if current_setting('artales.qr_writer',true)='c1' then raise exception 'Writer setting escaped RPC'; end if;
+  if current_setting('application_name',true) is distinct from original_application_name then raise exception 'Writer setting escaped RPC'; end if;
   -- Model the exact previous direct REST writes, under their actual role.
   foreach x in array array[
     format('insert into public.purchase_intents(user_id,status,source_context) values(%L,%L,%L)',u,'captured','manual_qr_credit_topup'),
@@ -50,7 +51,11 @@ begin
   o2:=(r->>'order_id')::uuid;
   r:=public.artales_manual_qr_pending_action(o2,u,'user_cancel');
   if r->>'code' is distinct from 'cancelled' then raise exception 'Canonical cancel blocked: %',r; end if;
-  if current_setting('artales.qr_writer',true)='c1' then raise exception 'Writer setting escaped RPC'; end if;
+  if current_setting('application_name',true) is distinct from original_application_name then raise exception 'Writer setting escaped RPC'; end if;
+  -- Invalid calls must also restore the ordinary client application_name.
+  r:=public.artales_manual_qr_pending_action(o2,u,'invalid-action');
+  if r->>'code' is distinct from 'invalid_action' or current_setting('application_name',true) is distinct from original_application_name
+  then raise exception 'Writer marker escaped rejected RPC'; end if;
   -- Existing non-QR interest tracking and ordinary AT operations are unaffected.
   insert into public.purchase_intents(user_id,status,source_context) values(u,'captured','checkout_coming_soon');
   insert into public.reader_credit_ledger(user_id,credit_type,source,amount) values(u,'at_credit','bonus',2);
