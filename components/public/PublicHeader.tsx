@@ -9,6 +9,8 @@ import PageViewTracker from "@/components/analytics/PageViewTracker";
 import ThemeToggle from "@/components/theme/ThemeToggle";
 import { getInboxUnreadCount } from "@/lib/inboxServer";
 import InboxUnreadCount from "@/components/account/InboxUnreadCount";
+import ContactPreferencePanel from "@/components/account/ContactPreferencePanel";
+import {readContactPreference} from "@/lib/contactPreferenceServer";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +36,9 @@ export default async function PublicHeader({ active }: PublicHeaderProps) {
   const { public: t } = getPublicDictionary(currentLocale);
   const hasInternalAccess = canAccessMemberZone(profile);
   const isSignedIn = Boolean(profile);
-  const unread = profile?.is_active === true ? await getInboxUnreadCount() : null;
+  const [unread,contact] = profile?.is_active === true
+    ? await Promise.all([getInboxUnreadCount(),readContactPreference(profile.id)])
+    : [null,null];
 
   return (
     <>
@@ -141,6 +145,7 @@ export default async function PublicHeader({ active }: PublicHeaderProps) {
         )}
       </nav>
     </header>
+    {profile && contact?.available && contact.channel===null ? <ContactPreferencePanel key={profile.id} locale={currentLocale}/> : null}
     </>
   );
 }
