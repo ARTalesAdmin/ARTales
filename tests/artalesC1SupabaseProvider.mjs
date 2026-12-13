@@ -16,7 +16,14 @@ assert.ok(status.SERVICE_ROLE_KEY);
 const migration="supabase/migrations/20261213073118_artales_qr_economic_integrity_v1.sql";
 function run(bin,args,opts={}){
  const r=spawnSync(bin,args,{encoding:"utf8",timeout:120000,...opts});
- if(r.error||r.status!==0)throw Error(bin+" local fixture failed: "+String(r.stderr??"").replaceAll(db.toString(),"[local database URL]").slice(0,2000));
+ if(r.error||r.status!==0){
+  // Supabase JSON output carries the database error on stdout, while
+  // progress is on stderr. Preserve both (bounded, loopback-only).
+  const stdout=String(r.stdout??""),stderr=String(r.stderr??"");
+  const redact=value=>value.replaceAll(db.toString(),"[local database URL]");
+  const message=redact(stdout).slice(0,4000)+"\n"+redact(stderr).slice(0,2000);
+  throw Error(bin+" local fixture failed: "+message);
+ }
  return r.stdout.trim();
 }
 const psql=(args,opts={})=>run("psql",[db.toString(),"-X","-qAt","-v","ON_ERROR_STOP=1",...args],opts);
@@ -149,7 +156,11 @@ try {
  // The local fixture's injected duplicate column is never in the release.
  query("alter table public.reader_entitlement_requests add column economic_review_result jsonb");
  const pushArgs=["db","push","--db-url",db.toString(),"--skip-vault","--output-format","json"];
- assert.throws(()=>cli(pushArgs),/economic_review_result/);
+ // Use the ordinary CLI error rendering for the intentional failure.
+ // The success path below still uses the production JSON invocation.
+ const rejectArgs=pushArgs.slice(0,-2);
+ assert.throws(()=>cli(rejectArgs),/column "economic_review_result" of relation "reader_entitlement_requests" already exists/);
+ console.log("PASS: native CLI reports the injected late duplicate-column failure");
  assert.equal(query("select not exists(select 1 from pg_namespace where nspname='artales_economic_private') and to_regprocedure('public.artales_read_wallet_totals(uuid)') is null and not exists(select 1 from supabase_migrations.schema_migrations where version='"+version+"')"),"t");
  assert.equal(query("select pg_get_functiondef('public.artales_open_economic_correction(uuid,uuid,text)'::regprocedure)"),c1Before);
  assert.equal(snapshot(),priorSnapshot);
