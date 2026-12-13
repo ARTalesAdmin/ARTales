@@ -11,6 +11,16 @@ on:
       - 'lib/walletEconomic*.ts'
       - 'tests/walletEconomicContract.test.ts'
       - 'app/member/entitlements/**'
+      - 'app/account/inbox/**'
+      - 'app/account/settings/**'
+      - 'components/account/ContactPreferencePanel.tsx'
+      - 'components/account/InboxUnreadCount.tsx'
+      - 'components/account/AccountNav.tsx'
+      - 'components/public/PublicHeader.tsx'
+      - 'lib/inbox*.ts'
+      - 'lib/contactPreference*.ts'
+      - 'tests/inboxContract.test.ts'
+      - 'tests/contactPreference.test.ts'
       - 'lib/memberPricebook.ts'
       - 'app/account/credits/**'
       - 'app/account/membership/**'
@@ -112,6 +122,9 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC2cVerification.sql
           bash tests/db/artalesEconomicRpcC2cConcurrency.sh
           sha256sum tests/db/artalesEconomicRpcC2cCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4aFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f tests/db/artalesEconomicRpcC4aCandidate.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC4aVerification.sql
       - name: Inventory ledger and entitlement call sites
         run: |
           git grep -n -E 'reader_(credit_ledger|member_unlock_ledger|entitlements|entitlement_requests)|grantOnlineReadEntitlement' -- app lib || true
@@ -137,7 +150,9 @@ jobs:
         run: npx eslint lib/manualQrEconomicContract.ts lib/manualQrAdmin.ts lib/manualQrPayments.ts tests/manualQrEconomicContract.test.ts app/member/admin/payments/actions.ts app/member/admin/payments/page.tsx app/checkout/credits/actions.ts app/checkout/credits/page.tsx app/checkout/support/actions.ts app/checkout/support/page.tsx app/checkout/qr/actions.ts app/checkout/qr/page.tsx 'app/api/payments/qr/[orderId]/route.ts'
       - name: C2c adapter lint
         run: npx eslint lib/readerCommerce.ts lib/walletEconomicContract.ts lib/walletEconomicServer.ts app/member/entitlements/actions.ts app/member/entitlements/page.tsx tests/walletEconomicContract.test.ts
-      - run: npx tsx --test tests/economicRequest.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts
+      - name: Inbox and contact preference lint
+        run: npx eslint app/account/inbox app/account/settings components/account/AccountNav.tsx components/account/InboxUnreadCount.tsx components/account/ContactPreferencePanel.tsx components/public/PublicHeader.tsx lib/inboxContract.ts lib/inboxServer.ts lib/contactPreference.ts lib/contactPreferenceServer.ts tests/inboxContract.test.ts tests/contactPreference.test.ts
+      - run: npx tsx --test tests/economicRequest.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts tests/inboxContract.test.ts tests/contactPreference.test.ts
       - name: Check C2c caller bindings
         run: git grep -n -E 'getAtCreditBalance|getReaderLibrarySummary|getReaderMembershipStatus|getReaderCommerceSummary|grantOnlineReadEntitlement|readWalletTotals' -- app lib
       - name: QR writer boundary
@@ -276,10 +291,16 @@ jobs:
           cli start >"$root/start.log" 2>&1 || { echo "Local Supabase start failed"; exit 1; }
           cli status -o json >"$root/status.json"
           cd "$repo"
-          ARTALES_LOCAL_SUPABASE_STATUS="$root/status.json" ARTALES_C2_CANONICAL_ARTIFACT_DIR="$RUNNER_TEMP/artales-c2-canonical" node tests/artalesC1SupabaseProvider.mjs
+          ARTALES_LOCAL_SUPABASE_STATUS="$root/status.json" ARTALES_C2_CANONICAL_ARTIFACT_DIR="$RUNNER_TEMP/artales-c2-canonical" ARTALES_C4A_CANONICAL_ARTIFACT_DIR="$RUNNER_TEMP/artales-c4a-canonical" node tests/artalesC1SupabaseProvider.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: artales-c2-canonical-migration
           path: ${{ runner.temp }}/artales-c2-canonical/*.sql
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artales-c4a-canonical-migration
+          path: ${{ runner.temp }}/artales-c4a-canonical/*.sql
           if-no-files-found: error
           retention-days: 7
