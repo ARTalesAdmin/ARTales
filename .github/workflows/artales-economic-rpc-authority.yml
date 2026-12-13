@@ -215,3 +215,33 @@ jobs:
           path: ${{ runner.temp }}/artales-c1-canonical/*.sql
           if-no-files-found: error
           retention-days: 7
+
+  c1-supabase-provider:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install PostgreSQL client
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Apply exact C1 migration under actual local Supabase postgres role
+        env:
+          SUPABASE_EXPERIMENTAL_STACK: '0'
+          ARTALES_LOCAL_C1_ONLY: '1'
+        run: |
+          set -euo pipefail
+          repo="$PWD"
+          root="$(mktemp -d "$RUNNER_TEMP/artales-c1-local.XXXXXX")"
+          cli() { npm exec --yes --package=supabase@2.122.0 -- supabase "$@"; }
+          cd "$root"
+          [[ "$(cli --version)" == 2.122.0 ]]
+          cli init
+          trap 'cd "$root"; cli stop >/dev/null 2>&1 || true' EXIT
+          cli start >"$root/start.log" 2>&1 || { echo "Local Supabase start failed"; exit 1; }
+          cli status -o json >"$root/status.json"
+          cd "$repo"
+          ARTALES_LOCAL_SUPABASE_STATUS="$root/status.json" node tests/artalesC1SupabaseProvider.mjs
