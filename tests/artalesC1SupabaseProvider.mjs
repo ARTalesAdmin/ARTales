@@ -230,7 +230,118 @@ try {
  assert.ok(inboxStart>=0);
  query("revoke select on public.profiles from public,anon,authenticated");
  psql(["-f","-"],{input:inboxFixture.slice(inboxStart)});
- psql(["-1","-f","tests/db/artalesEconomicRpcC4aCandidate.sql"]);
+ // Generate the only canonical C4a migration with the pinned native CLI.
+ // Test the same single-statement body on the real non-superuser local provider.
+ const c4body=[
+  "-- ARTales C4a: own-account Inbox and explicit contact channel.",
+  "-- One atomic statement, for native CLI 2.122.0; no email or economic effect.",
+  "DO $artales_c4a_atomic$",
+  "BEGIN",
+  "set local lock_timeout = '5s';",
+  "lock table public.profiles in share row exclusive mode;",
+  "if not exists(select 1 from supabase_migrations.schema_migrations where version='20261213113818')",
+  "  or to_regnamespace('artales_economic_private') is null",
+  "  or to_regprocedure('public.artales_read_wallet_totals(uuid)') is null",
+  "  or not coalesce((select relrowsecurity from pg_class where oid='public.profiles'::regclass),false)",
+  "then raise exception 'C4a requires applied C2 and profile RLS'; end if;",
+  readFileSync("tests/db/artalesEconomicRpcC4aCandidate.sql","utf8").trimEnd(),
+  "END;",
+  "$artales_c4a_atomic$;",
+  ""
+ ].join("\n");
+ const c4Suffix="_artales_inbox_contact_preference_v1.sql";
+ const c4Committed=readdirSync(sourceDir).filter(name=>name.endsWith(c4Suffix));
+ assert.ok(c4Committed.length<=1,"ambiguous canonical C4a migration");
+ let c4Name;
+ if(c4Committed.length===1){
+  c4Name=c4Committed[0];
+  assert.equal(readFileSync(join(sourceDir,c4Name),"utf8"),c4body,"committed C4a differs from tested candidate");
+  copyFileSync(join(sourceDir,c4Name),join(stageDir,c4Name));
+ }else{
+  cli(["migration","new","--help"]);
+  cli(["migration","new","artales_inbox_contact_preference_v1"]);
+  const generated=readdirSync(stageDir).filter(name=>name.endsWith(c4Suffix));
+  assert.equal(generated.length,1);
+  c4Name=generated[0];
+  writeFileSync(join(stageDir,c4Name),c4body);
+ }
+ assert.match(c4Name,/^\d{14}_artales_inbox_contact_preference_v1\.sql$/);
+ const c4Version=c4Name.slice(0,14);
+ assert.ok(c4Version>"20261213113818");
+ const inboxSnapshot=()=>query("select json_build_array("+["profiles","reader_credit_ledger","reader_member_unlock_ledger","reader_entitlements","reader_entitlement_requests","orders","order_items"].map(t=>"(select md5(coalesce(jsonb_agg(to_jsonb(x)-'preferred_contact_channel' order by id)::text,'[]')) from public."+t+" x)").join(",")+")");
+ const inboxBefore=inboxSnapshot();
+ // Force a late DDL collision, after profile changes, tables and welcome backfill.
+ query("create function public.artales_mark_inbox_read(uuid) returns jsonb language sql as $$ select '{}'::jsonb $$");
+ assert.throws(()=>cli(rejectArgs),/function "artales_mark_inbox_read" already exists with same argument types/);
+ assert.equal(query("select to_regclass('public.artales_inbox_messages') is null and to_regclass('public.artales_inbox_read_receipts') is null and not exists(select 1 from information_schema.columns where table_schema='public' and table_name='profiles' and column_name='preferred_contact_channel') and not exists(select 1 from pg_trigger where tgname='artales_inbox_welcome_after_profile') and not exists(select 1 from supabase_migrations.schema_migrations where version='"+c4Version+"')"),"t");
+ assert.equal(inboxSnapshot(),inboxBefore,"failed C4a modified existing rows");
+ query("drop function public.artales_mark_inbox_read(uuid)");
+ cli(pushArgs);
+ assert.equal(inboxSnapshot(),inboxBefore,"C4a modified existing profile or economic rows");
+ const c4Row=JSON.parse(query("select json_build_object('statementCount',cardinality(statements),'ledgerSha256',encode(sha256(convert_to(to_json(statements)::text,'UTF8')),'hex'),'statements',to_json(statements)) from supabase_migrations.schema_migrations where version='"+c4Version+"'"));
+ assert.equal(c4Row.statementCount,1);
+ assertLedgerSourceMatch(c4Row,c4body);
+ const c4Out=process.env.ARTALES_C4A_CANONICAL_ARTIFACT_DIR;
+ if(c4Out){mkdirSync(c4Out,{recursive:true});copyFileSync(join(stageDir,c4Name),join(c4Out,c4Name));}
+ console.log("PASS: atomic native C4a, late collision rollback, original rows preserved, exact single ledger statement: "+c4Name);
  psql(["-f","tests/db/artalesEconomicRpcC4aVerification.sql"]);
  console.log("PASS: Inbox and explicit contact preference under actual local Supabase role and native auth.uid");
+ // Two real local Auth sessions (synthetic only), no privileged API client
+ // used for account reads or writes. Never print tokens or password.
+ async function localAuthAccount(label){
+  const email="c4a-"+label+"@example.com",password="Disposable-C4a-Only-2026!";
+  const created=await fetch(api.origin+"/auth/v1/admin/users",{method:"POST",headers:{apikey:status.SERVICE_ROLE_KEY,Authorization:"Bearer "+status.SERVICE_ROLE_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,password,email_confirm:true})});
+  assert.ok(created.ok,"local synthetic Auth user creation failed: "+created.status);
+  const u=await created.json();
+  assert.match(u.id,/^[0-9a-f-]{36}$/i);
+  query("insert into public.profiles(id,role,is_active,profile_completed_at) values ('"+u.id+"','reader',true,now())");
+  const signed=await fetch(api.origin+"/auth/v1/token?grant_type=password",{method:"POST",headers:{apikey:status.ANON_KEY,"Content-Type":"application/json"},body:JSON.stringify({email,password})});
+  assert.ok(signed.ok,"local synthetic sign-in failed: "+signed.status);
+  const session=await signed.json();
+  assert.ok(session.access_token);
+  return {id:u.id,token:session.access_token};
+ }
+ const first=await localAuthAccount("first"),second=await localAuthAccount("second");
+ async function own(account,path,method="GET",body){
+  const res=await fetch(api.origin+"/rest/v1/"+path,{method,headers:{apikey:status.ANON_KEY,Authorization:"Bearer "+account.token,"Content-Type":"application/json",Prefer:"return=representation"},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  const data=await res.json();
+  return {status:res.status,body:data};
+ }
+ query("notify pgrst, 'reload schema'");
+ let ownPage;
+ for(let i=0;i<10;i++){
+  ownPage=await own(first,"rpc/artales_read_inbox","POST",{p_before_at:null,p_before_id:null,p_limit:20});
+  if(ownPage.status<300||ownPage.body.code!=="PGRST202")break;
+  await new Promise(r=>setTimeout(r,500));
+ }
+ assert.equal(ownPage.status,200,JSON.stringify(ownPage.body));
+ assert.equal(ownPage.body.ok,true);
+ assert.equal(ownPage.body.messages.length,1);
+ const message=ownPage.body.messages[0].id;
+ const secondPage=await own(second,"rpc/artales_read_inbox","POST",{p_before_at:null,p_before_id:null,p_limit:20});
+ assert.equal(secondPage.status,200);
+ assert.equal(secondPage.body.messages.length,1);
+ assert.notEqual(secondPage.body.messages[0].id,message);
+ const noCross=await own(second,"rpc/artales_mark_inbox_read","POST",{p_message_id:message});
+ assert.equal(noCross.body.ok,false);
+ const receipt=await own(first,"rpc/artales_mark_inbox_read","POST",{p_message_id:message});
+ assert.equal(receipt.status,200);
+ assert.equal(receipt.body.ok,true);
+ assert.deepEqual(await own(first,"rpc/artales_mark_inbox_read","POST",{p_message_id:message}),receipt);
+ const unread=await own(first,"rpc/artales_inbox_summary","POST",{});
+ assert.equal(unread.body.unread,"0");
+ const ownPath="profiles?id=eq."+first.id+"&select=preferred_contact_channel";
+ const initial=await own(first,ownPath);
+ assert.deepEqual(initial.body,[{preferred_contact_channel:null}]);
+ const confirm=await own(first,ownPath+"&preferred_contact_channel=is.null","PATCH",{preferred_contact_channel:"inbox"});
+ assert.deepEqual(confirm.body,[{preferred_contact_channel:"inbox"}]);
+ const stale=await own(first,ownPath+"&preferred_contact_channel=is.null","PATCH",{preferred_contact_channel:"email"});
+ assert.deepEqual(stale.body,[]);
+ const cross=await own(second,ownPath,"PATCH",{preferred_contact_channel:"email"});
+ assert.deepEqual(cross.body,[]);
+ const settings=await own(first,ownPath,"PATCH",{preferred_contact_channel:"email"});
+ assert.deepEqual(settings.body,[{preferred_contact_channel:"email"}]);
+ const guest=await request("rpc/artales_inbox_summary",{},status.ANON_KEY);
+ assert.ok(guest.status>=400);
+ console.log("PASS: actual Auth sign-in and PostgREST own Inbox/read receipt, cross-account rejection, preference confirmation, stale-device guard and settings change");
 }finally{rmSync(root,{recursive:true,force:true});}

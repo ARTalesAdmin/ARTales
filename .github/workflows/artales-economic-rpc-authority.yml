@@ -291,10 +291,16 @@ jobs:
           cli start >"$root/start.log" 2>&1 || { echo "Local Supabase start failed"; exit 1; }
           cli status -o json >"$root/status.json"
           cd "$repo"
-          ARTALES_LOCAL_SUPABASE_STATUS="$root/status.json" ARTALES_C2_CANONICAL_ARTIFACT_DIR="$RUNNER_TEMP/artales-c2-canonical" node tests/artalesC1SupabaseProvider.mjs
+          ARTALES_LOCAL_SUPABASE_STATUS="$root/status.json" ARTALES_C2_CANONICAL_ARTIFACT_DIR="$RUNNER_TEMP/artales-c2-canonical" ARTALES_C4A_CANONICAL_ARTIFACT_DIR="$RUNNER_TEMP/artales-c4a-canonical" node tests/artalesC1SupabaseProvider.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: artales-c2-canonical-migration
           path: ${{ runner.temp }}/artales-c2-canonical/*.sql
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artales-c4a-canonical-migration
+          path: ${{ runner.temp }}/artales-c4a-canonical/*.sql
           if-no-files-found: error
           retention-days: 7
