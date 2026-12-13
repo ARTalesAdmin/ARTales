@@ -83,4 +83,32 @@ try {
  const anon=await rpc("artales_create_manual_qr_order",[user,"provider-anon-denied","credit_topup","credit_5","DE","sepa_qr","EUR",500,500,5,"Synthetic"],status.ANON_KEY);
  assert.ok(anon.status>=400);
  console.log("PASS: actual local Supabase non-superuser migration, exact ledger, PostgREST canonical RPC and stale-write rejection");
+ // C2 is still source-only. The provider database is disposable, and C1
+ // above was applied from the exact committed canonical SQL. Unlike the
+ // full A1 regression, this clean fixture has no intentionally negative wallet.
+ const c2Fixture=readFileSync("tests/db/artalesEconomicRpcC2aFixture.sql","utf8");
+ const c2Start=c2Fixture.indexOf("insert into public.profiles(id,role,is_active)");
+ assert.ok(c2Start>=0);
+ psql(["-f","-"],{input:c2Fixture.slice(c2Start)});
+ psql(["-1","-f","tests/db/artalesEconomicRpcC2aCandidate.sql"]);
+ psql(["-f","tests/db/artalesEconomicRpcC2aVerification.sql"]);
+ psql(["-f","tests/db/artalesEconomicRpcC2bFixture.sql"]);
+ psql(["-1","-f","tests/db/artalesEconomicRpcC2bCandidate.sql"]);
+ psql(["-f","tests/db/artalesEconomicRpcC2bVerification.sql"]);
+ assert.equal(query("select 'application_name=artales_c1_qr_rpc_scope'=any(proconfig) from pg_proc where oid='public.artales_open_economic_correction(uuid,uuid,text)'::regprocedure"),"t");
+ query("notify pgrst, 'reload schema'");
+ const c2User="c2300000-0000-4000-8000-000000000003";
+ const args={p_user_id:c2User,p_tier:"basic",p_price_at:2,p_member_unlocks:2,p_bonus_at:0,p_library_access:false,p_request_id:"c2340000-0000-4000-8000-000000000001"};
+ const membership=await request("rpc/activate_reader_membership_with_credits",args);
+ assert.equal(membership.status,200,JSON.stringify(membership.body));
+ assert.equal(membership.body.code,"activated");
+ assert.ok(membership.body.debit_id&&membership.body.entitlement_id&&membership.body.allowance_id);
+ assert.deepEqual(await request("rpc/activate_reader_membership_with_credits",args),membership);
+ const unlock=await rpc("use_member_online_unlock",[c2User,"22222222-2222-4222-8222-222222222222"]);
+ assert.equal(unlock.status,200,JSON.stringify(unlock.body));
+ assert.equal(unlock.body.code,"member_unlock_used");
+ assert.ok(unlock.body.debit_id&&unlock.body.entitlement_id);
+ const denial=await request("rpc/activate_reader_membership_with_credits",args,status.ANON_KEY);
+ assert.ok(denial.status>=400);
+ console.log("PASS: C2a/b candidate applied under actual local Supabase role after exact C1; allocation and benefit tests, real PostgREST membership/replay/unlock, C1 correction scope and anonymous denial");
 }finally{rmSync(root,{recursive:true,force:true});}
