@@ -115,3 +115,80 @@ jobs:
       - name: Inspect economic server call sites
         run: |
           git grep -n -E 'activateMembershipWithCredits|grantWelcomeUnlock|hasUsedWelcomeUnlock|artales_gift_reader_credit|unlockOnlineReadWithCredit' -- '*.ts' '*.tsx'
+
+  c1-canonical-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-root-only
+          POSTGRES_DB: postgres
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install PostgreSQL client
+        run: command -v psql || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+      - name: Generate and verify one canonical C1 migration on disposable PG17
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: '5432'
+          PGDATABASE: postgres
+          PGUSER: postgres
+          PGPASSWORD: ci-root-only
+        run: |
+          set -euo pipefail
+          [[ "$PGHOST" == 127.0.0.1 && "$PGDATABASE" == postgres ]]
+          repo="$PWD"
+          stage="$(mktemp -d)"
+          mkdir -p "$stage/supabase/migrations"
+          cd "$stage"
+          printf 'project_id = "artales_c1_fixture"\n' > supabase/config.toml
+          cli() { npm exec --yes --package=supabase@2.122.0 -- supabase "$@"; }
+          [[ "$(cli --version)" == 2.122.0 ]]
+          cli migration new --help
+          cli migration new artales_qr_economic_integrity_v1
+          files=(supabase/migrations/*_artales_qr_economic_integrity_v1.sql)
+          [[ "${#files[@]}" == 1 && -f "${files[0]}" ]]
+          migration="$stage/${files[0]}"
+          cd "$repo"
+          cat tests/db/artalesEconomicRpcC1AdmissionCandidate.sql \
+            tests/db/artalesEconomicRpcC1aCandidate.sql \
+            tests/db/artalesEconomicRpcC1aCheckoutCandidate.sql \
+            tests/db/artalesEconomicRpcC1bCandidate.sql \
+            tests/db/artalesEconomicRpcC1CutoverCandidate.sql > "$migration"
+          printf 'CANONICAL_C1_FILENAME=%s\n' "$(basename "$migration")"
+          sha256sum "$migration"
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261126125926_artales_economic_rpc_authority_v1.sql
+          psql -X -v ON_ERROR_STOP=1 -1 -f supabase/migrations/20261126131030_artales_economic_rpc_integrity_v1.sql
+          # Reuse the production-shaped order schema but not the deliberately inconsistent C1 unit-test rows.
+          sed '/^-- 1 topup;/,$d' tests/db/artalesEconomicRpcC1aFixture.sql | psql -X -v ON_ERROR_STOP=1
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1aCheckoutFixture.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CanonicalFixture.sql
+          cd "$stage"
+          cli db push --help
+          cli db push --db-url "postgresql://postgres:ci-root-only@127.0.0.1:5432/postgres?sslmode=disable" --skip-vault --output-format json
+          cd "$repo"
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CutoverVerification.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/db/artalesEconomicRpcC1CanonicalVerification.sql
+          psql -X -v ON_ERROR_STOP=1 -Atc "select version || '_' || name from supabase_migrations.schema_migrations"
+          mkdir -p "$RUNNER_TEMP/artales-c1-canonical"
+          cp "$migration" "$RUNNER_TEMP/artales-c1-canonical/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: artales-c1-canonical-migration
+          path: ${{ runner.temp }}/artales-c1-canonical/*.sql
+          if-no-files-found: error
+          retention-days: 7
