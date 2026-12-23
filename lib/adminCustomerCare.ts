@@ -151,7 +151,7 @@ export async function readCustomerDetails(
   return { asOf: Date.now(), profile, wallet, ledger, entitlements, orders, qr, messages, cases, receipts };
 }
 
-export async function listCases(status: string, page: number, userId?: string) {
+export async function listCases(status: string, page: number, lookup?: string) {
   await requireAdmin();
   let query = createAdminClient()
     .from("artales_customer_cases")
@@ -161,7 +161,10 @@ export async function listCases(status: string, page: number, userId?: string) {
     );
   if (status === "unresolved") query = query.neq("status", "closed");
   else if (Object.hasOwn(caseStates, status)) query = query.eq("status", status);
-  if (userId) query = query.eq("user_id", userId);
+  if (lookup) {
+    if (!isInboxId(lookup)) throw new Error("Invalid case ID");
+    query = query.eq("id", lookup);
+  }
   return query
     .order("updated_at", { ascending: false })
     .order("id")
@@ -196,5 +199,14 @@ export async function readCase(userId: string, caseId: string, eventPage = 1) {
       ? listManualQrAdminOrders({ orderId: result.data.order_id, userId, status: "all" })
       : null,
   ]);
-  return { profile, item: result.data, events, qr };
+  const ids = events.data?.flatMap((e) => (e.message_id ? [e.message_id] : [])) ?? [];
+  const receipts = ids.length
+    ? await db
+        .from("artales_inbox_read_receipts")
+        .select("message_id,read_at")
+        .eq("user_id", userId)
+        .in("message_id", ids)
+    : { data: [], error: null };
+  const readAt = receipts.error ? null : new Map(receipts.data.map((r) => [r.message_id, r.read_at]));
+  return { profile, item: result.data, events, qr, readAt };
 }

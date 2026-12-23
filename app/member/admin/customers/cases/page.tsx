@@ -1,3 +1,4 @@
+import { isInboxId } from "@/lib/inboxContract";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import {
@@ -14,16 +15,20 @@ export const dynamic = "force-dynamic";
 export default async function CasesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; lookup?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
-  const status =
-    typeof params.status === "string" && (Object.hasOwn(caseStates, params.status) || params.status === "all")
+  const lookup = typeof params.lookup === "string" ? params.lookup.trim() : "";
+  const invalid = !!lookup && !isInboxId(lookup);
+  const status = lookup
+    ? "all"
+    : typeof params.status === "string" &&
+        (Object.hasOwn(caseStates, params.status) || params.status === "all")
       ? params.status
       : "unresolved";
-  const page = safePage(params.page);
-  const result = await listCases(status, page);
+  const page = lookup ? 1 : safePage(params.page);
+  const result = invalid ? null : await listCases(status, page, lookup);
   const href = (n: number) =>
     "/member/admin/customers/cases?" + new URLSearchParams({ status, page: String(n) });
   return (
@@ -53,7 +58,15 @@ export default async function CasesPage({
           </label>
           <button className="artales-button-primary">Filtrovat</button>
         </form>
-        {result.error ? (
+        <form method="get" className="artales-member-inline-form">
+          <label>
+            ID případu ze zprávy <input name="lookup" required defaultValue={lookup} maxLength={36} />
+          </label>
+          <button className="artales-button-secondary">Vyhledat i v uzavřených</button>
+        </form>
+        {!result ? (
+          <p role="alert">Zadejte celé ID případu.</p>
+        ) : result.error ? (
           <p role="alert">Evidence případů není dostupná. Neznamená to, že nejsou otevřené případy.</p>
         ) : (
           <>

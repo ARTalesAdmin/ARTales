@@ -104,7 +104,9 @@ export default async function CustomerCasePage({
           </p>
         </div>
       </div>
-      {query.error ? <p role="alert">{errors[query.error] ?? errors.unconfirmed}</p> : null}
+      {query.error ? (
+        <p role="alert">{Object.hasOwn(errors, query.error) ? errors[query.error] : errors.unconfirmed}</p>
+      ) : null}
       {query.saved && events.data?.some((e) => e.id === query.saved) ? (
         <p role="status">Záznam je v historii případu.</p>
       ) : null}
@@ -178,7 +180,13 @@ export default async function CustomerCasePage({
                   ) : null}
                   {e.message_id ? (
                     <p>
-                      Inbox zpráva: {e.message_id} · <Link href={path}>stav přečtení na kartě zákazníka</Link>
+                      Inbox ·{" "}
+                      {!d.readAt
+                        ? "Přečtení nelze ověřit"
+                        : d.readAt.has(e.message_id)
+                          ? "Označeno jako přečtené " + displayDate(d.readAt.get(e.message_id))
+                          : "Bez potvrzení přečtení"}{" "}
+                      · Přečtení není souhlas.
                     </p>
                   ) : null}
                 </article>
