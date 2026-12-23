@@ -363,4 +363,55 @@ try {
  assert.equal(catalogue.status,200,JSON.stringify(catalogue.body));
  assert.deepEqual(catalogue.body,[{id:1}]);
  console.log("PASS: actual Auth sign-in and PostgREST own Inbox/read receipt, cross-account rejection, preference confirmation, stale-device guard and settings change; legacy anonymous profile columns and public catalogue policy preserved");
+
+ // Manual customer care uses exact additive SQL after C4a on the same local provider.
+ const careName="20261223121905_customer_support_v1.sql";
+ const careBody=readFileSync(join(sourceDir,careName),"utf8");
+ const careBefore=inboxSnapshot();
+ copyFileSync(join(sourceDir,careName),join(stageDir,careName));
+ cli(pushArgs);
+ const careRow=JSON.parse(query("select json_build_object('statementCount',cardinality(statements),'ledgerSha256',encode(sha256(convert_to(to_json(statements)::text,'UTF8')),'hex'),'statements',to_json(statements)) from supabase_migrations.schema_migrations where version='20261223121905'"));
+ assert.equal(careRow.statementCount,1);
+ assertLedgerSourceMatch(careRow,careBody);
+ psql(["-f","tests/db/artalesEconomicRpcCustomerCareVerification.sql"]);
+ assert.equal(inboxSnapshot(),careBefore,"Manual case effects modified economic or profile rows");
+ query("notify pgrst, 'reload schema'");
+ const careId="c4200000-0000-4000-8000-000000000010", eventId="c4200000-0000-4000-8000-000000000011";
+ const careActor="c4100000-0000-4000-8000-000000000003";
+ const createArgs=[careActor,careId,first.id,null,"technical","Synthetic customer support"];
+ let createdCase;
+ for(let i=0;i<10;i++){
+  createdCase=await rpc("artales_create_customer_case",createArgs);
+  if(createdCase.status<300||createdCase.body.code!=="PGRST202")break;
+  await new Promise(r=>setTimeout(r,500));
+ }
+ assert.equal(createdCase.status,200,JSON.stringify(createdCase.body));
+ assert.equal(createdCase.body,careId);
+ const wrongOrder=await rpc("artales_create_customer_case",[careActor,"c4200000-0000-4000-8000-000000000012",first.id,o,"payment","Wrong customer order"]);
+ assert.ok(wrongOrder.status>=400,"Cross-customer order link accepted");
+ const caseRead=await own(first,"artales_customer_cases?select=id");
+ assert.ok(caseRead.status>=400,"Reader accessed internal cases");
+ const caseReadAnon=await own(anonymous,"artales_customer_case_events?select=id");
+ assert.ok(caseReadAnon.status>=400,"Anon accessed internal events");
+ const denied=await own(first,"rpc/artales_create_customer_case","POST",{p_actor:careActor,p_request:careId,p_user:first.id,p_order:null,p_category:"technical",p_description:"Synthetic"});
+ assert.ok(denied.status>=400,"Reader invoked admin mutation");
+ const eventArgs=[careActor,eventId,first.id,careId,0,"inbox","Synthetic support reply",null,"Support",null,null,null,null,true];
+ const [sent,concurrentReplay]=await Promise.all([rpc("artales_append_customer_case_event",eventArgs),rpc("artales_append_customer_case_event",eventArgs)]);
+ assert.equal(sent.status,200,JSON.stringify(sent.body));
+ assert.equal(sent.body,eventId);
+ assert.deepEqual(concurrentReplay,sent);
+ assert.deepEqual(await rpc("artales_append_customer_case_event",eventArgs),sent);
+ const sentPage=await own(first,"rpc/artales_read_inbox","POST",{p_before_at:null,p_before_id:null,p_limit:20});
+ assert.equal(sentPage.status,200);
+ const support=sentPage.body.messages.filter(m=>m.category==="support");
+ assert.equal(support.length,1);
+ assert.match(support[0].body_cs,new RegExp(careId));
+ const otherPage=await own(second,"rpc/artales_read_inbox","POST",{p_before_at:null,p_before_id:null,p_limit:20});
+ assert.equal(otherPage.body.messages.some(m=>m.id===support[0].id),false);
+ const supportRead=await own(first,"rpc/artales_mark_inbox_read","POST",{p_message_id:support[0].id});
+ assert.equal(supportRead.body.ok,true);
+ assert.equal(query("select revision from public.artales_customer_cases where id='"+careId+"'"),"1");
+ assert.equal(inboxSnapshot(),careBefore,"Inbox delivery changed profile or economic records");
+ console.log("PASS: exact manual customer care migration, real Auth scope, idempotent delivery and manual evidence; no economic effects");
 }finally{rmSync(root,{recursive:true,force:true});}
+
