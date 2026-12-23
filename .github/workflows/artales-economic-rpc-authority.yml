@@ -33,6 +33,11 @@ on:
       - 'app/checkout/**'
       - 'app/api/payments/qr/**'
       - 'app/member/admin/payments/**'
+      - 'app/member/admin/customers/**'
+      - 'lib/adminCustomerCare.ts'
+      - 'lib/customerMail.ts'
+      - 'tests/customerMail.test.ts'
+      - 'components/member/MemberZoneNav.tsx'
       - 'tests/economicRequest.test.ts'
       - 'app/account/credit-unlock/**'
       - 'supabase/migrations/**'
@@ -152,7 +157,9 @@ jobs:
         run: npx eslint lib/readerCommerce.ts lib/walletEconomicContract.ts lib/walletEconomicServer.ts app/member/entitlements/actions.ts app/member/entitlements/page.tsx tests/walletEconomicContract.test.ts
       - name: Inbox and contact preference lint
         run: npx eslint app/account/inbox app/account/settings components/account/AccountNav.tsx components/account/InboxUnreadCount.tsx components/account/ContactPreferencePanel.tsx components/public/PublicHeader.tsx lib/inboxContract.ts lib/inboxServer.ts lib/contactPreference.ts lib/contactPreferenceServer.ts tests/inboxContract.test.ts tests/contactPreference.test.ts
-      - run: npx tsx --test tests/economicRequest.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts tests/inboxContract.test.ts tests/contactPreference.test.ts
+      - run: npx tsx --test tests/economicRequest.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts tests/inboxContract.test.ts tests/contactPreference.test.ts tests/customerMail.test.ts
+      - name: Manual customer care lint
+        run: npx eslint app/member/admin/customers lib/adminCustomerCare.ts components/member/MemberZoneNav.tsx lib/customerMail.ts tests/customerMail.test.ts
       - name: Check C2c caller bindings
         run: git grep -n -E 'getAtCreditBalance|getReaderLibrarySummary|getReaderMembershipStatus|getReaderCommerceSummary|grantOnlineReadEntitlement|readWalletTotals' -- app lib
       - name: QR writer boundary
@@ -304,3 +311,4 @@ jobs:
           path: ${{ runner.temp }}/artales-c4a-canonical/*.sql
           if-no-files-found: error
           retention-days: 7
+

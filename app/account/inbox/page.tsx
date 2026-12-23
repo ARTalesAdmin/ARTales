@@ -57,6 +57,7 @@ export default async function InboxPage({searchParams}:{searchParams?:Promise<Re
     <p className="artales-account-kicker">{cs?"Můj účet":"My account"}</p>
     <h1>Inbox</h1>
     <p className="artales-account-lede">{cs?"Zprávy od ARTales, informace o vašem účtu a důležitá upozornění.":"Messages from ARTales, account information and important notices."}</p>
+    <p>{cs?"Na zprávy zatím nelze přímo odpovědět v Inboxu. Pro odpověď použijte ":"Replies are not yet available directly in the Inbox. To reply, use the "}<Link href="/legal/contact">{cs?"kontaktní údaje ARTales":"ARTales contact details"}</Link>{cs?". Uveďte předmět zprávy a případné ID případu.":". Include the message subject and case ID if present."}</p>
     {unread===null?<p className="artales-account-muted">{cs?"Počet nepřečtených zpráv není dostupný.":"Unread count is unavailable."}</p>:<p>{cs?`Nepřečtené zprávy: ${unread}`:`Unread messages: ${unread}`}</p>}
     {params.error?<p role="alert">{cs?"Přečtení se nepodařilo potvrdit. Zkontrolujte aktuální stav.":"Reading could not be confirmed. Please check the current status."}</p>:null}
     {!page?<p role="alert">{cs?"Zprávy nyní nelze načíst. Zkuste to prosím znovu.":"Messages could not be loaded. Please try again."}</p>:
@@ -69,3 +70,4 @@ export default async function InboxPage({searchParams}:{searchParams?:Promise<Re
       </div>}
   </section>;
 }
+

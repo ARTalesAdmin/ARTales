@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isInboxId } from "@/lib/inboxContract";
 import { requireAdmin } from "@/lib/guards";
 import { listManualQrAdminOrders } from "@/lib/manualQrAdmin";
 import { correctionReasons, type CorrectionReason } from "@/lib/manualQrEconomicContract";
@@ -103,7 +104,9 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
   const page = normalizePage(resolvedSearchParams.page);
   const status = normalizeStatus(resolvedSearchParams.status);
   const pageSize = 25;
-  const { orders, total, available } = await listManualQrAdminOrders({ page, pageSize, status });
+  const orderFilter = firstParam(resolvedSearchParams.order);
+  const orderId = isInboxId(orderFilter) ? orderFilter : undefined;
+  const { orders, total, available } = await listManualQrAdminOrders({ page, pageSize, status, orderId });
   const totalPages = Math.max(Math.ceil(total / pageSize), 1);
   const pendingCount = orders.filter((order) => order.paymentStatus !== "paid" && order.status !== "fulfilled" && order.status !== "cancelled" && order.status !== "refunded").length;
   const fulfillmentCount = orders.filter((order) => order.paymentStatus === "paid" && order.fulfillmentStatus !== "fulfilled" && order.status !== "fulfilled" && order.status !== "refunded").length;
@@ -158,6 +161,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
             </p>
           </div>
           <div className="artales-admin-payments-tabs" aria-label="Filtr plateb">
+            {orderId ? <p>Vybraná objednávka: {orderId} · <Link href="/member/admin/payments?status=all">Zrušit filtr</Link></p> : null}
             <Link className={status === "active" ? "is-active" : ""} href={statusHref("active")}>Aktivní</Link>
             <Link className={status === "cancelled" ? "is-active" : ""} href={statusHref("cancelled")}>Storna</Link>
             <Link className={status === "all" ? "is-active" : ""} href={statusHref("all")}>Vše</Link>
@@ -196,6 +200,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
                       <strong>{order.userName ?? order.userEmail ?? "Neznámý účet"}</strong>
                       {order.userHandle ? <span>@{order.userHandle}</span> : null}
                       {order.userEmail ? <span>{order.userEmail}</span> : null}
+                      {order.userId ? <Link href={`/member/admin/customers/${order.userId}?order=${order.id}#cases`}>Karta zákazníka / založit případ</Link> : null}
                     </div>
                     <div>
                       <p className="artales-member-card-label">Párování</p>
@@ -269,3 +274,4 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
     </main>
   );
 }
+

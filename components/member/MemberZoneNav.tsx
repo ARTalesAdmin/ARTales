@@ -76,6 +76,7 @@ export default function MemberZoneNav({ role, assignedOpenCount=0 }: { role: str
             { href: "/member/admin/editorial-performance", label: "Redakční výkon" },
             { href: "/member/admin/ai-usage", label: "Spotřeba AI" },
             { href: "/member/admin/payments", label: "QR platby" },
+            { href: "/member/admin/customers", label: "Zákazníci" },
           ]
         : [],
     },
@@ -130,3 +131,4 @@ export default function MemberZoneNav({ role, assignedOpenCount=0 }: { role: str
     </aside>
   );
 }
+
