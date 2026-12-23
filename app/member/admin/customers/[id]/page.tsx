@@ -1,3 +1,4 @@
+import "../care.css";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { randomUUID } from "node:crypto";
@@ -128,9 +129,10 @@ export default async function CustomerPage({
   }
   const qrById = new Map(d.qr.orders.map((o) => [o.id, o]));
   return (
-    <main className="artales-admin-dashboard">
+    <main className="artales-admin-dashboard artales-care">
       <div className="artales-admin-dashboard__header">
         <div>
+          <span className="care-kicker">Karta zákazníka</span>
           <p>
             <Link href="/member/admin/customers">Zákazníci</Link>
           </p>
@@ -150,6 +152,13 @@ export default async function CustomerPage({
             : "Případ nebyl potvrzen. Zkontrolujte historii a případně opakujte stejný požadavek."}
         </p>
       ) : null}
+      <nav className="care-jumps" aria-label="Oddíly karty">
+        <a href="#cases">Případy a kontakt</a>
+        <a href="#orders">Platby</a>
+        <a href="#ledger">Historie AT</a>
+        <a href="#entitlements">Knihy</a>
+        <a href="#messages">Inbox</a>
+      </nav>
       <Section title="Profil">
         <dl className="artales-admin-metric-list">
           <div>
@@ -407,7 +416,10 @@ export default async function CustomerPage({
                     <Link href={`/member/admin/customers/${id}/cases/${c.id}`}>
                       {caseCategory(c.category)} · {c.description.slice(0, 140)}
                     </Link>{" "}
-                    — {caseState(c.status)}
+                    —{" "}
+                    <span className="care-state" data-state={c.status}>
+                      {caseState(c.status)}
+                    </span>
                   </li>
                 ))}
               </ul>

@@ -1,3 +1,4 @@
+import "./care.css";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import { listCustomers, safePage, pageSize, displayDate } from "@/lib/adminCustomerCare";
@@ -17,9 +18,10 @@ export default async function CustomersPage({
   const href = (n: number) =>
     "/member/admin/customers?" + new URLSearchParams({ q, status, page: String(n) });
   return (
-    <main className="artales-admin-dashboard">
+    <main className="artales-admin-dashboard artales-care care-directory">
       <div className="artales-admin-dashboard__header">
         <div>
+          <span className="care-kicker">Zákaznická péče</span>
           <h1>Zákazníci</h1>
           <p>Účty, přístupy, platby a ruční zákaznická péče.</p>
         </div>
@@ -28,61 +30,70 @@ export default async function CustomersPage({
         </Link>
       </div>
       <section className="artales-member-panel">
-        <form className="artales-member-inline-form" method="get">
-          <label>
-            Jméno, e-mail, handle nebo ID <input name="q" defaultValue={q} maxLength={100} />
-          </label>
-          <label>
-            Stav{" "}
-            <select name="status" defaultValue={status}>
-              <option value="all">Všechny</option>
-              <option value="active">Aktivní</option>
-              <option value="inactive">Neaktivní</option>
-            </select>
-          </label>
-          <button className="artales-button-primary">Vyhledat</button>
-        </form>
+        <div className="care-tools">
+          <form className="artales-member-inline-form" method="get">
+            <label>
+              Jméno, e-mail, handle nebo ID <input name="q" defaultValue={q} maxLength={100} />
+            </label>
+            <label>
+              Stav{" "}
+              <select name="status" defaultValue={status}>
+                <option value="all">Všechny</option>
+                <option value="active">Aktivní</option>
+                <option value="inactive">Neaktivní</option>
+              </select>
+            </label>
+            <button className="artales-button-primary">Vyhledat</button>
+          </form>
+        </div>
         {result.error ? (
           <p role="alert">{result.error}</p>
         ) : (
           <>
             <p>Výsledků: {result.count}</p>
-            <div className="artales-admin-table-wrap">
-              <table className="artales-admin-table">
-                <thead>
-                  <tr>
-                    <th>Účet</th>
-                    <th>Stav / role</th>
-                    <th>Kontakt</th>
-                    <th>Založen</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.data?.map((row) => (
-                    <tr key={row.id}>
-                      <td>
-                        <Link href={"/member/admin/customers/" + row.id}>
-                          {row.display_name || row.handle || row.email || row.id}
-                        </Link>
-                        <br />
-                        {row.email}
-                      </td>
-                      <td>
-                        {row.is_active ? "Aktivní" : "Neaktivní"} · {row.role}
-                      </td>
-                      <td>
-                        {row.preferred_contact_channel === "inbox"
-                          ? "Inbox"
-                          : row.preferred_contact_channel === "email"
-                            ? "E-mail"
-                            : "E-mail (výchozí)"}
-                      </td>
-                      <td>{displayDate(row.created_at)}</td>
+            {result.data?.length === 0 ? (
+              <p className="care-empty">Pro tento výběr nejsou žádné výsledky.</p>
+            ) : (
+              <div className="artales-admin-table-wrap">
+                <table className="artales-admin-table">
+                  <thead>
+                    <tr>
+                      <th>Účet</th>
+                      <th>Stav / role</th>
+                      <th>Kontakt</th>
+                      <th>Založen</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {result.data?.map((row) => (
+                      <tr key={row.id}>
+                        <td data-label="Účet">
+                          <Link href={"/member/admin/customers/" + row.id}>
+                            {row.display_name || row.handle || row.email || row.id}
+                          </Link>
+                          <br />
+                          {row.email}
+                        </td>
+                        <td data-label="Stav / role">
+                          <span className="care-state" data-state={row.is_active ? "active" : "inactive"}>
+                            {row.is_active ? "Aktivní" : "Neaktivní"}
+                          </span>{" "}
+                          · {row.role}
+                        </td>
+                        <td data-label="Kontakt">
+                          {row.preferred_contact_channel === "inbox"
+                            ? "Inbox"
+                            : row.preferred_contact_channel === "email"
+                              ? "E-mail"
+                              : "E-mail (výchozí)"}
+                        </td>
+                        <td data-label="Založen">{displayDate(row.created_at)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             {result.data?.length === 0 && <p>Žádný účet na této stránce.</p>}
             <nav className="artales-admin-pagination">
               {page > 1 ? <Link href={href(page - 1)}>Předchozí</Link> : <span />}

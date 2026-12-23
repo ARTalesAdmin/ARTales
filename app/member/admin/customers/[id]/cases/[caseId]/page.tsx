@@ -1,3 +1,4 @@
+import "../../../care.css";
 import { senders, recommendedSender, caseEmail } from "@/lib/customerMail";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -96,16 +97,20 @@ export default async function CustomerCasePage({
   const mail = caseEmail(c.id, p.email);
   const path = "/member/admin/customers/" + id;
   return (
-    <main className="artales-admin-dashboard">
+    <main className="artales-admin-dashboard artales-care">
       <div className="artales-admin-dashboard__header">
         <div>
+          <span className="care-kicker">Detail případu</span>
           <p>
             <Link href="/member/admin/customers/cases">Případy</Link> ·{" "}
             <Link href={path}>{p.display_name || p.email || p.id}</Link>
           </p>
           <h1>{caseCategory(c.category)}</h1>
           <p>
-            {caseState(c.status)} · {displayDate(c.updated_at)}
+            <span className="care-state" data-state={c.status}>
+              {caseState(c.status)}
+            </span>{" "}
+            · {displayDate(c.updated_at)}
           </p>
         </div>
       </div>
@@ -115,6 +120,18 @@ export default async function CustomerCasePage({
       {query.saved && events.data?.some((e) => e.id === query.saved) ? (
         <p role="status">Záznam je v historii případu.</p>
       ) : null}
+      <nav className="care-jumps" aria-label="Oddíly případu">
+        <a href="#history">Historie</a>
+        {canWrite && <a href="#step">{closed ? "Znovu otevřít" : "Další krok"}</a>}
+        {canWrite && !closed && (
+          <>
+            <a href="#contact">Komunikace</a>
+            <a href="#bank">Banka</a>
+            <a href="#refund">Refundace</a>
+            <a href="#note">Poznámka</a>
+          </>
+        )}
+      </nav>
       <section className="artales-member-panel">
         <h2>Situace</h2>
         <p style={{ whiteSpace: "pre-wrap" }}>{c.description}</p>
@@ -151,7 +168,7 @@ export default async function CustomerCasePage({
         <p>Uzavření evidence samo neupravuje AT, přístup, objednávku ani peníze.</p>
       </section>
       <section className="artales-member-panel">
-        <h2>Historie</h2>
+        <h2 id="history">Historie</h2>
         {events.error ? (
           <p role="alert">Historie není dostupná. Akce jsou vypnuté do opětovného načtení.</p>
         ) : (
@@ -212,7 +229,7 @@ export default async function CustomerCasePage({
       </section>
       {canWrite ? (
         <section className="artales-member-panel">
-          <h2>{closed ? "Znovu otevřít" : "Další krok / uzavření"}</h2>
+          <h2 id="step">{closed ? "Znovu otevřít" : "Další krok / uzavření"}</h2>
           <form action={appendCaseEventAction} className="artales-member-inline-form">
             <Hidden id={id} caseId={caseId} revision={c.revision} kind="status" />
             <label>
@@ -243,7 +260,7 @@ export default async function CustomerCasePage({
       {canWrite && !closed ? (
         <div className="artales-admin-dashboard__columns">
           <section className="artales-member-panel">
-            <h2>Odeslat do Inboxu</h2>
+            <h2 id="contact">Odeslat do Inboxu</h2>
             <p>
               Napište zprávu v jazyce zákazníka ({p.preferred_locale || "ověřte jazyk"}). Neukládá se překlad;
               stejný text se zobrazí v obou jazykových verzích. Inbox neodesílá e-mail. Do zprávy se připojí
@@ -314,7 +331,7 @@ export default async function CustomerCasePage({
             </form>
           </section>
           <section className="artales-member-panel">
-            <h2>Ruční kontrola banky</h2>
+            <h2 id="bank">Ruční kontrola banky</h2>
             <p>Neprovede změnu platby. Pro skutečné potvrzení QR použijte existující QR operaci.</p>
             <form action={appendCaseEventAction} className="artales-member-inline-form">
               <Hidden id={id} caseId={caseId} revision={c.revision} kind="bank" />
@@ -328,7 +345,7 @@ export default async function CustomerCasePage({
             </form>
           </section>
           <section className="artales-member-panel">
-            <h2>Skutečná externí refundace</h2>
+            <h2 id="refund">Skutečná externí refundace</h2>
             <p>Jen ruční evidence již vrácených peněz. Nevrací peníze, nemění objednávku ani AT.</p>
             <form action={appendCaseEventAction} className="artales-member-inline-form">
               <Hidden id={id} caseId={caseId} revision={c.revision} kind="refund" />
@@ -351,7 +368,7 @@ export default async function CustomerCasePage({
             </form>
           </section>
           <section className="artales-member-panel">
-            <h2>Interní poznámka</h2>
+            <h2 id="note">Interní poznámka</h2>
             <form action={appendCaseEventAction} className="artales-member-inline-form">
               <Hidden id={id} caseId={caseId} revision={c.revision} kind="note" />
               <label>
