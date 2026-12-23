@@ -2,83 +2,329 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import { requireAdmin } from "@/lib/guards";
-import { readCase, caseCategory, caseState, caseStates, displayDate, safePage } from "@/lib/adminCustomerCare";
+import {
+  readCase,
+  caseCategory,
+  caseState,
+  caseStates,
+  displayDate,
+  safePage,
+} from "@/lib/adminCustomerCare";
 import { appendCaseEventAction } from "../../../actions";
 
 export const dynamic = "force-dynamic";
-const errors: Record<string,string>={
-  stale_case:"Případ mezitím někdo změnil. Před dalším krokem zkontrolujte aktuální historii.",
-  case_closed:"Případ je uzavřený. Nejdříve ho znovu otevřete.",
-  economic_review_pending:"Navázaná ekonomická korekce stále vyžaduje posouzení. Případ zůstává otevřený.",
-  recipient_unavailable:"Inbox příjemce není dostupný.",
-  duplicate:"Tento identifikátor už byl zaznamenán. Před dalším krokem zkontrolujte historii; neopakujte externí platbu ani odeslání.",
-  invalid:"Zkontrolujte povinná pole a potvrzení.",
-  unconfirmed:"Výsledek není potvrzen. Zkontrolujte historii před jakýmkoli opakováním externího kroku.",
+const errors: Record<string, string> = {
+  stale_case: "Případ mezitím někdo změnil. Před dalším krokem zkontrolujte aktuální historii.",
+  case_closed: "Případ je uzavřený. Nejdříve ho znovu otevřete.",
+  economic_review_pending: "Navázaná ekonomická korekce stále vyžaduje posouzení. Případ zůstává otevřený.",
+  recipient_unavailable: "Inbox příjemce není dostupný.",
+  duplicate:
+    "Tento identifikátor už byl zaznamenán. Před dalším krokem zkontrolujte historii; neopakujte externí platbu ani odeslání.",
+  invalid: "Zkontrolujte povinná pole a potvrzení.",
+  unconfirmed: "Výsledek není potvrzen. Zkontrolujte historii před jakýmkoli opakováním externího kroku.",
 };
-const eventLabels:Record<string,string>={status:"Stav",note:"Interní poznámka",email:"E-mail – ruční záznam",bank:"Kontrola banky – ruční záznam",refund:"Refundace – ruční doklad",inbox:"Inbox"};
+const eventLabels: Record<string, string> = {
+  status: "Stav",
+  note: "Interní poznámka",
+  email: "E-mail – ruční záznam",
+  bank: "Kontrola banky – ruční záznam",
+  refund: "Refundace – ruční doklad",
+  inbox: "Inbox",
+};
 
-export default async function CustomerCasePage({params,searchParams}: {params:Promise<{id:string;caseId:string}>;searchParams:Promise<{error?:string;saved?:string;page?:string}>}) {
+function Hidden({
+  kind,
+  id,
+  caseId,
+  revision,
+}: {
+  kind: string;
+  id: string;
+  caseId: string;
+  revision: number;
+}) {
+  return (
+    <>
+      <input type="hidden" name="user_id" value={id} />
+      <input type="hidden" name="case_id" value={caseId} />
+      <input type="hidden" name="revision" value={revision} />
+      <input type="hidden" name="request_id" value={randomUUID()} />
+      <input type="hidden" name="kind" value={kind} />
+    </>
+  );
+}
+function Attest({ label }: { label: string }) {
+  return (
+    <label>
+      <input type="checkbox" name="attested" value="yes" required /> {label}
+    </label>
+  );
+}
+function ExternalFields() {
+  return (
+    <>
+      <label>
+        Skutečný identifikátor / odkaz na doklad <input name="reference" maxLength={200} required />
+      </label>
+      <label>
+        Datum skutečného kroku <input name="occurred_on" type="date" required />
+      </label>
+    </>
+  );
+}
+
+export default async function CustomerCasePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string; caseId: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; page?: string }>;
+}) {
   await requireAdmin();
-  const {id,caseId}=await params;
-  const query=await searchParams;
-  const eventPage=safePage(query.page);
-  const d=await readCase(id,caseId,eventPage);
-  if(!d)notFound();
-  const {profile:p,item:c,events,qr}=d;
-  const canWrite=!events.error;
-  const closed=c.status==="closed";
-  const path="/member/admin/customers/"+id;
-  function Hidden({kind}: {kind:string}) {return <><input type="hidden" name="user_id" value={id}/><input type="hidden" name="case_id" value={caseId}/><input type="hidden" name="revision" value={c.revision}/><input type="hidden" name="request_id" value={randomUUID()}/><input type="hidden" name="kind" value={kind}/></>}
-  function Attest({label}: {label:string}) {return <label><input type="checkbox" name="attested" value="yes" required/> {label}</label>}
-  function ExternalFields() {return <><label>Skutečný identifikátor / odkaz na doklad <input name="reference" maxLength={200} required/></label><label>Datum skutečného kroku <input name="occurred_on" type="date" required/></label></>}
-  return <main className="artales-admin-dashboard">
-    <div className="artales-admin-dashboard__header"><div><p><Link href="/member/admin/customers/cases">Případy</Link> · <Link href={path}>{p.display_name||p.email||p.id}</Link></p><h1>{caseCategory(c.category)}</h1><p>{caseState(c.status)} · {displayDate(c.updated_at)}</p></div></div>
-    {query.error?<p role="alert">{errors[query.error]??errors.unconfirmed}</p>:null}
-    {query.saved && events.data?.some(e=>e.id===query.saved)?<p role="status">Záznam je v historii případu.</p>:null}
-    <section className="artales-member-panel">
-      <h2>Situace</h2><p style={{whiteSpace:"pre-wrap"}}>{c.description}</p><small>ID: {c.id} · založil {c.created_by} · {displayDate(c.created_at)}</small>
-      <p>Kontakt: {p.preferred_contact_channel==="inbox"?"Inbox":"E-mail"} · {p.email} · jazyk {p.preferred_locale||"neuveden"}</p>
-      {c.order_id?<><p>Objednávka: {c.order_id}</p>
-        {qr?.available&&qr.orders[0]?<Link className="artales-button-secondary" href={`/member/admin/payments?status=all&order=${c.order_id}`}>Otevřít existující QR operace</Link>:null}
-        {qr?.available&&qr.orders[0]?<p>{qr.orders[0].formattedAmount} · {qr.orders[0].status} · {qr.orders[0].paymentStatus}{qr.orders[0].correction?` · Korekce ${qr.orders[0].correction.caseId} (${qr.orders[0].correction.outcome})`:""}</p>:<p>QR detail není dostupný nebo nejde o QR objednávku.</p>}
-      </>:null}
-      <p>Uzavření evidence samo neupravuje AT, přístup, objednávku ani peníze.</p>
-    </section>
-    <section className="artales-member-panel">
-      <h2>Historie</h2>
-      {events.error?<p role="alert">Historie není dostupná. Akce jsou vypnuté do opětovného načtení.</p>:<>
-        <p>Zobrazeno {events.data.length} z {events.count??"?"} (strana {eventPage}).</p>
-        {events.data.length===0?<p>Zatím bez dalších kroků.</p>:events.data.map(e=><article key={e.id} className="artales-member-panel">
-          <h3>{eventLabels[e.kind]||e.kind}{e.new_status?" · "+caseState(e.new_status):""}</h3>
-          <p>{displayDate(e.created_at)} · {e.actor_id}</p>
-          {e.subject?<strong>{e.subject}</strong>:null}<p style={{whiteSpace:"pre-wrap"}}>{e.note}</p>
-          {e.external_ref?<p>Doklad: {e.external_ref} · {e.occurred_on}</p>:null}
-          {e.amount_minor?<p>Evidovaná částka: {(e.amount_minor/100).toFixed(2)} {e.currency}</p>:null}
-          {e.message_id?<p>Inbox zpráva: {e.message_id} · <Link href={path}>stav přečtení na kartě zákazníka</Link></p>:null}
-        </article>)}
-        <nav className="artales-admin-pagination">{eventPage>1?<Link href={`?page=${eventPage-1}`}>Předchozí</Link>:<span/>}<span>Strana {eventPage}</span>{(events.count??0)>eventPage*100?<Link href={`?page=${eventPage+1}`}>Další</Link>:<span/>}</nav>
-      </>}
-    </section>
-    {canWrite?<section className="artales-member-panel">
-      <h2>{closed?"Znovu otevřít":"Další krok / uzavření"}</h2>
-      <form action={appendCaseEventAction} className="artales-member-inline-form"><Hidden kind="status"/>
-        <label>Stav <select name="status" required defaultValue=""><option value="" disabled>Vyberte stav</option>{Object.entries(caseStates).filter(([v])=>closed?v==="open":v!==c.status).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-        <label>Výsledek nebo důvod čekání <textarea name="note" maxLength={6000} required rows={3}/></label>
-        <Attest label="Potvrzuji uvedený stav. Pokud případ uzavírám, nečeká na další potřebnou akci; finanční operace musí mít vlastní doložený výsledek."/>
-        <button className="artales-button-primary">{closed?"Znovu otevřít případ":"Uložit stav případu"}</button>
-      </form>
-    </section>:null}
-    {canWrite&&!closed?<div className="artales-admin-dashboard__columns">
-      <section className="artales-member-panel"><h2>Odeslat do Inboxu</h2><p>Napište zprávu v jazyce zákazníka ({p.preferred_locale||"ověřte jazyk"}). Neukládá se překlad; stejný text se zobrazí v obou jazykových verzích. Inbox neodesílá e-mail. Do zprávy se připojí ID případu.</p>
-        {p.is_active?<form action={appendCaseEventAction} className="artales-member-inline-form"><Hidden kind="inbox"/><label>Předmět <input name="subject" required maxLength={200}/></label><label>Zpráva <textarea name="note" required maxLength={5900} rows={6}/></label><Attest label={p.preferred_contact_channel==="inbox"?"Potvrzuji odeslání zákazníkovi do Inboxu.":"Zákazník nepreferuje Inbox. Přesto potvrzuji tento kanál."}/><button className="artales-button-primary">Odeslat do Inboxu</button></form>:<p>Neaktivní účet – odesílání zakázáno.</p>}
+  const { id, caseId } = await params;
+  const query = await searchParams;
+  const eventPage = safePage(query.page);
+  const d = await readCase(id, caseId, eventPage);
+  if (!d) notFound();
+  const { profile: p, item: c, events, qr } = d;
+  const canWrite = !events.error;
+  const closed = c.status === "closed";
+  const path = "/member/admin/customers/" + id;
+  return (
+    <main className="artales-admin-dashboard">
+      <div className="artales-admin-dashboard__header">
+        <div>
+          <p>
+            <Link href="/member/admin/customers/cases">Případy</Link> ·{" "}
+            <Link href={path}>{p.display_name || p.email || p.id}</Link>
+          </p>
+          <h1>{caseCategory(c.category)}</h1>
+          <p>
+            {caseState(c.status)} · {displayDate(c.updated_at)}
+          </p>
+        </div>
+      </div>
+      {query.error ? <p role="alert">{errors[query.error] ?? errors.unconfirmed}</p> : null}
+      {query.saved && events.data?.some((e) => e.id === query.saved) ? (
+        <p role="status">Záznam je v historii případu.</p>
+      ) : null}
+      <section className="artales-member-panel">
+        <h2>Situace</h2>
+        <p style={{ whiteSpace: "pre-wrap" }}>{c.description}</p>
+        <small>
+          ID: {c.id} · založil {c.created_by} · {displayDate(c.created_at)}
+        </small>
+        <p>
+          Kontakt: {p.preferred_contact_channel === "inbox" ? "Inbox" : "E-mail"} · {p.email} · jazyk{" "}
+          {p.preferred_locale || "neuveden"}
+        </p>
+        {c.order_id ? (
+          <>
+            <p>Objednávka: {c.order_id}</p>
+            {qr?.available && qr.orders[0] ? (
+              <Link
+                className="artales-button-secondary"
+                href={`/member/admin/payments?status=all&order=${c.order_id}`}
+              >
+                Otevřít existující QR operace
+              </Link>
+            ) : null}
+            {qr?.available && qr.orders[0] ? (
+              <p>
+                {qr.orders[0].formattedAmount} · {qr.orders[0].status} · {qr.orders[0].paymentStatus}
+                {qr.orders[0].correction
+                  ? ` · Korekce ${qr.orders[0].correction.caseId} (${qr.orders[0].correction.outcome})`
+                  : ""}
+              </p>
+            ) : (
+              <p>QR detail není dostupný nebo nejde o QR objednávku.</p>
+            )}
+          </>
+        ) : null}
+        <p>Uzavření evidence samo neupravuje AT, přístup, objednávku ani peníze.</p>
       </section>
-      <section className="artales-member-panel"><h2>E-mail mimo ARTales</h2><p>Odpovězte ručně ve své poště, potom zde evidujte skutečný kontakt. Tlačítko nic neposílá.</p>
-        {p.email?<a className="artales-button-secondary" href={"mailto:"+encodeURIComponent(p.email)}>Otevřít e-mailového klienta</a>:null}
-        <form action={appendCaseEventAction} className="artales-member-inline-form"><Hidden kind="email"/><ExternalFields/><label>Obsah / shrnutí skutečného kontaktu <textarea name="note" required maxLength={6000}/></label><Attest label="Potvrzuji, že kontakt již skutečně proběhl a doklad odpovídá tomuto případu."/><button className="artales-button-primary">Zaznamenat e-mail</button></form>
+      <section className="artales-member-panel">
+        <h2>Historie</h2>
+        {events.error ? (
+          <p role="alert">Historie není dostupná. Akce jsou vypnuté do opětovného načtení.</p>
+        ) : (
+          <>
+            <p>
+              Zobrazeno {events.data.length} z {events.count ?? "?"} (strana {eventPage}).
+            </p>
+            {events.data.length === 0 ? (
+              <p>Zatím bez dalších kroků.</p>
+            ) : (
+              events.data.map((e) => (
+                <article key={e.id} className="artales-member-panel">
+                  <h3>
+                    {eventLabels[e.kind] || e.kind}
+                    {e.new_status ? " · " + caseState(e.new_status) : ""}
+                  </h3>
+                  <p>
+                    {displayDate(e.created_at)} · {e.actor_id}
+                  </p>
+                  {e.subject ? <strong>{e.subject}</strong> : null}
+                  <p style={{ whiteSpace: "pre-wrap" }}>{e.note}</p>
+                  {e.external_ref ? (
+                    <p>
+                      Doklad: {e.external_ref} · {e.occurred_on}
+                    </p>
+                  ) : null}
+                  {e.amount_minor ? (
+                    <p>
+                      Evidovaná částka: {(e.amount_minor / 100).toFixed(2)} {e.currency}
+                    </p>
+                  ) : null}
+                  {e.message_id ? (
+                    <p>
+                      Inbox zpráva: {e.message_id} · <Link href={path}>stav přečtení na kartě zákazníka</Link>
+                    </p>
+                  ) : null}
+                </article>
+              ))
+            )}
+            <nav className="artales-admin-pagination">
+              {eventPage > 1 ? <Link href={`?page=${eventPage - 1}`}>Předchozí</Link> : <span />}
+              <span>Strana {eventPage}</span>
+              {(events.count ?? 0) > eventPage * 100 ? (
+                <Link href={`?page=${eventPage + 1}`}>Další</Link>
+              ) : (
+                <span />
+              )}
+            </nav>
+          </>
+        )}
       </section>
-      <section className="artales-member-panel"><h2>Ruční kontrola banky</h2><p>Neprovede změnu platby. Pro skutečné potvrzení QR použijte existující QR operaci.</p><form action={appendCaseEventAction} className="artales-member-inline-form"><Hidden kind="bank"/><ExternalFields/><label>Výsledek kontroly (včetně částky a měny, pokud nalezena) <textarea name="note" required maxLength={6000}/></label><Attest label="Kontrolu jsem skutečně provedl/a."/><button className="artales-button-primary">Zaznamenat kontrolu</button></form></section>
-      <section className="artales-member-panel"><h2>Skutečná externí refundace</h2><p>Jen ruční evidence již vrácených peněz. Nevrací peníze, nemění objednávku ani AT.</p><form action={appendCaseEventAction} className="artales-member-inline-form"><Hidden kind="refund"/><ExternalFields/><label>Vrácená částka <input name="amount" inputMode="decimal" required/></label><label>Měna <select name="currency" required><option value="CZK">CZK</option><option value="EUR">EUR</option></select></label><label>Důvod a výsledek <textarea name="note" required maxLength={6000}/></label><Attest label="Vrácení peněz skutečně proběhlo; doklad a částka byly ověřeny."/><button className="artales-button-primary">Zaznamenat vrácení peněz</button></form></section>
-      <section className="artales-member-panel"><h2>Interní poznámka</h2><form action={appendCaseEventAction} className="artales-member-inline-form"><Hidden kind="note"/><label>Poznámka <textarea name="note" required maxLength={6000}/></label><Attest label="Uložit jako interní záznam, nikoli zprávu zákazníkovi."/><button className="artales-button-primary">Uložit poznámku</button></form></section>
-    </div>:null}
-  </main>;
+      {canWrite ? (
+        <section className="artales-member-panel">
+          <h2>{closed ? "Znovu otevřít" : "Další krok / uzavření"}</h2>
+          <form action={appendCaseEventAction} className="artales-member-inline-form">
+            <Hidden id={id} caseId={caseId} revision={c.revision} kind="status" />
+            <label>
+              Stav{" "}
+              <select name="status" required defaultValue="">
+                <option value="" disabled>
+                  Vyberte stav
+                </option>
+                {Object.entries(caseStates)
+                  .filter(([v]) => (closed ? v === "open" : v !== c.status))
+                  .map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label>
+              Výsledek nebo důvod čekání <textarea name="note" maxLength={6000} required rows={3} />
+            </label>
+            <Attest label="Potvrzuji uvedený stav. Pokud případ uzavírám, nečeká na další potřebnou akci; finanční operace musí mít vlastní doložený výsledek." />
+            <button className="artales-button-primary">
+              {closed ? "Znovu otevřít případ" : "Uložit stav případu"}
+            </button>
+          </form>
+        </section>
+      ) : null}
+      {canWrite && !closed ? (
+        <div className="artales-admin-dashboard__columns">
+          <section className="artales-member-panel">
+            <h2>Odeslat do Inboxu</h2>
+            <p>
+              Napište zprávu v jazyce zákazníka ({p.preferred_locale || "ověřte jazyk"}). Neukládá se překlad;
+              stejný text se zobrazí v obou jazykových verzích. Inbox neodesílá e-mail. Do zprávy se připojí
+              ID případu.
+            </p>
+            {p.is_active ? (
+              <form action={appendCaseEventAction} className="artales-member-inline-form">
+                <Hidden id={id} caseId={caseId} revision={c.revision} kind="inbox" />
+                <label>
+                  Předmět <input name="subject" required maxLength={200} />
+                </label>
+                <label>
+                  Zpráva <textarea name="note" required maxLength={5900} rows={6} />
+                </label>
+                <Attest
+                  label={
+                    p.preferred_contact_channel === "inbox"
+                      ? "Potvrzuji odeslání zákazníkovi do Inboxu."
+                      : "Zákazník nepreferuje Inbox. Přesto potvrzuji tento kanál."
+                  }
+                />
+                <button className="artales-button-primary">Odeslat do Inboxu</button>
+              </form>
+            ) : (
+              <p>Neaktivní účet – odesílání zakázáno.</p>
+            )}
+          </section>
+          <section className="artales-member-panel">
+            <h2>E-mail mimo ARTales</h2>
+            <p>Odpovězte ručně ve své poště, potom zde evidujte skutečný kontakt. Tlačítko nic neposílá.</p>
+            {p.email ? (
+              <a className="artales-button-secondary" href={"mailto:" + encodeURIComponent(p.email)}>
+                Otevřít e-mailového klienta
+              </a>
+            ) : null}
+            <form action={appendCaseEventAction} className="artales-member-inline-form">
+              <Hidden id={id} caseId={caseId} revision={c.revision} kind="email" />
+              <ExternalFields />
+              <label>
+                Obsah / shrnutí skutečného kontaktu <textarea name="note" required maxLength={6000} />
+              </label>
+              <Attest label="Potvrzuji, že kontakt již skutečně proběhl a doklad odpovídá tomuto případu." />
+              <button className="artales-button-primary">Zaznamenat e-mail</button>
+            </form>
+          </section>
+          <section className="artales-member-panel">
+            <h2>Ruční kontrola banky</h2>
+            <p>Neprovede změnu platby. Pro skutečné potvrzení QR použijte existující QR operaci.</p>
+            <form action={appendCaseEventAction} className="artales-member-inline-form">
+              <Hidden id={id} caseId={caseId} revision={c.revision} kind="bank" />
+              <ExternalFields />
+              <label>
+                Výsledek kontroly (včetně částky a měny, pokud nalezena){" "}
+                <textarea name="note" required maxLength={6000} />
+              </label>
+              <Attest label="Kontrolu jsem skutečně provedl/a." />
+              <button className="artales-button-primary">Zaznamenat kontrolu</button>
+            </form>
+          </section>
+          <section className="artales-member-panel">
+            <h2>Skutečná externí refundace</h2>
+            <p>Jen ruční evidence již vrácených peněz. Nevrací peníze, nemění objednávku ani AT.</p>
+            <form action={appendCaseEventAction} className="artales-member-inline-form">
+              <Hidden id={id} caseId={caseId} revision={c.revision} kind="refund" />
+              <ExternalFields />
+              <label>
+                Vrácená částka <input name="amount" inputMode="decimal" required />
+              </label>
+              <label>
+                Měna{" "}
+                <select name="currency" required>
+                  <option value="CZK">CZK</option>
+                  <option value="EUR">EUR</option>
+                </select>
+              </label>
+              <label>
+                Důvod a výsledek <textarea name="note" required maxLength={6000} />
+              </label>
+              <Attest label="Vrácení peněz skutečně proběhlo; doklad a částka byly ověřeny." />
+              <button className="artales-button-primary">Zaznamenat vrácení peněz</button>
+            </form>
+          </section>
+          <section className="artales-member-panel">
+            <h2>Interní poznámka</h2>
+            <form action={appendCaseEventAction} className="artales-member-inline-form">
+              <Hidden id={id} caseId={caseId} revision={c.revision} kind="note" />
+              <label>
+                Poznámka <textarea name="note" required maxLength={6000} />
+              </label>
+              <Attest label="Uložit jako interní záznam, nikoli zprávu zákazníkovi." />
+              <button className="artales-button-primary">Uložit poznámku</button>
+            </form>
+          </section>
+        </div>
+      ) : null}
+    </main>
+  );
 }
