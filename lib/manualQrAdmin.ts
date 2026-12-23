@@ -100,6 +100,8 @@ export async function listManualQrAdminOrders(options: {
   page?: number;
   pageSize?: number;
   status?: "active" | "cancelled" | "all";
+  userId?: string;
+  orderId?: string;
 } = {}): Promise<ManualQrAdminOrderList> {
   const admin = createAdminClient();
   const pageSize = Math.min(Math.max(options.pageSize ?? 25, 1), 100);
@@ -113,6 +115,8 @@ export async function listManualQrAdminOrders(options: {
     .select("id, user_id, status, payment_status, total_amount_cents, currency, metadata, created_at", { count: "exact" })
     .eq("provider", "manual_qr");
 
+  if (options.userId) query = query.eq("user_id", options.userId);
+  if (options.orderId) query = query.eq("id", options.orderId);
   if (statusFilter === "active") {
     query = query.not("status", "in", "(cancelled,refunded)");
   } else if (statusFilter === "cancelled") {
@@ -120,7 +124,7 @@ export async function listManualQrAdminOrders(options: {
   }
 
   const { data: orders, error, count } = await query
-    .order("created_at", { ascending: false })
+    .order("created_at", { ascending: false }).order("id")
     .range(from, to);
 
   if (error) {
@@ -285,3 +289,4 @@ export async function openManualQrCorrection(params:{orderId:string;adminUserId:
     return {ok:false as const,reason:"unknown_result"};
   }
 }
+
