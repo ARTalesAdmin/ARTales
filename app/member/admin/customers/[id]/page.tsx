@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { requireAdmin } from "@/lib/guards";
 import {
   readCustomerDetails,
+  readSelectedOrder,
   displayDate,
   caseCategories,
   caseCategory,
@@ -34,9 +35,11 @@ function Pager({
   count,
   id,
   pages,
+  order,
 }: {
   id: string;
   pages: HistoryPages;
+  order?: string;
   section: keyof HistoryPages;
   count: number | null;
 }) {
@@ -46,7 +49,11 @@ function Pager({
     id +
     "?" +
     new URLSearchParams(
-      Object.fromEntries(Object.entries({ ...pages, [section]: n }).map(([k, v]) => [k, String(v)])),
+      Object.fromEntries(
+        Object.entries({ ...pages, ...(order !== undefined ? { order } : {}), [section]: n }).map(
+          ([k, v]) => [k, String(v)],
+        ),
+      ),
     ) +
     "#" +
     section;
@@ -86,6 +93,13 @@ export default async function CustomerPage({
   };
   const d = await readCustomerDetails(id, pages);
   if (!d) notFound();
+  const options = [...(d.orders.data ?? [])];
+  const selected =
+    query.order === undefined
+      ? null
+      : (options.find((o) => o.id === query.order) ?? (await readSelectedOrder(id, query.order)));
+  const caseOrders =
+    selected && !options.some((o) => o.id === selected.id) ? [selected, ...options] : options;
   const p = d.profile;
   const preferred =
     p.preferred_contact_channel === "inbox"
@@ -232,7 +246,7 @@ export default async function CustomerPage({
                 </tbody>
               </table>
             </div>
-            <Pager id={id} pages={pages} section="ledger" count={d.ledger.count} />
+            <Pager order={query.order} id={id} pages={pages} section="ledger" count={d.ledger.count} />
           </>
         )}
       </Section>
@@ -286,7 +300,13 @@ export default async function CustomerPage({
                   </tbody>
                 </table>
               </div>
-              <Pager id={id} pages={pages} section="entitlements" count={d.entitlements.count} />
+              <Pager
+                order={query.order}
+                id={id}
+                pages={pages}
+                section="entitlements"
+                count={d.entitlements.count}
+              />
             </>
           )}
           <Link className="artales-button-secondary" href="/member/entitlements">
@@ -369,7 +389,7 @@ export default async function CustomerPage({
                   </tbody>
                 </table>
               </div>
-              <Pager id={id} pages={pages} section="orders" count={d.orders.count} />
+              <Pager order={query.order} id={id} pages={pages} section="orders" count={d.orders.count} />
             </>
           )}
         </Section>
@@ -391,41 +411,45 @@ export default async function CustomerPage({
                   </li>
                 ))}
               </ul>
-              <Pager id={id} pages={pages} section="cases" count={d.cases.count} />
+              <Pager order={query.order} id={id} pages={pages} section="cases" count={d.cases.count} />
               <h3>Založit případ / napsat zákazníkovi</h3>
-              <form action={createCaseAction} className="artales-member-inline-form">
-                <input type="hidden" name="user_id" value={id} />
-                <input type="hidden" name="request_id" value={randomUUID()} />
-                <label>
-                  Typ{" "}
-                  <select name="category" required>
-                    {Object.entries(caseCategories).map(([v, l]) => (
-                      <option key={v} value={v}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Objednávka (nepovinná){" "}
-                  <select
-                    name="order_id"
-                    defaultValue={d.orders.data?.some((o) => o.id === query.order) ? query.order : ""}
-                  >
-                    <option value="">Bez vazby</option>
-                    {d.orders.data?.map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {displayDate(o.created_at)} · {o.currency} {(o.total_amount_cents / 100).toFixed(2)} ·{" "}
-                        {o.id}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Popis / důvod kontaktu <textarea name="description" rows={3} required maxLength={2000} />
-                </label>
-                <button className="artales-button-primary">Založit a otevřít případ</button>
-              </form>
+              {query.order !== undefined && !selected ? (
+                <p role="alert">
+                  Vybranou objednávku nelze ověřit u tohoto zákazníka.{" "}
+                  <Link href={`/member/admin/customers/${id}#cases`}>Zrušit výběr</Link>
+                </p>
+              ) : (
+                <form action={createCaseAction} className="artales-member-inline-form">
+                  <input type="hidden" name="user_id" value={id} />
+                  <input type="hidden" name="request_id" value={randomUUID()} />
+                  <label>
+                    Typ{" "}
+                    <select name="category" required>
+                      {Object.entries(caseCategories).map(([v, l]) => (
+                        <option key={v} value={v}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Objednávka (nepovinná){" "}
+                    <select name="order_id" defaultValue={selected?.id ?? ""}>
+                      <option value="">Bez vazby</option>
+                      {caseOrders.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {displayDate(o.created_at)} · {o.currency} {(o.total_amount_cents / 100).toFixed(2)}{" "}
+                          · {o.id}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Popis / důvod kontaktu <textarea name="description" rows={3} required maxLength={2000} />
+                  </label>
+                  <button className="artales-button-primary">Založit a otevřít případ</button>
+                </form>
+              )}
             </>
           )}
         </Section>
@@ -454,7 +478,7 @@ export default async function CustomerPage({
                   <small>{m.id}</small>
                 </details>
               ))}
-              <Pager id={id} pages={pages} section="messages" count={d.messages.count} />
+              <Pager order={query.order} id={id} pages={pages} section="messages" count={d.messages.count} />
             </>
           )}
         </Section>

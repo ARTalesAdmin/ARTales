@@ -88,6 +88,18 @@ export type HistoryPages = {
   messages: number;
   cases: number;
 };
+export async function readSelectedOrder(userId: string, order: unknown) {
+  await requireAdmin();
+  if (!isInboxId(userId) || !isInboxId(order)) return null;
+  const { data, error } = await createAdminClient()
+    .from("orders")
+    .select("id,created_at,currency,total_amount_cents")
+    .eq("user_id", userId)
+    .eq("id", order)
+    .maybeSingle();
+  return error ? null : data;
+}
+
 export async function readCustomerDetails(
   id: string,
   pages: HistoryPages = { ledger: 1, entitlements: 1, orders: 1, messages: 1, cases: 1 },

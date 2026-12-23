@@ -19,6 +19,8 @@ const errors: Record<string, string> = {
   case_closed: "Případ je uzavřený. Nejdříve ho znovu otevřete.",
   economic_review_pending: "Navázaná ekonomická korekce stále vyžaduje posouzení. Případ zůstává otevřený.",
   recipient_unavailable: "Inbox příjemce není dostupný.",
+  inbox_duplicate:
+    "Zpráva se stejným předmětem a textem už v případu existuje. Do Inboxu se znovu neodeslala.",
   duplicate:
     "Tento identifikátor už byl zaznamenán. Před dalším krokem zkontrolujte historii; neopakujte externí platbu ani odeslání.",
   invalid_sender: "Zadejte použitou adresu na doméně artales.net.",

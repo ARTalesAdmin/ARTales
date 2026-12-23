@@ -19,8 +19,9 @@ export async function createCaseAction(form: FormData): Promise<void> {
   const description = field(form, "description");
   if (!isInboxId(user)) redirect("/member/admin/customers");
   const location = "/member/admin/customers/" + user;
+  const failure = location + (isInboxId(order) ? "?order=" + order + "&error=" : "?error=");
   if (!isInboxId(request) || (order && !isInboxId(order)) || !description || description.length > 2000)
-    redirect(location + "?error=invalid");
+    redirect(failure + "invalid");
   const { data, error } = await createAdminClient().rpc("artales_create_customer_case", {
     p_actor: actor.id,
     p_request: request,
@@ -30,9 +31,7 @@ export async function createCaseAction(form: FormData): Promise<void> {
     p_description: description,
   });
   if (error || !isInboxId(data))
-    redirect(
-      location + "?error=" + (error?.message === "order_case_exists" ? "order_case_exists" : "unconfirmed"),
-    );
+    redirect(failure + (error?.message === "order_case_exists" ? "order_case_exists" : "unconfirmed"));
   redirect(location + "/cases/" + data);
 }
 
@@ -97,5 +96,6 @@ export async function appendCaseEventAction(form: FormData): Promise<void> {
           : "unconfirmed";
     redirect(location + "?error=" + encodeURIComponent(reason));
   }
+  if (kind === "inbox" && data !== request) redirect(location + "?error=inbox_duplicate");
   redirect(location + "?saved=" + data);
 }
