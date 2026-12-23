@@ -1,5 +1,6 @@
 "use server";
 
+import { validSender } from "@/lib/customerMail";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/guards";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -45,6 +46,8 @@ export async function appendCaseEventAction(form: FormData): Promise<void> {
   const revision = Number(field(form, "revision"));
   const kind = field(form, "kind"),
     note = field(form, "note");
+  const sender = field(form, "sender_alias").toLowerCase();
+  if (kind === "email" ? !validSender(sender) : !!sender) redirect(location + "?error=invalid_sender");
   const amount = field(form, "amount");
   const normalized = amount.replace(",", ".");
   const minor =
@@ -75,6 +78,7 @@ export async function appendCaseEventAction(form: FormData): Promise<void> {
     p_currency: field(form, "currency") || null,
     p_date: field(form, "occurred_on") || null,
     p_attested: true,
+    p_sender: sender || null,
   });
   if (error || !isInboxId(data)) {
     const known = [

@@ -395,7 +395,7 @@ try {
  assert.ok(caseReadAnon.status>=400,"Anon accessed internal events");
  const denied=await own(first,"rpc/artales_create_customer_case","POST",{p_actor:careActor,p_request:careId,p_user:first.id,p_order:null,p_category:"technical",p_description:"Synthetic"});
  assert.ok(denied.status>=400,"Reader invoked admin mutation");
- const eventArgs=[careActor,eventId,first.id,careId,0,"inbox","Synthetic support reply",null,"Support",null,null,null,null,true];
+ const eventArgs=[careActor,eventId,first.id,careId,0,"inbox","Synthetic support reply",null,"Support",null,null,null,null,true,null];
  const [sent,concurrentReplay]=await Promise.all([rpc("artales_append_customer_case_event",eventArgs),rpc("artales_append_customer_case_event",eventArgs)]);
  assert.equal(sent.status,200,JSON.stringify(sent.body));
  assert.equal(sent.body,eventId);

@@ -1,3 +1,4 @@
+import { senders, recommendedSender, caseEmail } from "@/lib/customerMail";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { randomUUID } from "node:crypto";
@@ -20,6 +21,7 @@ const errors: Record<string, string> = {
   recipient_unavailable: "Inbox příjemce není dostupný.",
   duplicate:
     "Tento identifikátor už byl zaznamenán. Před dalším krokem zkontrolujte historii; neopakujte externí platbu ani odeslání.",
+  invalid_sender: "Zadejte použitou adresu na doméně artales.net.",
   invalid: "Zkontrolujte povinná pole a potvrzení.",
   unconfirmed: "Výsledek není potvrzen. Zkontrolujte historii před jakýmkoli opakováním externího kroku.",
 };
@@ -89,6 +91,7 @@ export default async function CustomerCasePage({
   const { profile: p, item: c, events, qr } = d;
   const canWrite = !events.error;
   const closed = c.status === "closed";
+  const mail = caseEmail(c.id, p.email);
   const path = "/member/admin/customers/" + id;
   return (
     <main className="artales-admin-dashboard">
@@ -166,6 +169,7 @@ export default async function CustomerCasePage({
                   <p>
                     {displayDate(e.created_at)} · {e.actor_id}
                   </p>
+                  {e.kind === "email" ? <p>Odesláno z adresy {e.sender_alias}</p> : null}
                   {e.subject ? <strong>{e.subject}</strong> : null}
                   <p style={{ whiteSpace: "pre-wrap" }}>{e.note}</p>
                   {e.external_ref ? (
@@ -267,14 +271,38 @@ export default async function CustomerCasePage({
           </section>
           <section className="artales-member-panel">
             <h2>E-mail mimo ARTales</h2>
-            <p>Odpovězte ručně ve své poště, potom zde evidujte skutečný kontakt. Tlačítko nic neposílá.</p>
-            {p.email ? (
-              <a className="artales-button-secondary" href={"mailto:" + encodeURIComponent(p.email)}>
-                Otevřít e-mailového klienta
+            <p>
+              V Zoho vyberte v poli Od doporučenou adresu <strong>{recommendedSender(c.category)}</strong>{" "}
+              nebo jiný vhodný alias.
+            </p>
+            <p>
+              Předmět pro ruční vložení <code>{mail.subject}</code>
+            </p>
+            {mail.href ? (
+              <a className="artales-button-secondary" href={mail.href}>
+                Otevřít e-mail s ID případu
               </a>
             ) : null}
+            <p>Po odeslání zkontrolujte adresu v odeslané poště a zapište ji sem.</p>
             <form action={appendCaseEventAction} className="artales-member-inline-form">
               <Hidden id={id} caseId={caseId} revision={c.revision} kind="email" />
+              <label>
+                Skutečná adresa odesílatele
+                <input
+                  type="email"
+                  name="sender_alias"
+                  list="case-senders"
+                  autoComplete="off"
+                  required
+                  maxLength={76}
+                  placeholder="alias@artales.net"
+                />
+              </label>
+              <datalist id="case-senders">
+                {Object.values(senders).map((address) => (
+                  <option key={address} value={address} />
+                ))}
+              </datalist>
               <ExternalFields />
               <label>
                 Obsah / shrnutí skutečného kontaktu <textarea name="note" required maxLength={6000} />

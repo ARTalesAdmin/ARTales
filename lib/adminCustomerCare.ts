@@ -187,7 +187,7 @@ export async function readCase(userId: string, caseId: string, eventPage = 1) {
     db
       .from("artales_customer_case_events")
       .select(
-        "id,kind,note,external_ref,subject,message_id,new_status,actor_id,created_at,amount_minor,currency,occurred_on",
+        "id,kind,note,external_ref,sender_alias,subject,message_id,new_status,actor_id,created_at,amount_minor,currency,occurred_on",
         { count: "exact" },
       )
       .eq("case_id", caseId)

@@ -6,7 +6,7 @@ begin
   or has_table_privilege('authenticated','public.artales_customer_case_events','SELECT,INSERT,UPDATE,DELETE')
   or has_table_privilege('service_role','public.artales_customer_case_events','UPDATE,DELETE')
   or has_function_privilege('authenticated','public.artales_create_customer_case(uuid,uuid,uuid,uuid,text,text)','EXECUTE')
-  or has_function_privilege('anon','public.artales_append_customer_case_event(uuid,uuid,uuid,uuid,integer,text,text,text,text,text,integer,text,date,boolean)','EXECUTE')
+  or has_function_privilege('anon','public.artales_append_customer_case_event(uuid,uuid,uuid,uuid,integer,text,text,text,text,text,integer,text,date,boolean,text)','EXECUTE')
   then raise exception 'Unexpected customer care access'; end if;
 end; $$;
 set role service_role;
@@ -45,5 +45,17 @@ begin
  perform public.artales_append_customer_case_event(admin,e3,reader,c,2,'status','Manually resolved',null,null,'closed',null,null,null,true);
  if (select status from public.artales_customer_cases where id=c)<>'closed' then raise exception 'Case did not close'; end if;
  if (select count(*) from public.artales_customer_case_events where case_id=c)<>3 then raise exception 'Incorrect event count'; end if;
+ perform public.artales_append_customer_case_event(admin,gen_random_uuid(),reader,c,3,'status','Reply',null,null,'open',null,null,null,true);
+ begin perform public.artales_append_customer_case_event(admin,gen_random_uuid(),reader,c,4,'email','Sent','Message-1',null,null,null,null,current_date,true);
+ raise exception 'Missing sender accepted'; exception when raise_exception then if sqlerrm<>'invalid_sender' then raise; end if; end;
+ begin perform public.artales_append_customer_case_event(admin,gen_random_uuid(),reader,c,4,'email','Sent','Message-1',null,null,null,null,current_date,true,'info@artales.net.example');
+ raise exception 'Invalid domain accepted'; exception when check_violation then null; end;
+ e:=gen_random_uuid();
+ perform public.artales_append_customer_case_event(admin,e,reader,c,4,'email','Sent','Message-1',null,null,null,null,current_date,true,'support@artales.net');
+ perform public.artales_append_customer_case_event(admin,e,reader,c,4,'email','Sent','Message-1',null,null,null,null,current_date,true,'support@artales.net');
+ begin perform public.artales_append_customer_case_event(admin,e,reader,c,4,'email','Sent','Message-1',null,null,null,null,current_date,true,'payments@artales.net');
+ raise exception 'Conflicting sender accepted'; exception when raise_exception then if sqlerrm<>'request_conflict' then raise; end if; end;
+ if (select sender_alias from public.artales_customer_case_events where id=e) is distinct from 'support@artales.net'
+ or (select revision from public.artales_customer_cases where id=c)<>5 then raise exception 'Incorrect email history'; end if;
 end; $$;
 reset role;

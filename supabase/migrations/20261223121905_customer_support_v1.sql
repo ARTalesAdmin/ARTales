@@ -41,6 +41,8 @@ create table public.artales_customer_case_events (
  amount_minor integer check(amount_minor>0),
  currency text check(currency in ('CZK','EUR')),
  occurred_on date,
+ sender_alias text check(length(split_part(sender_alias,'@',1))<=64 and sender_alias ~ '^[a-z0-9_-]+([.][a-z0-9_-]+)*@artales[.]net$'),
+ check((kind='email')=(sender_alias is not null)),
  created_at timestamptz not null default clock_timestamp(),
  foreign key(case_id,user_id) references public.artales_customer_cases(id,user_id) on delete cascade,
  foreign key(message_id,user_id) references public.artales_inbox_messages(id,user_id) on delete cascade,
@@ -98,7 +100,7 @@ $fn$;
 
 create function public.artales_append_customer_case_event(
  p_actor uuid,p_request uuid,p_user uuid,p_case uuid,p_revision integer,p_kind text,p_note text,
- p_ref text,p_subject text,p_status text,p_amount integer,p_currency text,p_date date,p_attested boolean
+ p_ref text,p_subject text,p_status text,p_amount integer,p_currency text,p_date date,p_attested boolean,p_sender text default null
 ) returns uuid language plpgsql security invoker set search_path=pg_catalog as $fn$
 declare c public.artales_customer_cases%rowtype; e public.artales_customer_case_events%rowtype; message uuid; recipient_active boolean;
 begin
@@ -106,6 +108,7 @@ begin
  if p_request is null or p_note is null or length(btrim(p_note)) not between 1 and 6000
   or p_kind is null or p_kind not in ('status','note','email','bank','refund','inbox')
   or p_attested is not true then raise exception 'invalid_event'; end if;
+ if (p_kind='email') is distinct from (p_sender is not null) then raise exception 'invalid_sender'; end if;
  p_note:=btrim(p_note); p_ref:=nullif(btrim(p_ref),''); p_subject:=nullif(btrim(p_subject),'');
  perform pg_advisory_xact_lock(hashtextextended('artales-customer-case:'||p_user::text,0));
  select * into c from public.artales_customer_cases where id=p_case and user_id=p_user for update;
@@ -115,6 +118,7 @@ begin
   if e.case_id=p_case and e.user_id=p_user and e.actor_id=p_actor and e.kind=p_kind and e.note=p_note
    and e.external_ref is not distinct from p_ref and e.subject is not distinct from p_subject
    and e.new_status is not distinct from p_status and e.amount_minor is not distinct from p_amount
+   and e.sender_alias is not distinct from p_sender
    and e.currency is not distinct from p_currency and e.occurred_on is not distinct from p_date then return e.id; end if;
   raise exception 'request_conflict';
  end if;
@@ -138,18 +142,18 @@ begin
   insert into public.artales_inbox_messages(user_id,delivery_key,category,template_version,subject_cs,subject_en,body_cs,body_en)
   values(p_user,'customer-care:'||p_request::text,'support',1,p_subject,p_subject,p_note||E'\n\nID případu / Case ID: '||p_case::text,p_note||E'\n\nID případu / Case ID: '||p_case::text) returning id into message;
  end if;
- insert into public.artales_customer_case_events(id,case_id,user_id,actor_id,kind,note,external_ref,subject,message_id,new_status,amount_minor,currency,occurred_on)
- values(p_request,p_case,p_user,p_actor,p_kind,p_note,p_ref,p_subject,message,p_status,p_amount,p_currency,p_date);
+ insert into public.artales_customer_case_events(id,case_id,user_id,actor_id,kind,note,external_ref,subject,message_id,new_status,amount_minor,currency,occurred_on,sender_alias)
+ values(p_request,p_case,p_user,p_actor,p_kind,p_note,p_ref,p_subject,message,p_status,p_amount,p_currency,p_date,p_sender);
  update public.artales_customer_cases set revision=revision+1,updated_at=clock_timestamp(),status=coalesce(p_status,status) where id=p_case;
  return p_request;
 end;
 $fn$;
 
 revoke all on function public.artales_create_customer_case(uuid,uuid,uuid,uuid,text,text),
- public.artales_append_customer_case_event(uuid,uuid,uuid,uuid,integer,text,text,text,text,text,integer,text,date,boolean)
+ public.artales_append_customer_case_event(uuid,uuid,uuid,uuid,integer,text,text,text,text,text,integer,text,date,boolean,text)
  from public,anon,authenticated,service_role;
 grant execute on function public.artales_create_customer_case(uuid,uuid,uuid,uuid,text,text),
- public.artales_append_customer_case_event(uuid,uuid,uuid,uuid,integer,text,text,text,text,text,integer,text,date,boolean)
+ public.artales_append_customer_case_event(uuid,uuid,uuid,uuid,integer,text,text,text,text,text,integer,text,date,boolean,text)
  to service_role;
 END;
 $customer_support_atomic$;
