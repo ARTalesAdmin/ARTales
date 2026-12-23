@@ -1,0 +1,324 @@
+/* Customer care shares the member shell and its theme tokens. */
+.artales-care {
+  --care-line: var(--artales-internal-border);
+  --care-gold: var(--artales-internal-accent-strong);
+  --care-tint: var(--artales-internal-accent-soft);
+  --care-link: var(--artales-internal-link);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  overflow-wrap: anywhere;
+  width: 100%;
+  padding: clamp(14px, 4vw, 48px);
+}
+.artales-care *,
+.artales-care {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.artales-care [id] {
+  scroll-margin-top: 7rem;
+}
+.artales-care .artales-admin-dashboard__header {
+  margin: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--artales-internal-border-strong);
+}
+.artales-care .artales-admin-dashboard__header > div {
+  flex: 1 1 22rem;
+}
+.artales-care .care-kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font: 700 0.73rem var(--font-artales-sans);
+  letter-spacing: 0.15em;
+  color: var(--care-link);
+  text-transform: uppercase;
+}
+.artales-care .care-kicker::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  transform: rotate(45deg);
+  background: var(--care-gold);
+  box-shadow: 0 0 0 3px var(--care-tint);
+}
+.artales-care h1 {
+  font-size: clamp(2rem, 4vw, 3.35rem);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  margin: 0.55rem 0;
+}
+.artales-care h2 {
+  font:
+    normal 1.65rem/1.2 Georgia,
+    serif;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.85rem;
+}
+.artales-care h3 {
+  font-weight: 700;
+  margin: 1.2rem 0 0.6rem;
+}
+.artales-care p {
+  color: var(--artales-internal-text-muted);
+  margin: 0.35rem 0;
+  font-size: 0.94rem;
+}
+.artales-care a:not(.artales-button-secondary) {
+  color: var(--care-link);
+  text-underline-offset: 0.2em;
+}
+.artales-care a:hover {
+  text-decoration: underline;
+}
+.artales-care .artales-member-panel {
+  padding: clamp(16px, 2.4vw, 30px);
+  border-radius: 1.15rem;
+  margin: 0;
+}
+.artales-care .care-jumps,
+.artales-care .artales-admin-pagination {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.artales-care .artales-admin-pagination {
+  justify-content: space-between;
+  margin-top: 1rem;
+  font-size: 0.88rem;
+}
+.artales-care .care-jumps a,
+.artales-care .artales-admin-pagination a,
+.artales-care summary {
+  padding: 0.65rem 0.95rem;
+  border-radius: 1.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  background: var(--care-tint);
+  cursor: pointer;
+}
+.artales-care .care-jumps a:hover {
+  box-shadow: inset 0 0 0 1px var(--care-gold);
+}
+.artales-care .care-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  border-radius: 1rem;
+  padding: 0.2rem 0.65rem;
+  background: var(--care-tint);
+  color: var(--artales-internal-text);
+}
+.artales-care .care-state::before {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--care-gold);
+}
+.artales-care .care-state:is([data-state="closed"], [data-state="inactive"]) {
+  background: var(--artales-internal-surface-muted);
+}
+.artales-care .care-state:is([data-state="closed"], [data-state="inactive"])::before {
+  background: currentColor;
+}
+.artales-care .care-state[data-state="active"]::before {
+  background: #548961;
+}
+.artales-care .care-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1rem;
+  border-bottom: 1px solid var(--care-line);
+  padding-bottom: 1.2rem;
+  margin-bottom: 1rem;
+}
+.artales-care form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.artales-care .care-tools form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.8rem;
+  margin: 0;
+}
+.artales-care label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.artales-care .care-tools label {
+  flex: 1 1 11rem;
+}
+.artales-care label:has([name="q"]) {
+  flex: 3 1 18rem;
+}
+.artales-care label :is(input:not([type="checkbox"]), textarea, select) {
+  font: 400 1rem/1.45 var(--font-artales-sans);
+  width: 100%;
+  max-width: 100%;
+  border: 1px solid var(--artales-internal-form-border);
+  border-radius: 0.7rem;
+  padding: 0.65rem 0.8rem;
+  min-height: 46px;
+}
+.artales-care textarea {
+  resize: vertical;
+  min-height: 6rem;
+}
+.artales-care label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  line-height: 1.5;
+  font-weight: 400;
+  cursor: pointer;
+  padding: 0.75rem;
+  background: var(--care-tint);
+  border-radius: 0.65rem;
+}
+.artales-care form input[type="checkbox"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  flex: none;
+  padding: 0;
+  margin: 0.12rem 0;
+  accent-color: var(--care-gold);
+}
+.artales-care :is(.artales-button-primary, .artales-button-secondary) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  max-width: 100%;
+  min-height: 46px;
+  padding: 0.7rem 1.25rem;
+  border-radius: 2rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+}
+.artales-care :focus-visible {
+  outline: 2px solid var(--care-link);
+  outline-offset: 3px;
+}
+.artales-care .artales-admin-dashboard__columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1.25rem;
+}
+.artales-care .artales-admin-dashboard__columns > section:last-child {
+  grid-column: 1/-1;
+}
+.artales-care .artales-admin-metric-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+.artales-care .artales-admin-metric-list div {
+  display: grid;
+  gap: 0.3rem;
+  align-content: start;
+}
+.artales-care dt {
+  font-size: 0.84rem;
+}
+.artales-care .artales-admin-metric-list dd {
+  font-weight: 600;
+}
+.artales-care .artales-admin-table-wrap {
+  margin-top: 0.75rem;
+  border-radius: 0.8rem;
+  overflow: auto;
+}
+.artales-care .artales-admin-table td {
+  vertical-align: middle;
+  white-space: normal;
+  min-width: 7rem;
+  padding: 0.9rem;
+}
+.artales-care .artales-admin-table td:first-child {
+  min-width: 12rem;
+}
+.artales-care :is(li, details) {
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--care-line);
+}
+.artales-care article.artales-member-panel {
+  margin: 0.6rem 0;
+  padding: 0.6rem 1rem;
+  box-shadow: none;
+  border: 0;
+  border-left: 3px solid var(--care-gold) !important;
+  border-radius: 0;
+}
+.artales-care article h3 {
+  margin: 0;
+  color: var(--care-link);
+}
+.artales-care :is([role="alert"], [role="status"], .care-empty) {
+  padding: 1rem;
+  background: var(--care-tint);
+  border-radius: 0.65rem;
+}
+.artales-care [role="alert"] {
+  border-left: 4px solid #bc6446;
+}
+@media (max-width: 850px) {
+  .artales-care.care-directory :is(table, tbody, tr, td) {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .artales-care.care-directory thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .artales-care.care-directory tr {
+    padding: 0.85rem;
+    border-bottom: 1px solid var(--care-line);
+  }
+  .artales-care.care-directory td {
+    padding: 0.25rem 0;
+    border: 0;
+  }
+  .artales-care.care-directory td:not(:first-child) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .artales-care.care-directory td:not(:first-child)::before {
+    content: attr(data-label);
+    font-size: 0.78rem;
+    color: var(--artales-internal-text-muted);
+    margin-right: auto;
+  }
+}
+@media (max-width: 540px) {
+  .artales-care .care-tools label,
+  .artales-care .care-tools button {
+    flex-basis: 100%;
+  }
+  .artales-care button {
+    width: 100%;
+  }
+}
