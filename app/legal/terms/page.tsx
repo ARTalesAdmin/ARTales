@@ -1,78 +1,97 @@
 import Link from "next/link";
-import PublicHeader from "@/components/public/PublicHeader";
+import MerchantDetails from "@/components/public/MerchantDetails";
 import { getCookieLocale } from "@/lib/i18n/server";
+import { InfoPage, infoMetadata } from "../info";
 
 export const dynamic = "force-dynamic";
-
-export const metadata = {
-  title: "Terms of use · ARTales",
-};
+export const generateMetadata = () => infoMetadata("terms");
 
 export default async function TermsPage() {
   const locale = await getCookieLocale();
-  const isCs = locale === "cs";
-
   return (
-    <div className="artales-public-shell">
-      <PublicHeader active="legal" />
-
-      <main className="artales-public-main artales-legal-main">
-        <p className="artales-legal-back"><Link href="/legal">{isCs ? "← Zpět na informace" : "← Back to information"}</Link></p>
-
-        <article className="artales-legal-article">
-          <p className="artales-public-kicker">ARTales</p>
-          <h1>{isCs ? "Podmínky užití" : "Terms of use"}</h1>
-
-          {isCs ? (
-            <>
-              <p>Tyto podmínky jsou základním provozním minimem pro používání platformy ARTales.</p>
-              <h2>Používání platformy</h2>
-              <p>
-                Platformu používejte způsobem, který nepoškozuje její provoz, ostatní uživatele, autory ani dostupný obsah.
-                Není dovoleno obcházet přístupová omezení, zneužívat účty nebo automatizovaně stahovat obsah mimo běžné
-                čtenářské použití.
-              </p>
-              <h2>Obsah a dostupnost</h2>
-              <p>
-                ARTales může obsah upravovat, přesouvat, dočasně skrýt nebo stáhnout, zejména kvůli opravám, licenčním
-                otázkám, technickým problémům nebo edičnímu vývoji.
-              </p>
-              <h2>Čtenářské účty</h2>
-              <p>
-                U účtů a čtenářských oprávnění se mohou lišit dostupné funkce, délka přístupu a typ obsahu. Přístup k
-                vybranému obsahu není převoditelný na jiné osoby.
-              </p>
-              <h2>Bez záruky úplnosti</h2>
-              <p>
-                ARTales připravuje a zpřístupňuje obsah průběžně. Pokud narazíte na chybu, nejasné metadata nebo problém se zdrojem, napište nám na info@artales.net. Platforma neposkytuje právní, akademickou ani archivní garanci úplnosti.
-              </p>
-            </>
-          ) : (
-            <>
-              <p>These terms are a basic operational minimum for using the ARTales platform.</p>
-              <h2>Use of the platform</h2>
-              <p>
-                Use the platform in a way that does not harm its operation, other users, authors or available content. Do
-                not bypass access restrictions, misuse accounts or automatically download content beyond ordinary reader use.
-              </p>
-              <h2>Content and availability</h2>
-              <p>
-                ARTales may edit, move, temporarily hide or remove content, especially because of corrections, rights issues,
-                technical problems or editorial development.
-              </p>
-              <h2>Reader accounts</h2>
-              <p>
-                Account features and reader permissions may differ by access type, duration and content. Access to selected
-                content is not transferable to other people.
-              </p>
-              <h2>No completeness guarantee</h2>
-              <p>
-                ARTales prepares and publishes content continuously. If you notice an error, unclear metadata or a source issue, write to info@artales.net. The platform does not provide legal, academic or archival guarantees of completeness.
-              </p>
-            </>
-          )}
-        </article>
-      </main>
-    </div>
+    <InfoPage current="terms" locale={locale}>
+      {locale === "cs" ? (
+        <>
+          <p>
+            ARTales je online knihovna. Veřejnou nabídku si můžete prohlížet bez
+            účtu. Čtenářský účet slouží k ukládání vaší knihovny, nastavení
+            čtení a přístupových oprávnění.
+          </p>
+          <h2>Váš účet</h2>
+          <p>
+            Chraňte své přihlašovací údaje a používejte účet pro vlastní čtení.
+            Pokud máte podezření na zneužití účtu,{" "}
+            <Link href="/legal/contact">ozvěte se nám</Link>. O zpracování
+            osobních údajů se dočtete v části{" "}
+            <Link href="/legal/privacy">Ochrana soukromí</Link>.
+          </p>
+          <h2>Užívání knihovny</h2>
+          <p>
+            Respektujte autorská práva, přístupová oprávnění a ostatní čtenáře.
+            Není dovoleno zneužívat účty, narušovat bezpečnost služby ani
+            neoprávněně obcházet omezení přístupu. Tato pravidla neomezují
+            oprávněné užití volných děl ani zákonné výjimky z autorského práva.
+          </p>
+          <h2>Dostupnost a opravy</h2>
+          <p>
+            Edice průběžně doplňujeme a opravujeme. Technická údržba, zjištěná
+            chyba nebo oprávněný požadavek nositele práv mohou vést k dočasnému
+            omezení či stažení konkrétní edice. Pokud se změna dotkne vašeho
+            sjednaného přístupu, zůstávají zachována vaše smluvní a zákonná
+            práva.
+          </p>
+          <h2>Přístup a nákupy</h2>
+          <p>
+            Rozsah přístupu závisí na konkrétní edici a oprávnění vašeho účtu.
+            Informace o evidovaných platbách, dokladech a uplatnění vašich práv
+            najdete v části{" "}
+            <Link href="/legal/purchases">Platby a reklamace</Link>. Tyto obecné
+            podmínky samy o sobě nezakládají povinnost platit a nemění dříve
+            sjednané podmínky nákupu.
+          </p>
+        </>
+      ) : (
+        <>
+          <p>
+            ARTales is an online library. You can browse the public catalogue
+            without an account. A reader account helps you keep your library,
+            reading preferences and access rights together.
+          </p>
+          <h2>Your account</h2>
+          <p>
+            Keep your sign-in details secure and use your account for your own
+            reading. If you suspect someone has misused your account,{" "}
+            <Link href="/legal/contact">get in touch</Link>. Our{" "}
+            <Link href="/legal/privacy">Privacy notice</Link> explains how
+            personal data is handled.
+          </p>
+          <h2>Using the library</h2>
+          <p>
+            Respect copyright, access rights and other readers. Do not misuse
+            accounts, compromise the security of the service or unlawfully
+            bypass access controls. These rules do not restrict lawful use of
+            public-domain works or statutory copyright exceptions.
+          </p>
+          <h2>Availability and corrections</h2>
+          <p>
+            We continually improve and correct our editions. Maintenance, an
+            identified error or a valid rights-holder request may require
+            temporary restrictions or removal of a particular edition. If a
+            change affects your agreed access, your contractual and statutory
+            rights remain intact.
+          </p>
+          <h2>Access and purchases</h2>
+          <p>
+            Access depends on the edition and the permissions associated with
+            your account. See{" "}
+            <Link href="/legal/purchases">Payments and complaints</Link> for
+            information about recorded payments, receipts and exercising your
+            rights. These general terms do not themselves create a payment
+            obligation or change previously agreed purchase terms.
+          </p>
+        </>
+      )}
+      <MerchantDetails locale={locale} role="operator" />
+    </InfoPage>
   );
 }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireCompletedAccountProfile } from "@/lib/account";
 import { getPublicDictionary } from "@/lib/i18n/public";
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
@@ -50,6 +51,7 @@ export default async function AccountSettingsPage({ searchParams }: PageProps) {
         <h2>{cs?"Soukromí a komunikace":"Privacy and communication"}</h2>
         <p>{cs?"Vyberte, kde vás máme přednostně kontaktovat ohledně účtu a podpory.":"Choose where you prefer to be contacted about your account and support."}</p>
         <p className="artales-account-muted">{cs?"Nejde o marketingový souhlas. Potvrzení plateb a důležitá bezpečnostní oznámení mohou přijít e-mailem nezávisle na této volbě. Automatické zasílání dalších zpráv se zavádí postupně.":"This is not marketing consent. Payment confirmations and important security notices may arrive by email regardless of this choice. Automated delivery of other messages is being introduced gradually."}</p>
+        <p><Link href="/legal/privacy#analytics">{cs?"Ochrana soukromí a nastavení analytiky":"Privacy notice and analytics preferences"}</Link></p>
         {error==="contact"?<p role="alert">{cs?"Preferenci se nepodařilo uložit.":"Your preference could not be saved."}</p>:null}
         {success==="contact"&&contact.channel?<p role="status">{cs?"Preference byla uložena.":"Your preference was saved."}</p>:null}
         {contact.available?<form action={updateContactPreference}>
@@ -77,3 +79,4 @@ export default async function AccountSettingsPage({ searchParams }: PageProps) {
     </section>
   );
 }
+

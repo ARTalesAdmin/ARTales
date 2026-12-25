@@ -1,5 +1,6 @@
 import Link from "next/link";
 import ArtalesBrand from "@/components/brand/ArtalesBrand";
+import { getCookieLocale } from "@/lib/i18n/server";
 import { registerReader } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ function getErrorMessage(error?: string) {
 
 export default async function RegisterPage({ searchParams }: PageProps) {
   const { error, next } = await searchParams;
+  const cs = (await getCookieLocale()) === "cs";
   const errorMessage = getErrorMessage(error);
 
   return (
@@ -39,7 +41,9 @@ export default async function RegisterPage({ searchParams }: PageProps) {
           preferences are completed during onboarding after your first sign-in.
         </p>
 
-        {errorMessage ? <p className="artales-auth-alert">{errorMessage}</p> : null}
+        {errorMessage ? (
+          <p className="artales-auth-alert">{errorMessage}</p>
+        ) : null}
 
         <form action={registerReader} className="artales-auth-form">
           <input type="hidden" name="next" value={next ?? ""} />
@@ -47,7 +51,9 @@ export default async function RegisterPage({ searchParams }: PageProps) {
           <label>
             <span>E-mail</span>
             <input name="email" type="email" required autoComplete="email" />
-            <small>Use the e-mail address you want to use for ARTales login.</small>
+            <small>
+              Use the e-mail address you want to use for ARTales login.
+            </small>
           </label>
 
           <label>
@@ -62,6 +68,19 @@ export default async function RegisterPage({ searchParams }: PageProps) {
             <small>Use at least 8 characters.</small>
           </label>
 
+          <p className="artales-auth-note">
+            {cs
+              ? "Jak nakládáme s osobními údaji: "
+              : "How we handle personal data: "}
+            <Link href="/legal/privacy">
+              {cs ? "Ochrana soukromí" : "Privacy notice"}
+            </Link>
+            .{" "}
+            <Link href="/legal/terms">
+              {cs ? "Podmínky užívání" : "Terms of use"}
+            </Link>
+            .
+          </p>
           <button type="submit" className="artales-auth-submit">
             Create free account
           </button>
