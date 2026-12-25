@@ -1,3 +1,6 @@
+import QrIssuedDocumentLinks from "@/components/checkout/QrIssuedDocumentLinks";
+import {listOwnQrIssuedDocuments} from "@/lib/qrIssuedDocumentsServer";
+import type {QrDocumentKind} from "@/lib/qrIssuedDocuments";
 import Link from "next/link";
 import { purchaseContactHref } from "@/lib/purchaseContact";
 import { randomUUID } from "node:crypto";
@@ -105,8 +108,10 @@ function PaymentCard({
   payment,
   locale,
   dictionary,
+  documentKinds,
 }: {
   payment: ReaderManualQrPaymentItem;
+  documentKinds?: QrDocumentKind[];
   locale: string;
   dictionary: ReturnType<typeof getPublicDictionary>["account"]["credits"];
 }) {
@@ -153,6 +158,7 @@ function PaymentCard({
           {dictionary.openPaymentInstruction}
         </Link>
       ) : null}
+      <QrIssuedDocumentLinks orderId={payment.id} kinds={documentKinds} locale={locale}/>
       <a className="artales-button-secondary" href={purchaseContactHref(payment.id, locale)}>
         {locale === "cs" ? "Dotaz k objednávce nebo dokladu" : "Order or receipt enquiry"}
       </a>
@@ -255,9 +261,10 @@ function getCreditNotice(params: { error?: string; success?: string }, dictionar
 
 export default async function AccountCreditsPage({ searchParams }: PageProps) {
   const profile = await requireCompletedAccountProfile("/account/credits");
-  const [commerce, cookieLocale] = await Promise.all([
+  const [commerce, cookieLocale, documents] = await Promise.all([
     getReaderCommerceSummary(profile.id),
     getCookieLocale(),
+    listOwnQrIssuedDocuments(),
   ]);
   const locale = resolveProfileLocale(profile, cookieLocale);
   const dictionary = getPublicDictionary(locale).account.credits;
@@ -314,7 +321,7 @@ export default async function AccountCreditsPage({ searchParams }: PageProps) {
         {activePayments.length > 0 ? (
           <div className="artales-credit-payment-grid">
             {activePayments.map((payment) => (
-              <PaymentCard key={payment.id} payment={payment} locale={locale} dictionary={dictionary} />
+              <PaymentCard key={payment.id} payment={payment} locale={locale} dictionary={dictionary} documentKinds={documents?.[payment.id]} />
             ))}
           </div>
         ) : (
@@ -378,7 +385,7 @@ export default async function AccountCreditsPage({ searchParams }: PageProps) {
             <summary>{dictionary.showCancelled}</summary>
             <div className="artales-credit-payment-grid">
               {cancelledPayments.map((payment) => (
-                <PaymentCard key={payment.id} payment={payment} locale={locale} dictionary={dictionary} />
+                <PaymentCard key={payment.id} payment={payment} locale={locale} dictionary={dictionary} documentKinds={documents?.[payment.id]} />
               ))}
             </div>
           </details>

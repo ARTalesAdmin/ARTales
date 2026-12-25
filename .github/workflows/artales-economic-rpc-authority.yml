@@ -30,6 +30,11 @@ on:
       - 'lib/manualQrAdmin.ts'
       - 'lib/manualQrPayments.ts'
       - 'lib/qrContractCheckout*.ts'
+      - 'lib/qrIssuedDocuments*.ts'
+      - 'tests/qrIssuedDocuments.test.ts'
+      - 'app/api/payments/documents/**'
+      - 'components/checkout/QrIssuedDocumentLinks.tsx'
+      - 'app/member/layout.tsx'
       - 'components/checkout/SubmitOnceButton.tsx'
       - 'tests/qrContractCheckout.test.ts'
       - 'tests/qrContractCheckoutClosed.cjs'
@@ -172,7 +177,7 @@ jobs:
         run: npx eslint lib/readerCommerce.ts lib/walletEconomicContract.ts lib/walletEconomicServer.ts app/member/entitlements/actions.ts app/member/entitlements/page.tsx tests/walletEconomicContract.test.ts
       - name: Inbox and contact preference lint
         run: npx eslint app/account/inbox app/account/settings components/account/AccountNav.tsx components/account/InboxUnreadCount.tsx components/account/ContactPreferencePanel.tsx components/public/PublicHeader.tsx lib/inboxContract.ts lib/inboxServer.ts lib/contactPreference.ts lib/contactPreferenceServer.ts tests/inboxContract.test.ts tests/contactPreference.test.ts
-      - run: npx tsx --test tests/economicRequest.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts tests/inboxContract.test.ts tests/contactPreference.test.ts tests/customerMail.test.ts tests/purchaseContact.test.ts
+      - run: npx tsx --test tests/economicRequest.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts tests/inboxContract.test.ts tests/contactPreference.test.ts tests/customerMail.test.ts tests/purchaseContact.test.ts tests/qrIssuedDocuments.test.ts
       - name: Manual customer care lint
         run: npx eslint app/member/admin/customers lib/adminCustomerCare.ts components/member/MemberZoneNav.tsx lib/customerMail.ts tests/customerMail.test.ts lib/purchaseContact.ts tests/purchaseContact.test.ts app/legal/purchases/page.tsx app/legal/page.tsx
       - name: Check C2c caller bindings

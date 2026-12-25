@@ -1,3 +1,5 @@
+import {listOwnQrIssuedDocuments} from "@/lib/qrIssuedDocumentsServer";
+import QrIssuedDocumentLinks from "@/components/checkout/QrIssuedDocumentLinks";
 import Image from "next/image";
 import Link from "next/link";
 import { purchaseContactHref } from "@/lib/purchaseContact";
@@ -11,7 +13,7 @@ import {
   getManualQrPaymentConfig,
   MANUAL_QR_PURCHASES_OPEN,
 } from "@/lib/manualQrPayments";
-import { cancelManualQrOrderAction } from "./actions";
+import { cancelManualQrOrderAction, reportManualQrPaymentAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -125,9 +127,10 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
 
   if (!params.order) notFound();
 
-  const [order, config] = await Promise.all([
+  const [order, config, documents] = await Promise.all([
     getManualQrOrderSummary(profile.id, params.order),
     Promise.resolve(getManualQrPaymentConfig(locale)),
+    listOwnQrIssuedDocuments(),
   ]);
 
   if (!order) notFound();
@@ -139,6 +142,7 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
   const successNotice = params.success === "cancelled" ? t.cancelled : null;
   const errorNotice = params.error === "unknown_result"
     ? (locale === "cs" ? "Výsledek zrušení není ověřen. Zkontroluj stav objednávky, případně kontaktuj podporu." : "Cancellation outcome is unconfirmed. Check the order status or contact support.")
+    : params.error === "report_unconfirmed" ? (locale === "cs" ? "Oznámení platby se nepodařilo potvrdit. Zkontroluj stav nebo kontaktuj podporu." : "The payment report could not be confirmed. Check the status or contact support.")
     : params.error ? t.alreadyClosed : null;
 
   return (
@@ -206,10 +210,16 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
           <p className="artales-account-card__label">{t.manualCheck}</p>
           <h2>{t.whatNext}</h2>
           {order.kind === "support" ? <p>{t.supportNext}</p> : <p>{t.creditNext}</p>}
+          {!isClosed && order.userReportedPaidAt ? <p role="status">{locale === "cs" ? "Odeslání platby zaznamenáno. Čekáme na ruční ověření v bance." : "Payment reported. Awaiting manual bank verification."}</p> : null}
+          <QrIssuedDocumentLinks orderId={order.id} kinds={documents?.[order.id]} locale={locale}/>
         </section>
 
         <div className="artales-account-actions artales-qr-payment-actions">
-          {!isClosed ? (
+          {!isClosed && !order.userReportedPaidAt ? <form action={reportManualQrPaymentAction}>
+            <input type="hidden" name="order_id" value={order.id}/>
+            <button type="submit" className="artales-button">{locale === "cs" ? "Platbu jsem odeslal/a" : "I have sent the payment"}</button>
+          </form> : null}
+          {!isClosed && !order.userReportedPaidAt ? (
             <form action={cancelManualQrOrderAction}>
               <input type="hidden" name="order_id" value={order.id} />
               <button className="artales-button-secondary" type="submit">{t.cancelPayment}</button>
