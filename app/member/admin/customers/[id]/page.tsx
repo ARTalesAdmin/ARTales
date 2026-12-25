@@ -142,7 +142,7 @@ export default async function CustomerPage({
           </p>
         </div>
         <Link className="artales-button-secondary" href="/member/admin/customers/cases">
-          Nevyřešené případy
+          Případy zákazníků
         </Link>
       </div>
       {query.error ? (
