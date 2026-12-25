@@ -1,3 +1,5 @@
+import {listOwnQrIssuedDocuments} from "@/lib/qrIssuedDocumentsServer";
+import QrIssuedDocumentLinks from "@/components/checkout/QrIssuedDocumentLinks";
 import Image from "next/image";
 import Link from "next/link";
 import { purchaseContactHref } from "@/lib/purchaseContact";
@@ -40,7 +42,6 @@ const copy = {
     qrMissingText: "Pro dynamické QR je potřeba nastavit IBAN. Do té doby použij údaje výše ručně.",
     configMissing: "Chybí platební konfigurace. Pro produkci nastav alespoň ARTALES_QR_IBAN.",
     manualCheck: "Ruční kontrola",
-    paidReported: "Děkujeme. Pokud potřebuješ k platbě něco doplnit, napiš nám prosím podporu.",
     cancelled: "Platební pokyn byl zrušený. Pokud jsi už zaplatil/a, napiš nám prosím přes podporu.",
     alreadyClosed: "Tento platební pokyn už není aktivní.",
     sentPayment: "Potřebuji pomoc s platbou",
@@ -49,9 +50,9 @@ const copy = {
     backToCredit: "Zpět na dobití kreditu",
     whatNext: "Co se stane po platbě?",
     supportNext:
-      "Podporu po přijetí zaevidujeme jako příspěvek projektu ARTales. Nejde o nákup konkrétního titulu, ale o podporu ediční práce, čtečky a dalšího rozvoje.",
+      "Podporu po přijetí a ručním ověření platby v bance zaevidujeme jako příspěvek projektu ARTales. Nejde o nákup konkrétního titulu, ale o podporu ediční práce, čtečky a dalšího rozvoje.",
     creditNext:
-      "Kredit po připsání platby přiřadíme k tvému účtu. Zůstatek i historii najdeš v části Kredit.",
+      "Po přijetí a ručním ověření platby v bance připíšeme kredit na tvůj účet. Zůstatek i historii najdeš v části Kredit. Platbu nám nemusíš oznamovat.",
     library: "Moje knihovna",
     moreCredit: "Dobít další kredit",
     support: "Podpořit ARTales",
@@ -79,7 +80,6 @@ const copy = {
     qrMissingText: "Dynamic QR requires IBAN configuration. Until then, use the manual payment details above.",
     configMissing: "Payment configuration is missing. For production, set at least ARTALES_QR_IBAN.",
     manualCheck: "Manual check",
-    paidReported: "Thank you. If you need to add anything to the payment, please contact support.",
     cancelled: "This payment instruction has been cancelled. If you already paid, please contact support.",
     alreadyClosed: "This payment instruction is no longer active.",
     sentPayment: "I need help with this payment",
@@ -88,9 +88,9 @@ const copy = {
     backToCredit: "Back to credit top-up",
     whatNext: "What happens after payment?",
     supportNext:
-      "After the payment arrives, we record it as a contribution to ARTales. It is not a purchase of a specific title; it supports editorial work, the reader, and platform development.",
+      "Once we receive and manually verify your payment in the bank, we record it as a contribution to ARTales. It is not a purchase of a specific title; it supports editorial work, the reader, and platform development.",
     creditNext:
-      "After the payment arrives, we assign the credit to your account. You can find the balance and history in the Credit section.",
+      "Once we receive and manually verify your payment in the bank, we will credit your account. You can find your balance and history in the Credit section. You do not need to notify us about your payment.",
     library: "My library",
     moreCredit: "Top up more credit",
     support: "Support ARTales",
@@ -125,9 +125,10 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
 
   if (!params.order) notFound();
 
-  const [order, config] = await Promise.all([
+  const [order, config, documents] = await Promise.all([
     getManualQrOrderSummary(profile.id, params.order),
     Promise.resolve(getManualQrPaymentConfig(locale)),
+    listOwnQrIssuedDocuments(),
   ]);
 
   if (!order) notFound();
@@ -206,6 +207,7 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
           <p className="artales-account-card__label">{t.manualCheck}</p>
           <h2>{t.whatNext}</h2>
           {order.kind === "support" ? <p>{t.supportNext}</p> : <p>{t.creditNext}</p>}
+          <QrIssuedDocumentLinks orderId={order.id} kinds={documents?.[order.id]} locale={locale}/>
         </section>
 
         <div className="artales-account-actions artales-qr-payment-actions">

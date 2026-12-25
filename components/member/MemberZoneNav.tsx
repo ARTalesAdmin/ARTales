@@ -16,7 +16,7 @@ function isActivePath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");
 }
 
-export default function MemberZoneNav({ role, assignedOpenCount=0 }: { role: string | null; assignedOpenCount?:number }) {
+export default function MemberZoneNav({ role, assignedOpenCount=0, pendingQrCount }: { role: string | null; assignedOpenCount?:number; pendingQrCount?:number|null }) {
   const pathname = usePathname();
   const { member } = getInternalDictionary();
   const editor = role === "admin" || role === "editor";
@@ -95,6 +95,8 @@ export default function MemberZoneNav({ role, assignedOpenCount=0 }: { role: str
         ].filter(Boolean).join(" ")}
       >
         {item.label}
+        {item.href==="/member/admin/payments" && pendingQrCount!==undefined && (pendingQrCount===null || pendingQrCount>0)
+          ? <span className="artales-member-nav__task-badge" aria-label={pendingQrCount===null?"Počet nepotvrzených QR objednávek nedostupný":`${pendingQrCount} QR objednávek bez potvrzené platby`}>{pendingQrCount===null?"?":pendingQrCount}</span> : null}
         {item.href==="/member/editorial-pipeline"&&assignedOpenCount>0
           ?<span className="artales-member-nav__task-badge" aria-label={`${assignedOpenCount} přiřazených nedokončených úkolů`}>{assignedOpenCount}</span>:null}
       </Link>

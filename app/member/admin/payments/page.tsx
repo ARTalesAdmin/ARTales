@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { isInboxId } from "@/lib/inboxContract";
 import { requireAdmin } from "@/lib/guards";
-import { listManualQrAdminOrders } from "@/lib/manualQrAdmin";
+import { listManualQrAdminOrders, countPendingQrPayments } from "@/lib/manualQrAdmin";
 import { correctionReasons, type CorrectionReason } from "@/lib/manualQrEconomicContract";
 import {
   cancelManualQrPaymentAction,
@@ -24,9 +24,9 @@ function normalizePage(value: string | string[] | undefined) {
   return Number.isFinite(page) && page > 0 ? page : 1;
 }
 
-function normalizeStatus(value: string | string[] | undefined): "active" | "cancelled" | "all" {
+function normalizeStatus(value: string | string[] | undefined): "active" | "cancelled" | "all" | "pending" {
   const status = firstParam(value);
-  if (status === "cancelled" || status === "all") return status;
+  if (status === "cancelled" || status === "all" || status === "pending") return status;
   return "active";
 }
 
@@ -93,7 +93,7 @@ function getStatusLabel(status: string, paymentStatus: string, fulfillmentStatus
   return "Čeká na platbu";
 }
 
-function statusHref(status: "active" | "cancelled" | "all") {
+function statusHref(status: "active" | "cancelled" | "all" | "pending") {
   return `/member/admin/payments?status=${status}`;
 }
 
@@ -106,9 +106,8 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
   const pageSize = 25;
   const orderFilter = firstParam(resolvedSearchParams.order);
   const orderId = isInboxId(orderFilter) ? orderFilter : undefined;
-  const { orders, total, available } = await listManualQrAdminOrders({ page, pageSize, status, orderId });
+  const [{ orders, total, available }, pendingCount] = await Promise.all([listManualQrAdminOrders({ page, pageSize, status, orderId }),countPendingQrPayments()]);
   const totalPages = Math.max(Math.ceil(total / pageSize), 1);
-  const pendingCount = orders.filter((order) => order.paymentStatus !== "paid" && order.status !== "fulfilled" && order.status !== "cancelled" && order.status !== "refunded").length;
   const fulfillmentCount = orders.filter((order) => order.paymentStatus === "paid" && order.fulfillmentStatus !== "fulfilled" && order.status !== "fulfilled" && order.status !== "refunded").length;
 
   return (
@@ -118,7 +117,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
           <p className="artales-admin-dashboard__eyebrow">Admin · ruční QR platby</p>
           <h1>Platby a fulfillment</h1>
           <p>
-            Spáruj příchozí bankovní platbu podle VS, ověř skutečný identifikátor transakce, částku a měnu. Potvrzení i připsání proběhnou společně.
+            Spáruj příchozí bankovní platbu podle VS, ověř skutečný identifikátor transakce, částku a měnu. Potvrzení i připsání proběhnou společně. Nepotvrzená objednávka sama o sobě neznamená, že platba dorazila.
           </p>
         </div>
         <div className="artales-admin-dashboard__actions">
@@ -136,9 +135,9 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
       {!available ? <p role="alert" className="artales-member-notice artales-member-notice--error">Platební a korekční evidence není úplně dostupná nebo se mezitím změnila. Načti stránku znovu; operace jsou do ověření vypnuté.</p> : null}
       {available ? <section className="artales-admin-stat-grid" aria-label="Platební stav">
         <article className="artales-admin-stat-card">
-          <p>Čeká na platbu</p>
-          <strong>{pendingCount}</strong>
-          <span>na této stránce</span>
+          <p>Čeká na potvrzení platby</p>
+          <strong>{pendingCount ?? "—"}</strong>
+          <span>{pendingCount === null ? "počet nedostupný" : "všechny nepotvrzené QR objednávky"}</span>
         </article>
         <article className="artales-admin-stat-card">
           <p>Čeká fulfillment</p>
@@ -162,6 +161,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
           </div>
           <div className="artales-admin-payments-tabs" aria-label="Filtr plateb">
             {orderId ? <p>Vybraná objednávka: {orderId} · <Link href="/member/admin/payments?status=all">Zrušit filtr</Link></p> : null}
+            <Link className={status === "pending" ? "is-active" : ""} href={statusHref("pending")}>Nepotvrzené{pendingCount!==null ? ` (${pendingCount})` : ""}</Link>
             <Link className={status === "active" ? "is-active" : ""} href={statusHref("active")}>Aktivní</Link>
             <Link className={status === "cancelled" ? "is-active" : ""} href={statusHref("cancelled")}>Storna</Link>
             <Link className={status === "all" ? "is-active" : ""} href={statusHref("all")}>Vše</Link>
@@ -206,7 +206,6 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
                       <p className="artales-member-card-label">Párování</p>
                       <strong>VS {order.variableSymbol ?? "—"}</strong>
                       {order.paymentMessage ? <span>{order.paymentMessage}</span> : null}
-                      {order.userReportedPaidAt ? <span className="artales-admin-payment-card__flag">Uživatel označil jako zaplaceno</span> : null}
                     </div>
                     <div>
                       <p className="artales-member-card-label">Stav</p>

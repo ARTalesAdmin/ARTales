@@ -99,7 +99,7 @@ export type ManualQrAdminOrderList = {
 export async function listManualQrAdminOrders(options: {
   page?: number;
   pageSize?: number;
-  status?: "active" | "cancelled" | "all";
+  status?: "active" | "cancelled" | "all" | "pending";
   userId?: string;
   orderId?: string;
 } = {}): Promise<ManualQrAdminOrderList> {
@@ -119,6 +119,8 @@ export async function listManualQrAdminOrders(options: {
   if (options.orderId) query = query.eq("id", options.orderId);
   if (statusFilter === "active") {
     query = query.not("status", "in", "(cancelled,refunded)");
+  } else if (statusFilter === "pending") {
+    query = query.eq("status","pending_payment").eq("payment_status","pending");
   } else if (statusFilter === "cancelled") {
     query = query.in("status", ["cancelled", "refunded"]);
   }
@@ -290,3 +292,12 @@ export async function openManualQrCorrection(params:{orderId:string;adminUserId:
   }
 }
 
+
+// Exact count of pending instructions, not evidence that any bank payment arrived. Admin callers only.
+export async function countPendingQrPayments(): Promise<number | null> {
+  try {
+    const {count,error}=await createAdminClient().from("orders").select("id",{count:"exact",head:true})
+      .eq("provider","manual_qr").eq("status","pending_payment").eq("payment_status","pending");
+    return error ? null : count ?? null;
+  } catch {return null;}
+}
