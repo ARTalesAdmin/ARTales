@@ -99,7 +99,7 @@ export type ManualQrAdminOrderList = {
 export async function listManualQrAdminOrders(options: {
   page?: number;
   pageSize?: number;
-  status?: "active" | "cancelled" | "all" | "reported";
+  status?: "active" | "cancelled" | "all" | "pending";
   userId?: string;
   orderId?: string;
 } = {}): Promise<ManualQrAdminOrderList> {
@@ -119,14 +119,15 @@ export async function listManualQrAdminOrders(options: {
   if (options.orderId) query = query.eq("id", options.orderId);
   if (statusFilter === "active") {
     query = query.not("status", "in", "(cancelled,refunded)");
-  } else if (statusFilter === "reported") {
-    query = query.eq("status","pending_payment").eq("payment_status","pending").not("metadata->>user_reported_paid_at","is",null).neq("metadata->>user_reported_paid_at","");
+  } else if (statusFilter === "pending") {
+    query = query.eq("status","pending_payment").eq("payment_status","pending");
   } else if (statusFilter === "cancelled") {
     query = query.in("status", ["cancelled", "refunded"]);
   }
 
-  const ordered = statusFilter==="reported" ? query.order("metadata->>user_reported_paid_at",{ascending:true}) : query.order("created_at",{ascending:false});
-  const { data: orders, error, count } = await ordered.order("id").range(from, to);
+  const { data: orders, error, count } = await query
+    .order("created_at", { ascending: false }).order("id")
+    .range(from, to);
 
   if (error) {
     return { orders: [], total: 0, page, pageSize, available: false };
@@ -292,12 +293,11 @@ export async function openManualQrCorrection(params:{orderId:string;adminUserId:
 }
 
 
-// An operational signal, not bank evidence. Only called for an authorized admin.
-export async function countReportedPendingQrPayments(): Promise<number | null> {
+// Exact count of pending instructions, not evidence that any bank payment arrived. Admin callers only.
+export async function countPendingQrPayments(): Promise<number | null> {
   try {
     const {count,error}=await createAdminClient().from("orders").select("id",{count:"exact",head:true})
-      .eq("provider","manual_qr").eq("status","pending_payment").eq("payment_status","pending")
-      .not("metadata->>user_reported_paid_at","is",null).neq("metadata->>user_reported_paid_at","");
+      .eq("provider","manual_qr").eq("status","pending_payment").eq("payment_status","pending");
     return error ? null : count ?? null;
   } catch {return null;}
 }

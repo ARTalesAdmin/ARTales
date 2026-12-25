@@ -13,7 +13,7 @@ import {
   getManualQrPaymentConfig,
   MANUAL_QR_PURCHASES_OPEN,
 } from "@/lib/manualQrPayments";
-import { cancelManualQrOrderAction, reportManualQrPaymentAction } from "./actions";
+import { cancelManualQrOrderAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +42,6 @@ const copy = {
     qrMissingText: "Pro dynamické QR je potřeba nastavit IBAN. Do té doby použij údaje výše ručně.",
     configMissing: "Chybí platební konfigurace. Pro produkci nastav alespoň ARTALES_QR_IBAN.",
     manualCheck: "Ruční kontrola",
-    paidReported: "Děkujeme. Pokud potřebuješ k platbě něco doplnit, napiš nám prosím podporu.",
     cancelled: "Platební pokyn byl zrušený. Pokud jsi už zaplatil/a, napiš nám prosím přes podporu.",
     alreadyClosed: "Tento platební pokyn už není aktivní.",
     sentPayment: "Potřebuji pomoc s platbou",
@@ -51,9 +50,9 @@ const copy = {
     backToCredit: "Zpět na dobití kreditu",
     whatNext: "Co se stane po platbě?",
     supportNext:
-      "Podporu po přijetí zaevidujeme jako příspěvek projektu ARTales. Nejde o nákup konkrétního titulu, ale o podporu ediční práce, čtečky a dalšího rozvoje.",
+      "Podporu po přijetí a ručním ověření platby v bance zaevidujeme jako příspěvek projektu ARTales. Nejde o nákup konkrétního titulu, ale o podporu ediční práce, čtečky a dalšího rozvoje.",
     creditNext:
-      "Kredit po připsání platby přiřadíme k tvému účtu. Zůstatek i historii najdeš v části Kredit.",
+      "Po přijetí a ručním ověření platby v bance připíšeme kredit na tvůj účet. Zůstatek i historii najdeš v části Kredit. Platbu nám nemusíš oznamovat.",
     library: "Moje knihovna",
     moreCredit: "Dobít další kredit",
     support: "Podpořit ARTales",
@@ -81,7 +80,6 @@ const copy = {
     qrMissingText: "Dynamic QR requires IBAN configuration. Until then, use the manual payment details above.",
     configMissing: "Payment configuration is missing. For production, set at least ARTALES_QR_IBAN.",
     manualCheck: "Manual check",
-    paidReported: "Thank you. If you need to add anything to the payment, please contact support.",
     cancelled: "This payment instruction has been cancelled. If you already paid, please contact support.",
     alreadyClosed: "This payment instruction is no longer active.",
     sentPayment: "I need help with this payment",
@@ -90,9 +88,9 @@ const copy = {
     backToCredit: "Back to credit top-up",
     whatNext: "What happens after payment?",
     supportNext:
-      "After the payment arrives, we record it as a contribution to ARTales. It is not a purchase of a specific title; it supports editorial work, the reader, and platform development.",
+      "Once we receive and manually verify your payment in the bank, we record it as a contribution to ARTales. It is not a purchase of a specific title; it supports editorial work, the reader, and platform development.",
     creditNext:
-      "After the payment arrives, we assign the credit to your account. You can find the balance and history in the Credit section.",
+      "Once we receive and manually verify your payment in the bank, we will credit your account. You can find your balance and history in the Credit section. You do not need to notify us about your payment.",
     library: "My library",
     moreCredit: "Top up more credit",
     support: "Support ARTales",
@@ -142,7 +140,6 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
   const successNotice = params.success === "cancelled" ? t.cancelled : null;
   const errorNotice = params.error === "unknown_result"
     ? (locale === "cs" ? "Výsledek zrušení není ověřen. Zkontroluj stav objednávky, případně kontaktuj podporu." : "Cancellation outcome is unconfirmed. Check the order status or contact support.")
-    : params.error === "report_unconfirmed" ? (locale === "cs" ? "Oznámení platby se nepodařilo potvrdit. Zkontroluj stav nebo kontaktuj podporu." : "The payment report could not be confirmed. Check the status or contact support.")
     : params.error ? t.alreadyClosed : null;
 
   return (
@@ -210,16 +207,11 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
           <p className="artales-account-card__label">{t.manualCheck}</p>
           <h2>{t.whatNext}</h2>
           {order.kind === "support" ? <p>{t.supportNext}</p> : <p>{t.creditNext}</p>}
-          {!isClosed && order.userReportedPaidAt ? <p role="status">{locale === "cs" ? "Odeslání platby zaznamenáno. Čekáme na ruční ověření v bance." : "Payment reported. Awaiting manual bank verification."}</p> : null}
           <QrIssuedDocumentLinks orderId={order.id} kinds={documents?.[order.id]} locale={locale}/>
         </section>
 
         <div className="artales-account-actions artales-qr-payment-actions">
-          {!isClosed && !order.userReportedPaidAt ? <form action={reportManualQrPaymentAction}>
-            <input type="hidden" name="order_id" value={order.id}/>
-            <button type="submit" className="artales-button">{locale === "cs" ? "Platbu jsem odeslal/a" : "I have sent the payment"}</button>
-          </form> : null}
-          {!isClosed && !order.userReportedPaidAt ? (
+          {!isClosed ? (
             <form action={cancelManualQrOrderAction}>
               <input type="hidden" name="order_id" value={order.id} />
               <button className="artales-button-secondary" type="submit">{t.cancelPayment}</button>

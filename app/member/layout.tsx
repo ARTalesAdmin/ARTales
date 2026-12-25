@@ -3,7 +3,7 @@ import PublicHeader from "@/components/public/PublicHeader";
 import MemberZoneNav from "@/components/member/MemberZoneNav";
 import { requireMemberZoneAccess } from "@/lib/guards";
 import {createClient} from "@/lib/supabase/server";
-import { countReportedPendingQrPayments } from "@/lib/manualQrAdmin";
+import { countPendingQrPayments } from "@/lib/manualQrAdmin";
 import MemberHelpButton from "@/components/member/MemberHelpButton";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export default async function MemberLayout({
 }) {
   const profile = await requireMemberZoneAccess();
   const db=await createClient();
-  const reportedQrCount=profile.role==="admin" ? await countReportedPendingQrPayments() : undefined;
+  const pendingQrCount=profile.role==="admin" ? await countPendingQrPayments() : undefined;
   const count=(profile.role==="admin"||profile.role==="editor")
     ?await db.from("artales_editorial_tasks")
       .select("id",{head:true,count:"exact"}).eq("assigned_to",profile.id)
@@ -33,7 +33,7 @@ export default async function MemberLayout({
       <PublicHeader />
       <div className="artales-member-shell artales-member-shell--embedded">
         <div className="artales-member-layout">
-          <MemberZoneNav role={profile.role} assignedOpenCount={assignedOpenCount} reportedQrCount={reportedQrCount}/>
+          <MemberZoneNav role={profile.role} assignedOpenCount={assignedOpenCount} pendingQrCount={pendingQrCount}/>
           <div className="artales-member-content"><MemberHelpButton/>{children}</div>
         </div>
       </div>

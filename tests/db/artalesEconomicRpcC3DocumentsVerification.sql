@@ -69,13 +69,10 @@ begin
  select * into strict q from artales_legal_private.qr_reviews where request_key='c3-doc-retry';
  r:=public.artales_confirm_qr_contract_review(q.user_id,q.id,q.review_digest,q.offer,true,true); oid:=(r->>'order_id')::uuid;
  if r->>'code' is distinct from 'order_confirmed' then raise exception 'Confirm retry failed';end if;
- r:=public.artales_manual_qr_pending_action(oid,q.user_id,'user_report');
- if r->>'code' is distinct from 'payment_reported' then raise exception 'Payment report failed: %',r; end if;
- r:=public.artales_manual_qr_pending_action(oid,q.user_id,'user_report');
- if r->>'code' is distinct from 'payment_reported'
-  or public.artales_read_own_qr_issued_document(q.user_id,oid,'payment_receipt')->>'code' is distinct from 'document_unavailable'
-  or not exists(select 1 from public.orders where id=oid and payment_status='pending' and metadata ? 'user_reported_paid_at')
-  then raise exception 'User report treated as verified payment'; end if;
+ if public.artales_read_own_qr_issued_document(q.user_id,oid,'payment_receipt')->>'code' is distinct from 'document_unavailable'
+  or not exists(select 1 from public.orders where id=oid and status='pending_payment' and payment_status='pending' and not (metadata ? 'user_reported_paid_at'))
+  or exists(select 1 from public.reader_credit_ledger where metadata->>'order_id'=oid::text)
+  then raise exception 'New unreported order must await verified payment'; end if;
 end $$;
 reset role;
 create trigger ci_fail_issued_document before insert on artales_legal_private.qr_issued_documents for each row execute function public.ci_fail_issued_document();
@@ -109,4 +106,4 @@ begin
   then raise exception 'Payment retry or receipt duplicate';end if;
 end $$;
 reset role;
-select 'PASS: C3a.3 exact sealed contract, verified receipts, owner isolation, legacy denial, report-only, atomic rollback and retry';
+select 'PASS: C3a.3 exact sealed contract, verified receipts, owner isolation, legacy denial, no customer report required, atomic rollback and retry';

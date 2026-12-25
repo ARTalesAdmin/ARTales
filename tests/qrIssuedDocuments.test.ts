@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { parseQrDocumentIndex, parseQrIssuedDocument, isQrDocumentKind } from "../lib/qrIssuedDocuments";
 const orderId="c3100000-0000-4000-8000-000000000001";
@@ -19,4 +20,21 @@ test("reject malformed or duplicate index, never invent a document",()=>{
  assert.equal(parseQrDocumentIndex([{order_id:orderId,kind:"contract_confirmation"},{order_id:orderId,kind:"contract_confirmation"}]),null);
  assert.equal(parseQrDocumentIndex([{order_id:"wrong",kind:"payment_receipt"}]),null);
  assert.equal(parseQrDocumentIndex([{order_id:orderId,kind:"receipt"}]),null);
+});
+
+test("QR checkout needs no customer report; admin pending queue is based on order state only",()=>{
+ const page=readFileSync("app/checkout/qr/page.tsx","utf8");
+ const actions=readFileSync("app/checkout/qr/actions.ts","utf8");
+ assert.doesNotMatch(page+actions,/reportManualQrPayment|userReportedPaidAt|Platbu jsem odeslal|I have sent the payment/);
+ assert.match(page,/Platbu nám nemusíš oznamovat/);
+ assert.match(page,/You do not need to notify us about your payment/);
+ const source=readFileSync("lib/manualQrAdmin.ts","utf8");
+ const filter=source.split('statusFilter === "pending"')[1]?.split('} else if')[0];
+ const count=source.split('export async function countPendingQrPayments(')[1];
+ for (const part of [filter,count]) {
+  assert.ok(part);
+  assert.match(part,/\.eq\("status","pending_payment"\)\.eq\("payment_status","pending"\)/);
+  assert.doesNotMatch(part,/user_reported_paid_at/);
+ }
+ assert.match(count,/count:"exact",head:true/);
 });
