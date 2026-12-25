@@ -32,7 +32,7 @@ export default async function CheckoutReviewPage({searchParams}:Props) {
         <h1>{cs?"Rekapitulace nabídky":"Review your offer"}</h1>
         <p role="status">{stale
           ?(cs?"Nabídka vypršela nebo se změnily podmínky. Tuto nabídku již nelze potvrdit.":"The offer has expired or its terms changed. It cannot be confirmed.")
-          :(cs?"Stav nabídky se nepodařilo ověřit. Nevytvářej další objednávku, dokud neověříte výsledek.":"The review status could not be verified. Do not create another order until its outcome is known.")}</p>
+          :(cs?"Stav nabídky se nepodařilo ověřit. Nevytvářej další objednávku, dokud neověříš výsledek.":"The review status could not be verified. Do not create another order until its outcome is known.")}</p>
         <div className="artales-account-actions">
           {stale?<><Link className="artales-button-secondary" href="/checkout/credits">{cs?"Nový výběr kreditu":"Select credit again"}</Link>
             <Link className="artales-button-secondary" href="/checkout/support">{cs?"Nový výběr podpory":"Select support again"}</Link></>
@@ -47,14 +47,14 @@ export default async function CheckoutReviewPage({searchParams}:Props) {
   const cs=review.locale==="cs", offer=review.offer, merchant=review.merchant;
   const country=getManualQrCountries(review.locale).find(c=>c.code===offer.country)?.label??offer.country;
   const back=offer.kind==="credit_topup"?"/checkout/credits":"/checkout/support";
-  const unresolved=params.error==="unknown_result";
+  const unresolved=["unknown_result","reconciliation_required","historical_evidence_unavailable","request_conflict"].includes(params.error??"");
   const needsFresh=params.error==="stale_review";
   const canConfirm=!needsFresh; // Expiry is checked by the authoritative read and confirm RPCs.
   const notice=params.error==="invalid_confirmation"
     ?(cs?"Potvrď obchodní podmínky a použij závazné tlačítko objednávky.":"Accept the terms and use the binding order button.")
     :needsFresh?(cs?"Cena nebo nabídka se změnila. Je potřeba nový výběr.":"The price or offer changed. A new review is required.")
     :unresolved?(cs?"Výsledek posledního potvrzení není jistý. Opakování této rekapitulace použije stejnou identitu požadavku.":"The previous confirmation outcome is uncertain. Retrying this review uses the same request identity.")
-    :params.error?(cs?"Objednávku se nepodařilo potvrdit. Zkontroluj nabídku nebo nás kontaktujte.":"The order could not be confirmed. Review the offer or contact us."):null;
+    :params.error?(cs?"Objednávku se nepodařilo potvrdit. Zkontroluj nabídku nebo nás kontaktuj.":"The order could not be confirmed. Review the offer or contact us."):null;
   const amount=new Intl.NumberFormat(cs?"cs-CZ":"en-GB",{style:"currency",currency:offer.currency}).format(offer.amount_cents/100);
   return <div className="artales-public-shell">
     <PublicHeader />

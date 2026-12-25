@@ -39,7 +39,7 @@ export async function prepareQrContractReview(params: {
     const {data,error}=await createAdminClient().rpc("artales_prepare_qr_contract_review",{
       p_user_id:actor.id,p_request_key:requestKey,p_locale:locale,p_offer:resolved.offer,
     });
-    return error?{ok:false,reason:"unknown_result"}:parseQrReviewOutcome(data,{offer:resolved.offer,locale});
+    return error?{ok:false,reason:"unknown_result"}:parseQrReviewOutcome(data,{offer:resolved.offer,locale,requestKey});
   } catch {
     return {ok:false,reason:"unknown_result"};
   }

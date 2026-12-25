@@ -51,6 +51,10 @@ on:
       - '.github/workflows/artales-economic-rpc-authority.yml'
 permissions:
   contents: read
+# Disposable validation: opt out of CLI analytics and version-notifier network requests.
+env:
+  SUPABASE_TELEMETRY_DISABLED: '1'
+  SUPABASE_NO_UPDATE_NOTIFIER: '1'
 jobs:
   economic-rpc-postgres:
     runs-on: ubuntu-latest

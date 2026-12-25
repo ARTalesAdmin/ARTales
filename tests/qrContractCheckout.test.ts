@@ -6,6 +6,7 @@ import { parseQrContractOffer, sameQrContractOffer, parseQrContractReview, parse
   parseQrConfirmationOutcome, parseQrConfirmationFields, readQrSelectionField, type QrContractOffer } from "../lib/qrContractCheckout";
 
 const reviewId="22222222-2222-4222-8222-222222222222",orderId="33333333-3333-4333-8333-333333333333";
+const requestKey="request-key-123";
 const evidenceId="44444444-4444-4444-8444-444444444444",digest="a".repeat(64),at="2026-12-10T12:00:00.123456+00:00";
 const offer:QrContractOffer={kind:"credit_topup",package_code:"credit_5",country:"CZ",rail:"cz_domestic_qr",currency:"CZK",
  amount_cents:12500,base_eur_cents:500,credit_amount:5,title:"Dobití ARTales · 5 AT"};
@@ -38,18 +39,20 @@ test("exact document bytes, seller, locale, explicit action, no implied waiver",
 });
 test("prepare matches canonical offer, read matches review, confirmed recovery bound to ID",()=>{
  const raw={ok:true,code:"review_prepared",review};
- assert.ok(parseQrReviewOutcome(raw,{offer,locale:"cs"}).ok);
- assert.deepEqual(parseQrReviewOutcome(raw,{offer:{...offer,amount_cents:12600},locale:"cs"}),{ok:false,reason:"unknown_result"});
+ assert.ok(parseQrReviewOutcome(raw,{offer,locale:"cs",requestKey}).ok);
+ assert.deepEqual(parseQrReviewOutcome(raw,{offer:{...offer,amount_cents:12600},locale:"cs",requestKey}),{ok:false,reason:"unknown_result"});
  assert.deepEqual(parseQrReviewOutcome(raw,{reviewId:orderId}),{ok:false,reason:"unknown_result"});
  assert.ok(parseQrReviewOutcome(raw,{reviewId}).ok);
- assert.deepEqual(parseQrReviewOutcome({ok:false,code:"documents_unavailable"},{offer,locale:"cs"}),{ok:false,reason:"documents_unavailable"});
- assert.deepEqual(parseQrReviewOutcome({ok:false,code:"already_confirmed",order_id:orderId},{offer,locale:"cs"}),{ok:false,reason:"unknown_result"});
- const confirmed={ok:true,code:"order_confirmed",review_id:reviewId,review_digest:digest,order_id:orderId,evidence_id:evidenceId,confirmed_at:at,offer,locale:"cs"};
+ assert.deepEqual(parseQrReviewOutcome({ok:false,code:"documents_unavailable"},{offer,locale:"cs",requestKey}),{ok:false,reason:"documents_unavailable"});
+ assert.deepEqual(parseQrReviewOutcome({ok:false,code:"already_confirmed",order_id:orderId},{offer,locale:"cs",requestKey}),{ok:false,reason:"unknown_result"});
+ const confirmed={ok:true,code:"order_confirmed",review_id:reviewId,review_digest:digest,order_id:orderId,evidence_id:evidenceId,confirmed_at:at,offer,locale:"cs",request_key:requestKey};
  assert.deepEqual(parseQrReviewOutcome(confirmed,{reviewId}),{ok:true,stage:"confirmed",orderId,reviewId,reviewDigest:digest});
  assert.equal(parseQrReviewOutcome(confirmed,{reviewId:orderId}).ok,false);
  assert.deepEqual(parseQrConfirmationOutcome(confirmed,{reviewId,reviewDigest:digest}),{ok:true,stage:"confirmed",orderId,reviewId,reviewDigest:digest});
- assert.ok(parseQrReviewOutcome(confirmed,{offer,locale:"cs"}).ok);
- assert.equal(parseQrReviewOutcome({...confirmed,offer:{...offer,amount_cents:1}},{offer,locale:"cs"}).ok,false);
+ assert.ok(parseQrReviewOutcome(confirmed,{offer,locale:"cs",requestKey}).ok);
+ assert.ok(parseQrReviewOutcome(confirmed,{offer:{...offer,amount_cents:12600},locale:"en",requestKey}).ok);
+ assert.equal(parseQrReviewOutcome({...confirmed,request_key:"different-key"},{offer,locale:"cs",requestKey}).ok,false);
+ assert.equal(parseQrReviewOutcome({...confirmed,offer:{...offer,package_code:"credit_10"}},{offer,locale:"cs",requestKey}).ok,false);
  assert.equal(parseQrConfirmationOutcome(confirmed,{reviewId:orderId,reviewDigest:digest}).ok,false);
  assert.equal(parseQrConfirmationOutcome(confirmed,{reviewId,reviewDigest:"b".repeat(64)}).ok,false);
  assert.equal(parseQrConfirmationOutcome({...confirmed,evidence_id:null}).ok,false);

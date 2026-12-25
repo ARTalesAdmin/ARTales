@@ -103,7 +103,7 @@ export function parseQrContractReview(raw: unknown): QrContractReview | null {
 function failure(raw: Record<string,unknown> | null): QrCheckoutFailure {
   return {ok:false,reason:raw?.ok===false && typeof raw.code==="string" && denials.has(raw.code)?raw.code:"unknown_result"};
 }
-export function parseQrReviewOutcome(raw: unknown, expected: { offer: QrContractOffer; locale: QrContractLocale } | { reviewId: string }): QrReviewOutcome {
+export function parseQrReviewOutcome(raw: unknown, expected: { offer: QrContractOffer; locale: QrContractLocale; requestKey: string } | { reviewId: string }): QrReviewOutcome {
   const r=object(raw);
   if (r?.ok===true && r.code==="review_prepared") {
     const review=parseQrContractReview(r.review);
@@ -118,7 +118,10 @@ export function parseQrReviewOutcome(raw: unknown, expected: { offer: QrContract
     if (!confirmed.ok) return confirmed;
     if ("reviewId" in expected) return confirmed;
     const offer=parseQrContractOffer(r.offer);
-    if (offer && r.locale===expected.locale && sameQrContractOffer(offer,expected.offer)) return confirmed;
+    // A confirmed retry may see a changed FX rate, pricebook title, or profile locale.
+    // Recover only the same DB-bound request and selection; never create a fresh order.
+    if (offer && (r.locale==="cs" || r.locale==="en") && r.request_key===expected.requestKey &&
+        offer.kind===expected.offer.kind && offer.package_code===expected.offer.package_code && offer.country===expected.offer.country) return confirmed;
   }
   return failure(r);
 }
