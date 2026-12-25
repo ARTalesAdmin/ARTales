@@ -1,0 +1,223 @@
+/* Scoped to /legal; the shared public shell, themes and other pages are unchanged. */
+.artales-info-main {
+  max-width: 1120px;
+}
+.artales-info-heading {
+  border-bottom: 1px solid var(--artales-border);
+  margin-bottom: clamp(24px, 4vw, 40px);
+  padding-bottom: clamp(22px, 4vw, 32px);
+  max-width: 100%;
+}
+.artales-info-heading h1 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(2.4rem, 5.3vw, 4.2rem);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.08;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+.artales-info-heading p {
+  color: var(--artales-muted);
+  font-size: clamp(1.05rem, 2vw, 1.2rem);
+  line-height: 1.6;
+  margin: 0;
+  max-width: 65ch;
+}
+.artales-info-back {
+  color: var(--artales-muted);
+  display: inline-block;
+  font-size: 0.88rem;
+  font-weight: 700;
+  margin-bottom: 16px;
+  text-decoration: none;
+}
+.artales-info-layout {
+  align-items: start;
+  display: grid;
+  gap: clamp(20px, 4vw, 42px);
+  grid-template-columns: minmax(185px, 0.7fr) minmax(0, 3fr);
+}
+.artales-info-nav {
+  border: 1px solid var(--artales-border);
+  border-radius: 18px;
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  background: var(--artales-surface, var(--artales-color-background-surface));
+}
+.artales-info-nav a {
+  border-radius: 10px;
+  color: var(--artales-ink);
+  padding: 10px 12px;
+  text-decoration: none;
+  font-size: 0.94rem;
+}
+.artales-info-nav a[aria-current="page"] {
+  background: rgba(217, 183, 110, 0.18);
+  box-shadow: inset 3px 0 var(--artales-gold);
+  font-weight: 700;
+}
+.artales-info-nav a:hover,
+.artales-info-back:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.artales-info-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.artales-info-card,
+.artales-info-article {
+  border: 1px solid var(--artales-border);
+  border-radius: 22px;
+  background: var(--artales-surface, var(--artales-color-background-surface));
+  color: var(--artales-ink);
+}
+.artales-info-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: clamp(20px, 3vw, 28px);
+  text-decoration: none;
+}
+.artales-info-card:first-child {
+  grid-column: 1 / -1;
+  background:
+    linear-gradient(120deg, rgba(217, 183, 110, 0.16), transparent 70%),
+    var(--artales-surface, var(--artales-color-background-surface));
+}
+.artales-info-card:hover {
+  border-color: var(--artales-gold);
+}
+.artales-info-card h2,
+.artales-info-article h2 {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.24;
+  font-size: clamp(1.35rem, 2.8vw, 1.85rem);
+  margin: 0;
+}
+.artales-info-card p {
+  color: var(--artales-muted);
+  margin: 0;
+  max-width: 62ch;
+}
+.artales-info-arrow {
+  color: var(--artales-ink);
+  font-size: 1.35rem;
+  margin-top: auto;
+}
+.artales-info-article {
+  padding: clamp(20px, 4vw, 40px);
+  min-width: 0;
+  font-size: 1rem;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.artales-info-article > * {
+  max-width: 70ch;
+}
+.artales-info-article h2 {
+  margin: 1.55em 0 0.45em;
+}
+.artales-info-article h2:first-child {
+  margin-top: 0;
+}
+.artales-info-article p {
+  margin: 0 0 1em;
+}
+.artales-info-article > :last-child {
+  margin-bottom: 0;
+}
+.artales-info-article ul {
+  list-style: disc;
+  padding-inline-start: 1.3em;
+  margin: 0 0 1em;
+}
+.artales-info-article li + li {
+  margin-top: 0.55em;
+}
+.artales-info-article a {
+  color: var(--artales-link, var(--artales-ink));
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.artales-info-article a.artales-button-secondary {
+  text-decoration: none;
+}
+.artales-info-note {
+  background: rgba(217, 183, 110, 0.1);
+  border: 1px solid var(--artales-border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin: 18px 0;
+}
+.artales-info-note p:last-child {
+  margin-bottom: 0;
+}
+.artales-info-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.artales-info-action {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--artales-border);
+  border-radius: 999px;
+  min-height: 44px;
+  color: var(--artales-ink);
+  background: var(--artales-surface, var(--artales-color-background-surface));
+  padding: 8px 18px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+.artales-info-action:hover {
+  border-color: var(--artales-gold);
+}
+.artales-info-main :is(a, button):focus-visible {
+  outline: 2px solid var(--artales-gold);
+  outline-offset: 3px;
+}
+@media (max-width: 720px) {
+  .artales-info-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .artales-info-nav {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .artales-info-nav a {
+    flex: 1 1 135px;
+    text-align: center;
+  }
+  .artales-info-heading {
+    margin-bottom: 20px;
+  }
+}
+@media (max-width: 480px) {
+  .artales-info-main {
+    padding-inline: 16px;
+  }
+  .artales-info-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .artales-info-nav a {
+    font-size: 0.87rem;
+  }
+}
+
+.artales-info-note h2 {
+  font-size: 1.28rem;
+  margin: 0 0 0.45em;
+}
+.artales-info-article > .artales-info-note:first-child {
+  margin-top: 0;
+}

@@ -2,15 +2,29 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { classifyPageView } from "@/lib/analytics";
+import { hasAnalyticsConsent } from "@/lib/analyticsConsent";
 
 export async function POST(request: Request) {
+  if (!hasAnalyticsConsent(request.headers.get("cookie") ?? "")) {
+    return NextResponse.json({ ok: true });
+  }
   try {
     const body = await request.json().catch(() => ({}));
-    const path = String(body.path ?? "").slice(0, 500);
-    const sessionId = body.sessionId ? String(body.sessionId).slice(0, 120) : null;
-    const referrer = body.referrer ? String(body.referrer).slice(0, 500) : null;
+    const path = String(body.path ?? "")
+      .split(/[?#]/)[0]
+      .slice(0, 500);
+    const sessionId = body.sessionId
+      ? String(body.sessionId).slice(0, 120)
+      : null;
+    const referrer = body.referrer
+      ? new URL(String(body.referrer)).origin.slice(0, 500)
+      : null;
 
-    if (!path || path.startsWith("/api/")) {
+    if (
+      !path.startsWith("/") ||
+      path.startsWith("//") ||
+      path.startsWith("/api/")
+    ) {
       return NextResponse.json({ ok: true });
     }
 
