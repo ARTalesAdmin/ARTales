@@ -35,6 +35,8 @@ export type ReaderManualQrPaymentItem = {
 
 export type ReaderCommerceSummary = {
   creditBalance: number;
+  creditTotal: number;
+  creditHeld: number;
   creditLedger: ReaderCreditLedgerItem[];
   payments: ReaderManualQrPaymentItem[];
   patronageTotalAt: number;
@@ -146,7 +148,7 @@ export async function getReaderCommerceSummary(userId: string): Promise<ReaderCo
     orderId: getOrderIdFromMetadata(row.metadata),
   }));
 
-  const { creditBalance, patronageTotalAt } = totals;
+  const { creditBalance, creditTotal, creditHeld, patronageTotalAt } = totals;
 
   const payments = orderRows.map((order) => {
     const orderMetadata = asMetadata(order.metadata);
@@ -180,5 +182,5 @@ export async function getReaderCommerceSummary(userId: string): Promise<ReaderCo
     };
   });
 
-  return { creditBalance, creditLedger, payments, patronageTotalAt };
+  return { creditBalance, creditTotal, creditHeld, creditLedger, payments, patronageTotalAt };
 }

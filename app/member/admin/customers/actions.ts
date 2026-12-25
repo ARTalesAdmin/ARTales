@@ -84,6 +84,7 @@ export async function appendCaseEventAction(form: FormData): Promise<void> {
       "stale_case",
       "case_closed",
       "economic_review_pending",
+      "withdrawal_hold_pending",
       "recipient_unavailable",
       "request_conflict",
       "external_evidence_required",

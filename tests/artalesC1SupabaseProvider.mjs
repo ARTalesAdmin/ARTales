@@ -522,5 +522,57 @@ try {
  assert.equal(c3Snapshot(),withdrawalPrior,"C3b intake changed economic state");
  console.log("PASS: atomic C3b notice intake, exact ledger, PostgREST replay, browser denial, case linkage and no economic mutation");
 
+
+ // C3c: exact migration and late collision rollback, no inferred historical hold.
+ const economicName="20261225193509_artales_withdrawal_economic_settlement_v1.sql",economicVersion=economicName.slice(0,14);
+ const economicBody=readFileSync(join(sourceDir,economicName),"utf8"),economicPrior=c3Snapshot();
+ copyFileSync(join(sourceDir,economicName),join(stageDir,economicName));
+ query("create function public.artales_read_withdrawal_economics(uuid,uuid) returns jsonb language sql as 'select null::jsonb'");
+ assert.throws(()=>cli(rejectArgs),/artales_read_withdrawal_economics/);
+ assert.equal(query("select to_regclass('artales_legal_private.withdrawal_holds') is null and not exists(select 1 from supabase_migrations.schema_migrations where version='"+economicVersion+"')"),"t");
+ assert.equal(c3Snapshot(),economicPrior);
+ query("drop function public.artales_read_withdrawal_economics(uuid,uuid)");
+ cli(pushArgs);
+ const economicRow=JSON.parse(query("select json_build_object('statementCount',cardinality(statements),'ledgerSha256',encode(sha256(convert_to(to_json(statements)::text,'UTF8')),'hex'),'statements',to_json(statements)) from supabase_migrations.schema_migrations where version='"+economicVersion+"'"));
+ assert.equal(economicRow.statementCount,1);
+ assertLedgerSourceMatch(economicRow,economicBody);
+ assert.equal(c3Snapshot(),economicPrior,"C3c migration changed existing economic state");
+ psql(["-f","tests/db/artalesEconomicRpcC3WithdrawalEconomicsVerification.sql"]);
+ query("notify pgrst, 'reload schema'");
+ const economicCase=query("select case_id from artales_legal_private.withdrawal_case_links where notice_id='c3600000-0000-4000-8000-000000000003'");
+ const economicArgs=[actor,economicCase];
+ let economic;
+ for(let i=0;i<10;i++){
+  economic=await rpc("artales_read_withdrawal_economics",economicArgs);
+  if(economic.status<300||economic.body.code!=="PGRST202")break;
+  await new Promise(r=>setTimeout(r,500));
+ }
+ assert.equal(economic.status,200,JSON.stringify(economic.body));
+ assert.equal(economic.body.code,"registered");
+ assert.equal(economic.body.resolution,"reverse");
+ assert.ok((await rpc("artales_read_withdrawal_economics",economicArgs,status.ANON_KEY)).status>=400);
+ assert.ok((await own(first,"rpc/artales_read_withdrawal_economics","POST",{p_actor:actor,p_case:economicCase})).status>=400);
+
+ // Actual separate transactions contend for the same wallet lock. Either
+ // receipt first (5 held, debit denied) or debit first (4 held, debit once).
+ const raceUser="c3600000-0000-4000-8000-000000000012";
+ const raceOrder=query("select id from public.orders where user_id='"+raceUser+"' and metadata->>'idempotency_key'='c3c-race'");
+ const raceNotice="c3600000-0000-4000-8000-000000000014";
+ const [raceReceipt,raceSpend]=await Promise.all([
+  rpc("artales_receive_withdrawal",[raceNotice,raceUser,"Synthetic",raceOrder,"reader@example.test","en"]),
+  rpc("artales_gift_reader_credit",[raceUser,1,"c3600000-0000-4000-8000-000000000015"])
+ ]);
+ assert.equal(raceReceipt.status,200,JSON.stringify(raceReceipt.body));
+ assert.equal(raceSpend.status,200,JSON.stringify(raceSpend.body));
+ assert.ok(["credit_gifted","not_enough_credit"].includes(raceSpend.body.code));
+ const expectedHold=raceSpend.body.code==="credit_gifted"?4:5;
+ const raceWallet=JSON.parse(query("select public.artales_read_wallet_totals('"+raceUser+"')"));
+ assert.equal(raceWallet.at_credit_held,expectedHold);
+ assert.equal(raceWallet.at_credit_total,expectedHold);
+ assert.equal(raceWallet.at_credit_balance,0);
+ assert.equal(query("select count(*) from artales_legal_private.withdrawal_holds where order_id='"+raceOrder+"'"),"1");
+ console.log("PASS: atomic C3c settlement, exact provider ledger, isolated reservation and revocations, browser denial, and wallet contention");
+
+
 }finally{rmSync(root,{recursive:true,force:true});}
 

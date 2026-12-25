@@ -4,11 +4,13 @@ import { readFileSync } from "node:fs";
 import { parseWalletTotals, readGrantOutcome } from "../lib/walletEconomicContract";
 const valid = {ok:true,at_credit_balance:"1101",member_unlock_balance:"1102",gifted_at:"3",patronage_total_at:"204",membership:null};
 test("wallet reads require complete exact safe aggregates", () => {
-  assert.deepEqual(parseWalletTotals(valid), {creditBalance:1101,memberUnlockBalance:1102,giftedAt:3,patronageTotalAt:204,membership:null});
+  assert.deepEqual(parseWalletTotals(valid), {creditBalance:1101,creditTotal:1101,creditHeld:0,memberUnlockBalance:1102,giftedAt:3,patronageTotalAt:204,membership:null});
   for (const bad of [null, {}, {...valid,ok:false}, {...valid,at_credit_balance:0}, {...valid,at_credit_balance:"-1"},
     {...valid,member_unlock_balance:"9007199254740992"}, {...valid,gifted_at:null}, {...valid,membership:undefined}]) {
     assert.throws(() => parseWalletTotals(bad));
   }
+  assert.equal(parseWalletTotals({...valid,at_credit_total:"1110",at_credit_held:"9"}).creditHeld,9);
+  for(const broken of [{...valid,at_credit_total:"1110"},{...valid,at_credit_total:"1110",at_credit_held:"8"}]) assert.throws(()=>parseWalletTotals(broken));
   const m = {starts_at:"2026-12-08T00:00:00Z",expires_at:null,metadata:{plan:"basic"}};
   assert.deepEqual(parseWalletTotals({...valid,membership:m}).membership,m);
 });
