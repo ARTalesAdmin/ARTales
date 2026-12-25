@@ -46,9 +46,11 @@ query("revoke insert,update on public.profiles from public,anon,authenticated; g
 assert.equal(query("select not has_table_privilege('anon','public.profiles','INSERT') and not has_table_privilege('anon','public.profiles','UPDATE') and not has_table_privilege('authenticated','public.profiles','INSERT') and not has_table_privilege('authenticated','public.profiles','UPDATE') and has_column_privilege('authenticated','public.profiles','display_name','UPDATE') and has_table_privilege('service_role','public.profiles','UPDATE')"),"t");
 psql(["-1","-f","supabase/migrations/20261126125926_artales_economic_rpc_authority_v1.sql"]);
 psql(["-1","-f","supabase/migrations/20261126131030_artales_economic_rpc_integrity_v1.sql"]);
-const orderFixture=readFileSync("tests/db/artalesEconomicRpcC1aFixture.sql","utf8").split("-- 1 topup;")[0];
+const orderFixture=readFileSync("tests/db/artalesEconomicRpcC1aFixture.sql","utf8").split("-- 1 topup;")[0]
+ .replace("user_id uuid references public.profiles(id)","user_id uuid references public.profiles(id) on delete set null");
 psql(["-f","-"],{input:orderFixture});
-psql(["-f","tests/db/artalesEconomicRpcC1aCheckoutFixture.sql"]);
+psql(["-f","-"],{input:readFileSync("tests/db/artalesEconomicRpcC1aCheckoutFixture.sql","utf8")
+ .replace("user_id uuid references public.profiles(id)","user_id uuid references public.profiles(id) on delete set null")});
 psql(["-f","tests/db/artalesEconomicRpcC1CanonicalFixture.sql"]);
 const root=mkdtempSync(join(tmpdir(),"artales-c1-provider-"));
 try {
@@ -413,5 +415,57 @@ try {
  assert.equal(query("select revision from public.artales_customer_cases where id='"+careId+"'"),"1");
  assert.equal(inboxSnapshot(),careBefore,"Inbox delivery changed profile or economic records");
  console.log("PASS: exact manual customer care migration, real Auth scope, idempotent delivery and manual evidence; no economic effects");
+ // C3 is additive and closed: exact canonical migration on this disposable
+ // non-superuser provider. No real merchant documents, orders or credentials.
+ const c3Name="20261225170506_artales_qr_contract_evidence_v1.sql";
+ const c3Version=c3Name.slice(0,14),c3Body=readFileSync(join(sourceDir,c3Name),"utf8");
+ const c3Prior=JSON.stringify([snapshot(),inboxSnapshot(),query("select md5(coalesce(jsonb_agg(to_jsonb(p) order by id)::text,'[]')) from public.purchase_intents p")]);
+ const c3Snapshot=()=>JSON.stringify([snapshot(),inboxSnapshot(),query("select md5(coalesce(jsonb_agg(to_jsonb(p) order by id)::text,'[]')) from public.purchase_intents p")]);
+ copyFileSync(join(sourceDir,c3Name),join(stageDir,c3Name));
+ // Near-final CREATE FUNCTION deliberately collides: no partial legal schema or ledger row may survive.
+ query("create function public.artales_read_own_qr_contract_review(uuid,uuid) returns jsonb language sql as 'select null::jsonb'");
+ assert.throws(()=>cli(rejectArgs),/artales_read_own_qr_contract_review/);
+ assert.equal(query("select to_regnamespace('artales_legal_private') is null and not exists(select 1 from supabase_migrations.schema_migrations where version='"+c3Version+"')"),"t");
+ assert.equal(c3Snapshot(),c3Prior);
+ query("drop function public.artales_read_own_qr_contract_review(uuid,uuid)");
+ cli(pushArgs);
+ assert.equal(c3Snapshot(),c3Prior,"C3 changed existing profile/economic rows");
+ const c3Row=JSON.parse(query("select json_build_object('statementCount',cardinality(statements),'ledgerSha256',encode(sha256(convert_to(to_json(statements)::text,'UTF8')),'hex'),'statements',to_json(statements)) from supabase_migrations.schema_migrations where version='"+c3Version+"'"));
+ assert.equal(c3Row.statementCount,1);
+ assertLedgerSourceMatch(c3Row,c3Body);
+ psql(["-f","tests/db/artalesEconomicRpcC3Verification.sql"]);
+ query("notify pgrst, 'reload schema'");
+ const c3Review=JSON.parse(query("select jsonb_build_object('id',id,'user_id',user_id,'review_digest',review_digest,'offer',offer,'locale',locale) from artales_legal_private.qr_reviews where request_key='c3-concurrent'"));
+ let c3Read;
+ for(let i=0;i<10;i++){
+   c3Read=await rpc("artales_read_own_qr_contract_review",[c3Review.user_id,c3Review.id]);
+   if(c3Read.status<300||c3Read.body.code!=="PGRST202")break;
+   await new Promise(r=>setTimeout(r,500));
+ }
+ assert.equal(c3Read.status,200,JSON.stringify(c3Read.body));
+ assert.equal(c3Read.body.code,"review_prepared");
+ const c3ConfirmArgs=[c3Review.user_id,c3Review.id,c3Review.review_digest,c3Review.offer,true,true];
+ const [c3Confirmed,c3Replayed]=await Promise.all([rpc("artales_confirm_qr_contract_review",c3ConfirmArgs),rpc("artales_confirm_qr_contract_review",c3ConfirmArgs)]);
+ assert.equal(c3Confirmed.status,200,JSON.stringify(c3Confirmed.body));
+ assert.equal(c3Confirmed.body.code,"order_confirmed");
+ assert.equal(c3Confirmed.body.review_id,c3Review.id);
+ assert.equal(c3Confirmed.body.review_digest,c3Review.review_digest);
+ assert.deepEqual(c3Confirmed.body.offer,c3Review.offer);
+ assert.equal(c3Confirmed.body.locale,c3Review.locale);
+ assert.deepEqual(c3Replayed,c3Confirmed);
+ assert.deepEqual(await rpc("artales_read_own_qr_contract_review",[c3Review.user_id,c3Review.id]),c3Confirmed);
+ assert.deepEqual(await rpc("artales_prepare_qr_contract_review",[c3Review.user_id,"c3-concurrent",c3Review.locale,c3Review.offer]),c3Confirmed);
+ assert.equal((await rpc("artales_read_own_qr_contract_review",[first.id,c3Review.id])).body.code,"review_unavailable");
+ assert.ok((await rpc("artales_confirm_qr_contract_review",c3ConfirmArgs,status.ANON_KEY)).status>=400);
+ assert.ok((await own(first,"rpc/artales_read_own_qr_contract_review","POST",{p_user_id:c3Review.user_id,p_review_id:c3Review.id})).status>=400);
+ const bypass=await rpc("artales_create_manual_qr_order",[c3Review.user_id,"ci-c3-direct-bypass","credit_topup","credit_5","DE","sepa_qr","EUR",500,500,5,"Synthetic"]);
+ assert.ok(bypass.status>=400,"old writer bypassed deferred evidence constraint");
+ assert.equal(bypass.body.code,"23514");
+ assert.equal(query("select count(*) from public.orders where metadata->>'idempotency_key'='ci-c3-direct-bypass'"),"0");
+ assert.equal(query("select count(*) from public.orders where metadata->>'idempotency_key'='c3-concurrent'"),"1");
+ assert.equal(query("select count(*) from artales_legal_private.qr_confirmations where review_id='"+c3Review.id+"'"),"1");
+ assert.equal(query("select count(*) from public.reader_credit_ledger where metadata->>'order_id'='"+c3Confirmed.body.order_id+"'"),"0");
+ console.log("PASS: exact atomic C3 migration, non-superuser rollback, real PostgREST confirmed replay/concurrency, browser denial, legacy bypass denial and no payment side effect");
+
 }finally{rmSync(root,{recursive:true,force:true});}
 

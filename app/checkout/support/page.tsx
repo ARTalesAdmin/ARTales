@@ -30,8 +30,8 @@ const copy = {
     noFulfillmentText:
       "Přímá podpora pomáhá financovat ediční práci, obálky, čtečku a další vrstvy ARTales. Po potvrzení se započítá do mecenášské stopy účtu stejně jako darovaný kredit.",
     country: "Země podporovatele",
-    submit: "Vytvořit QR pokyn",
-    submitPending: "Připravuji QR pokyn…",
+    submit: "Zkontrolovat nabídku",
+    submitPending: "Připravuji rekapitulaci…",
     credit: "Raději dobít kredit",
     library: "Moje knihovna",
     supportLabel: "Přímá podpora",
@@ -39,7 +39,7 @@ const copy = {
     errors: {
       invalid_package: "Vybraný příspěvek se nepodařilo načíst.",
       unsupported_country: "QR platby jsou teď dostupné pro podporované země v rámci EHP.",
-      fallback: "Platební pokyn se nepodařilo vytvořit. Zkus to prosím znovu, nebo nás kontaktuj.",
+      fallback: "Nabídku se nepodařilo připravit. Zkus to prosím znovu, nebo nás kontaktuj.",
     },
   },
   en: {
@@ -52,8 +52,8 @@ const copy = {
     noFulfillmentText:
       "Direct support helps fund editorial work, covers, reader development and the next ARTales layers. Once confirmed, it counts toward the account patronage trail just like gifted credit.",
     country: "Supporter country",
-    submit: "Create QR instruction",
-    submitPending: "Preparing QR instruction…",
+    submit: "Review offer",
+    submitPending: "Preparing review…",
     credit: "Top up credit instead",
     library: "My library",
     supportLabel: "Direct support",
@@ -61,7 +61,7 @@ const copy = {
     errors: {
       invalid_package: "The selected support amount could not be loaded.",
       unsupported_country: "QR payments are currently available for supported countries within the EEA.",
-      fallback: "The payment instruction could not be created. Please try again or contact us.",
+      fallback: "The offer could not be prepared. Please try again or contact us.",
     },
   },
 } as const;
@@ -77,8 +77,15 @@ function getCheckoutError(error: string | undefined, locale: "cs" | "en") {
     case "order_failed":
     case "item_failed":
       return t.fallback;
+    case "documents_unavailable":
+    case "payment_unavailable":
+      return locale === "cs" ? "Nabídka zatím není dostupná. Nic neplať." : "This offer is not available yet. Do not pay.";
+    case "request_conflict":
+    case "historical_evidence_unavailable":
+    case "reconciliation_required":
+      return locale === "cs" ? "Původní objednávku je potřeba nejdřív ověřit. Nevytvářej druhou a nic neplať navíc." : "Check the original order first. Do not start a second order or make an additional payment.";
     case "unknown_result":
-      return locale === "cs" ? "Výsledek není ověřen. Zopakuj stejný balíček a zemi, aby se nevytvořila další objednávka." : "The outcome is unconfirmed. Retry the same package and country to avoid another order.";
+      return locale === "cs" ? "Stav nabídky se nepodařilo ověřit. Zopakuj stejný balíček a zemi, případně nás kontaktuj." : "The review status could not be verified. Retry the same package and country, or contact us.";
     default:
       return error ? t.fallback : null;
   }
@@ -110,7 +117,10 @@ export default async function SupportArtalesPage({ searchParams }: PageProps) {
   const countries = getManualQrCountries(locale);
   const params = (await searchParams) ?? {};
   const error = getCheckoutError(params.error, locale);
-  const retry = params.error === "unknown_result" ? qrRetrySelection(params) : null;
+  const retrySelection = params.error === "unknown_result" ? qrRetrySelection(params) : null;
+  const retry = retrySelection && SUPPORT_PACKAGES.some(p=>p.code===retrySelection.packageCode) && countries.some(c=>c.code===retrySelection.country) ? retrySelection : null;
+  const needsReconciliation = ["request_conflict","historical_evidence_unavailable","reconciliation_required"].includes(params.error??"") || (params.error==="unknown_result" && !retry);
+  const availablePackages = needsReconciliation ? [] : retry ? SUPPORT_PACKAGES.filter(p=>p.code===retry.packageCode) : SUPPORT_PACKAGES;
 
   return (
     <div className="artales-public-shell">
@@ -128,8 +138,12 @@ export default async function SupportArtalesPage({ searchParams }: PageProps) {
           <p>{t.noFulfillmentText}</p>
         </section>
 
+        {needsReconciliation && <div className="artales-account-actions">
+          <Link className="artales-button-secondary" href="/account/credits">{locale === "cs" ? "Moje platby" : "My payments"}</Link>
+          <Link className="artales-button-secondary" href="/legal/contact">{locale === "cs" ? "Kontaktovat ARTales" : "Contact ARTales"}</Link>
+        </div>}
         <section className="artales-credit-package-grid" aria-label={t.eyebrow}>
-          {SUPPORT_PACKAGES.map((item) => (
+          {availablePackages.map((item) => (
             <article key={item.code} className="artales-credit-package-card">
               {item.badge ? <p className="artales-credit-package-card__badge">{item.badge}</p> : null}
               <p className="artales-account-card__label">{t.supportLabel}</p>
@@ -140,27 +154,28 @@ export default async function SupportArtalesPage({ searchParams }: PageProps) {
               <form action={createSupportOrder} className="artales-credit-package-card__form">
                 <input type="hidden" name="package_code" value={item.code} />
                 <input type="hidden" name="submission_key" value={retry?.packageCode === item.code ? retry.key : `${item.code}-${randomUUID()}`} />
-                <label>
+                {retry ? <><input type="hidden" name="billing_country" value={retry.country}/><p>{t.country}: {countries.find(c=>c.code===retry.country)?.label}</p></> : <label>
                   {t.country}
-                  <select name="billing_country" defaultValue={retry?.packageCode === item.code && countries.some(c => c.code === retry.country) ? retry.country : "CZ"} required>
+                  <select name="billing_country" defaultValue="CZ" required>
                     {countries.map((country) => (
                       <option key={country.code} value={country.code}>{country.label}</option>
                     ))}
                   </select>
-                </label>
+                </label>}
                 <SubmitOnceButton pendingLabel={t.submitPending}>{t.submit}</SubmitOnceButton>
               </form>
             </article>
           ))}
         </section>
 
-        <div className="artales-account-actions">
+        {!needsReconciliation && !retry && <div className="artales-account-actions">
           <Link className="artales-button-secondary" href="/account/credits#support">{locale === "cs" ? "Darovat z kreditu" : "Gift from credit"}</Link>
           <Link className="artales-button-secondary" href="/checkout/credits">{t.credit}</Link>
           <Link className="artales-button-secondary" href="/credits">{locale === "cs" ? "Jak fungují AT kredity" : "How AT Credits work"}</Link>
           <Link className="artales-button-secondary" href="/account/library">{t.library}</Link>
-        </div>
+        </div>}
       </main>
     </div>
   );
 }
+

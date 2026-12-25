@@ -58,18 +58,25 @@ test("account mutations retain the active profile guard before privileged work",
 });
 test("payment service entry points retain active identity before service access", () => {
   const source = read("lib/manualQrPayments.ts");
-  const create = source.split("export async function createManualQrOrder(")[1]?.split("export async function ")[0];
   const pending = source.split("async function userQrPendingAction(")[1]?.split("export async function ")[0];
-  for (const body of [create,pending]) {
-    assert.ok(body);
-    assert.match(body, /await getCurrentProfile\(\)/);
-    assert.match(body, /!user \|\| !isActiveProfile\(user\)/);
-    assert.ok(body.indexOf("createAdminClient()") >= 0);
-    assert.ok(body.indexOf("!isActiveProfile(user)") < body.indexOf("createAdminClient()"));
-    assert.match(body, /p_(?:user|actor)_id:\s*user\.id/);
+  assert.ok(pending);
+  assert.match(pending, /await getCurrentProfile\(\)/);
+  assert.match(pending, /!user \|\| !isActiveProfile\(user\)/);
+  assert.ok(pending.indexOf("!isActiveProfile(user)") < pending.indexOf("createAdminClient()"));
+  assert.match(pending, /p_actor_id:\s*user\.id/);
+  assert.match(pending, /\.rpc\("artales_manual_qr_pending_action"/);
+  assert.doesNotMatch(source,/artales_create_manual_qr_order/);
+  const contract=read("lib/qrContractCheckoutServer.ts");
+  assert.match(contract,/await getCurrentProfile\(\)/);
+  assert.match(contract,/isActiveProfile\(profile\) && isProfileComplete\(profile\)/);
+  for(const name of ["prepareQrContractReview","readQrContractReview","confirmQrContractReview"]) {
+    const body=contract.split(`export async function ${name}(`)[1]?.split("export async function ")[0];
+    assert.ok(body,name);
+    assert.match(body,/await activeAccount\(\)/);
+    assert.ok(body.indexOf("await activeAccount()") < body.indexOf(name==="prepareQrContractReview"?"createAdminClient()":"readForActor("));
   }
-  assert.match(pending!, /\.rpc\("artales_manual_qr_pending_action"/);
-  assert.match(create!, /\.rpc\("artales_create_manual_qr_order"/);
+  assert.match(contract,/p_user_id:actorId,p_review_id:reviewId/);
+  assert.match(contract,/p_user_id:actor.id,p_review_id:review.review_id/);
   const report=source.split("export async function reportManualQrPaymentSent(")[1]?.split("export async function ")[0];
   const cancel=source.split("export async function cancelManualQrOrderForUser(")[1]?.split("export async function ")[0];
   assert.ok(report && cancel);
@@ -105,10 +112,14 @@ test("notes and QR handlers retain account checks; signout and public locale rem
 test("C1 rollout keeps new purchases and payable instructions closed without blocking order recovery", () => {
   const payments = read("lib/manualQrPayments.ts");
   assert.match(payments, /export const MANUAL_QR_PURCHASES_OPEN: boolean = false/);
-  const create = payments.split("export async function createManualQrOrder(")[1]?.split("export async function ")[0];
-  assert.ok(create);
-  assert.match(create, /if \(!MANUAL_QR_PURCHASES_OPEN\).*purchases_closed/);
-  assert.ok(create.indexOf("!MANUAL_QR_PURCHASES_OPEN") < create.indexOf("createAdminClient()"));
+  const contract=read("lib/qrContractCheckoutServer.ts");
+  for(const name of ["prepareQrContractReview","readQrContractReview","confirmQrContractReview"]) {
+    const body=contract.split(`export async function ${name}(`)[1]?.split("export async function ")[0];
+    assert.ok(body,name);
+    assert.match(body,/if \(!MANUAL_QR_PURCHASES_OPEN\).*purchases_closed/);
+    assert.ok(body.indexOf("!MANUAL_QR_PURCHASES_OPEN") < body.indexOf("await activeAccount()"));
+  }
+  assert.doesNotMatch(contract,/artales_create_manual_qr_order/);
   assert.match(payments, /const payable = MANUAL_QR_PURCHASES_OPEN &&/);
   for (const page of ["app/checkout/credits/page.tsx", "app/checkout/support/page.tsx"]) {
     const source = read(page);
