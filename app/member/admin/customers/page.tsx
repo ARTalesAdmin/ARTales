@@ -26,7 +26,7 @@ export default async function CustomersPage({
           <p>Účty, přístupy, platby a ruční zákaznická péče.</p>
         </div>
         <Link className="artales-button-secondary" href="/member/admin/customers/cases">
-          Nevyřešené případy
+          Případy zákazníků
         </Link>
       </div>
       <section className="artales-member-panel">
