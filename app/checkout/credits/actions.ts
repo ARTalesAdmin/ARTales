@@ -1,19 +1,16 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { createManualQrOrder } from "@/lib/manualQrPayments";
+import { prepareQrContractReview } from "@/lib/qrContractCheckoutServer";
+import { readQrSelectionField } from "@/lib/qrContractCheckout";
 import { normalizeQrRequestKey } from "@/lib/manualQrEconomicContract";
 
-function formValue(formData: FormData, key: string) {
-  return String(formData.get(key) ?? "").trim();
-}
-
 export async function createCreditTopupOrder(formData: FormData): Promise<void> {
-  const packageCode = formValue(formData, "package_code");
-  const billingCountry = formValue(formData, "billing_country");
-  const submissionKey = formValue(formData, "submission_key");
+  const packageCode = readQrSelectionField(formData, "package_code");
+  const billingCountry = readQrSelectionField(formData, "billing_country");
+  const submissionKey = readQrSelectionField(formData, "submission_key");
 
-  const result = await createManualQrOrder({
+  const result = await prepareQrContractReview({
     kind: "credit_topup",
     packageCode,
     billingCountry,
@@ -21,7 +18,8 @@ export async function createCreditTopupOrder(formData: FormData): Promise<void> 
   });
 
   if (result.ok) {
-    redirect(`/checkout/qr?order=${encodeURIComponent(result.orderId)}`);
+    if (result.stage==="confirmed") redirect(`/checkout/qr?order=${encodeURIComponent(result.orderId)}`);
+    redirect(`/checkout/review?review=${encodeURIComponent(result.review.review_id)}`);
   }
 
   if (result.reason === "not_authenticated") {
@@ -35,3 +33,4 @@ export async function createCreditTopupOrder(formData: FormData): Promise<void> 
   }
   redirect(`/checkout/credits?error=${encodeURIComponent(result.reason)}`);
 }
+

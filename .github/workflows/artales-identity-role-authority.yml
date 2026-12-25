@@ -43,6 +43,7 @@ on:
       - 'lib/guards.ts'
       - 'lib/i18n/actions.ts'
       - 'lib/manualQrPayments.ts'
+      - 'lib/qrContractCheckoutServer.ts'
       - 'lib/permissions.ts'
       - 'lib/purchases.ts'
       - 'tests/activeAccountBoundary.test.ts'

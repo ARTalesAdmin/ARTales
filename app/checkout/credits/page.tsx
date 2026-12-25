@@ -29,8 +29,8 @@ const copy = {
     launchText:
       "Dobití teď probíhá přes QR / bankovní převod. Platební bránu připravíme později jako pohodlnější způsob dobíjení, ale princip zůstane stejný: nejdřív AT peněženka, potom čtení a edice.",
     country: "Země zákazníka",
-    submit: "Dobít tento kredit",
-    submitPending: "Připravuji QR pokyn…",
+    submit: "Zkontrolovat nabídku",
+    submitPending: "Připravuji rekapitulaci…",
     support: "Chci raději podpořit ARTales",
     library: "Moje knihovna",
     credits: "kreditů",
@@ -38,7 +38,7 @@ const copy = {
     errors: {
       invalid_package: "Vybraný balíček kreditu se nepodařilo načíst.",
       unsupported_country: "QR platby jsou teď dostupné pro podporované země v rámci EHP.",
-      fallback: "Platební pokyn se nepodařilo vytvořit. Zkus to prosím znovu, nebo nás kontaktuj.",
+      fallback: "Nabídku se nepodařilo připravit. Zkus to prosím znovu, nebo nás kontaktuj.",
     },
   },
   en: {
@@ -51,8 +51,8 @@ const copy = {
     launchText:
       "Top-up currently uses QR / bank transfer. A payment gateway can later become the more convenient top-up method, but the principle remains the same: AT wallet first, then reading and editions.",
     country: "Customer country",
-    submit: "Top up this credit",
-    submitPending: "Preparing QR instruction…",
+    submit: "Review offer",
+    submitPending: "Preparing review…",
     support: "I would rather support ARTales",
     library: "My library",
     credits: "credits",
@@ -60,7 +60,7 @@ const copy = {
     errors: {
       invalid_package: "The selected credit package could not be loaded.",
       unsupported_country: "QR payments are currently available for supported countries within the EEA.",
-      fallback: "The payment instruction could not be created. Please try again or contact us.",
+      fallback: "The offer could not be prepared. Please try again or contact us.",
     },
   },
 } as const;
@@ -76,8 +76,11 @@ function getCheckoutError(error: string | undefined, locale: "cs" | "en") {
     case "order_failed":
     case "item_failed":
       return t.fallback;
+    case "documents_unavailable":
+    case "payment_unavailable":
+      return locale === "cs" ? "Nabídka zatím není dostupná. Nic neplať." : "This offer is not available yet. Do not pay.";
     case "unknown_result":
-      return locale === "cs" ? "Výsledek není ověřen. Zopakuj stejný balíček a zemi, aby se nevytvořila další objednávka." : "The outcome is unconfirmed. Retry the same package and country to avoid another order.";
+      return locale === "cs" ? "Stav nabídky se nepodařilo ověřit. Zopakuj stejný balíček a zemi, případně nás kontaktuj." : "The review status could not be verified. Retry the same package and country, or contact us.";
     default:
       return error ? t.fallback : null;
   }
@@ -162,3 +165,4 @@ export default async function CreditTopupPage({ searchParams }: PageProps) {
     </div>
   );
 }
+
