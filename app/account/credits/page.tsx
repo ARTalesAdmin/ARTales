@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { purchaseContactHref } from "@/lib/purchaseContact";
 import { randomUUID } from "node:crypto";
 import { requireCompletedAccountProfile } from "@/lib/account";
 import { getReaderCommerceSummary, type ReaderManualQrPaymentItem, type ReaderCreditLedgerItem } from "@/lib/readerCommerce";
@@ -141,6 +142,10 @@ function PaymentCard({
           <dt>{dictionary.paymentRail}</dt>
           <dd>{payment.paymentRail === "cz_domestic_qr" ? dictionary.paymentRails.cz : dictionary.paymentRails.sepa}</dd>
         </div>
+        <div>
+          <dt>{locale === "cs" ? "ID objednávky" : "Order ID"}</dt>
+          <dd style={{ overflowWrap: "anywhere" }}>{payment.id}</dd>
+        </div>
       </dl>
 
       {isActive ? (
@@ -148,6 +153,9 @@ function PaymentCard({
           {dictionary.openPaymentInstruction}
         </Link>
       ) : null}
+      <a className="artales-button-secondary" href={purchaseContactHref(payment.id, locale)}>
+        {locale === "cs" ? "Dotaz k objednávce nebo dokladu" : "Order or receipt enquiry"}
+      </a>
     </article>
   );
 }
@@ -302,7 +310,7 @@ export default async function AccountCreditsPage({ searchParams }: PageProps) {
           </div>
           <Link className="artales-button-secondary" href="/checkout/credits">{dictionary.newPayment}</Link>
         </div>
-        <p>{dictionary.paymentsText}</p>
+        <p>{dictionary.paymentsText} <Link href="/legal/purchases">{locale === "cs" ? "Informace o nákupech a reklamacích" : "Purchase and complaint information"}</Link></p>
         {activePayments.length > 0 ? (
           <div className="artales-credit-payment-grid">
             {activePayments.map((payment) => (
