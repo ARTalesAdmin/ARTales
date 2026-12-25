@@ -1,6 +1,8 @@
 import "../care.css";
 import { isInboxId } from "@/lib/inboxContract";
 import Link from "next/link";
+import WithdrawalNotices from "../withdrawal/WithdrawalNotices";
+import { listAdminWithdrawals } from "@/lib/withdrawalServer";
 import { requireAdmin } from "@/lib/guards";
 import {
   listCases,
@@ -16,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function CasesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string; lookup?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; lookup?: string; withdrawal?: string; noticepage?: string; error?: string }>;
 }) {
   await requireAdmin();
   const params = await searchParams;
@@ -29,7 +31,8 @@ export default async function CasesPage({
       ? params.status
       : "unresolved";
   const page = lookup ? 1 : safePage(params.page);
-  const result = invalid ? null : await listCases(status, page, lookup);
+  const noticePage = params.withdrawal === "1" ? safePage(params.noticepage) : 1;
+  const [result, notices] = await Promise.all([invalid ? null : listCases(status, page, lookup),listAdminWithdrawals(null,noticePage)]);
   const href = (n: number) =>
     "/member/admin/customers/cases?" + new URLSearchParams({ status, page: String(n) });
   return (
@@ -40,10 +43,12 @@ export default async function CasesPage({
           <h1>Případy zákazníků</h1>
           <p>Ruční evidence; stav případu není stav platby nebo refundace.</p>
         </div>
+        <Link className="artales-button-secondary" href="/member/admin/customers/cases?withdrawal=1#withdrawals">Odstoupení – nepřiřazená ({notices?.total ?? "?"})</Link>
         <Link className="artales-button-secondary" href="/member/admin/customers">
           Zákazníci
         </Link>
       </div>
+      {params.withdrawal === "1" && <WithdrawalNotices page={noticePage} error={params.error} result={notices} />}
       <section className="artales-member-panel">
         <div className="care-tools">
           <form method="get" className="artales-member-inline-form">

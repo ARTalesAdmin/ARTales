@@ -99,3 +99,13 @@ export async function appendCaseEventAction(form: FormData): Promise<void> {
   if (kind === "inbox" && data !== request) redirect(location + "?error=inbox_duplicate");
   redirect(location + "?saved=" + data);
 }
+
+export async function attachWithdrawalAction(form: FormData): Promise<void> {
+  const actor = await requireAdmin();
+  const notice=field(form,"notice_id"), user=field(form,"user_id"), order=field(form,"order_id"), item=field(form,"case_id");
+  const path="/member/admin/customers/cases?withdrawal=1";
+  if (!isInboxId(notice)||!isInboxId(user)||(order&&!isInboxId(order))||(item&&!isInboxId(item))||field(form,"attested")!=="yes") redirect(path+"&error=invalid");
+  const {data,error}=await createAdminClient().rpc("artales_attach_withdrawal",{ p_actor:actor.id,p_notice:notice,p_user:user,p_order:order||null,p_case:item||null });
+  if (error||!isInboxId(data)) redirect(path+"&error=unconfirmed");
+  redirect(`/member/admin/customers/${user}/cases/${data}`);
+}

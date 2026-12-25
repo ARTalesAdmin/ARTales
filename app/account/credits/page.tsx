@@ -1,3 +1,4 @@
+import { WITHDRAWAL_WEB_OPEN } from "@/lib/withdrawalContract";
 import QrIssuedDocumentLinks from "@/components/checkout/QrIssuedDocumentLinks";
 import {listOwnQrIssuedDocuments} from "@/lib/qrIssuedDocumentsServer";
 import type {QrDocumentKind} from "@/lib/qrIssuedDocuments";
@@ -159,6 +160,7 @@ function PaymentCard({
         </Link>
       ) : null}
       <QrIssuedDocumentLinks orderId={payment.id} kinds={documentKinds} locale={locale}/>
+      {WITHDRAWAL_WEB_OPEN && <Link className="artales-button-secondary" href={`/legal/withdrawal?order=${encodeURIComponent(payment.id)}`}>{locale === "cs" ? "Odstoupit od smlouvy" : "Withdraw from a contract"}</Link>}
       <a className="artales-button-secondary" href={purchaseContactHref(payment.id, locale)}>
         {locale === "cs" ? "Dotaz k objednávce nebo dokladu" : "Order or receipt enquiry"}
       </a>

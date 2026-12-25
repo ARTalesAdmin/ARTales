@@ -1,3 +1,4 @@
+import { WITHDRAWAL_WEB_OPEN } from "@/lib/withdrawalContract";
 import {listOwnQrIssuedDocuments} from "@/lib/qrIssuedDocumentsServer";
 import QrIssuedDocumentLinks from "@/components/checkout/QrIssuedDocumentLinks";
 import Image from "next/image";
@@ -208,6 +209,7 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
           <h2>{t.whatNext}</h2>
           {order.kind === "support" ? <p>{t.supportNext}</p> : <p>{t.creditNext}</p>}
           <QrIssuedDocumentLinks orderId={order.id} kinds={documents?.[order.id]} locale={locale}/>
+          {WITHDRAWAL_WEB_OPEN && <Link className="artales-button-secondary" href={`/legal/withdrawal?order=${encodeURIComponent(order.id)}`}>{locale === "cs" ? "Odstoupit od smlouvy" : "Withdraw from a contract"}</Link>}
         </section>
 
         <div className="artales-account-actions artales-qr-payment-actions">

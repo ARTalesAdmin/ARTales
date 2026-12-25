@@ -491,5 +491,36 @@ try {
  assert.equal(query("select count(*) from artales_legal_private.qr_issued_documents where order_id='"+c3Confirmed.body.order_id+"'"),"1");
  console.log("PASS: exact atomic C3 and C3a.3 migration, non-superuser rollback, real PostgREST confirmed replay/concurrency, sealed document and browser denial, legacy bypass denial and no payment side effect");
 
+ // C3b: notice intake is append-only, with no economic changes.
+ const withdrawalName="20261225191652_artales_withdrawal_intake_v1.sql",withdrawalVersion=withdrawalName.slice(0,14);
+ const withdrawalBody=readFileSync(join(sourceDir,withdrawalName),"utf8"),withdrawalPrior=c3Snapshot();
+ copyFileSync(join(sourceDir,withdrawalName),join(stageDir,withdrawalName));
+ query("create function public.artales_admin_withdrawals(uuid,uuid,integer) returns jsonb language sql as 'select null::jsonb'");
+ assert.throws(()=>cli(rejectArgs),/artales_admin_withdrawals/);
+ assert.equal(query("select to_regclass('artales_legal_private.withdrawal_notices') is null and not exists(select 1 from supabase_migrations.schema_migrations where version='"+withdrawalVersion+"')"),"t");
+ assert.equal(c3Snapshot(),withdrawalPrior);
+ query("drop function public.artales_admin_withdrawals(uuid,uuid,integer)");
+ cli(pushArgs);
+ const withdrawalRow=JSON.parse(query("select json_build_object('statementCount',cardinality(statements),'ledgerSha256',encode(sha256(convert_to(to_json(statements)::text,'UTF8')),'hex'),'statements',to_json(statements)) from supabase_migrations.schema_migrations where version='"+withdrawalVersion+"'"));
+ assert.equal(withdrawalRow.statementCount,1);
+ assertLedgerSourceMatch(withdrawalRow,withdrawalBody);
+ psql(["-f","tests/db/artalesEconomicRpcC3WithdrawalVerification.sql"]);
+ query("notify pgrst, 'reload schema'");
+ const withdrawalArgs=["c3500000-0000-4000-8000-000000000005",null,"Synthetic","Unverified","reader@example.test","en"];
+ let accepted;
+ for(let i=0;i<10;i++){
+  accepted=await rpc("artales_receive_withdrawal",withdrawalArgs);
+  if(accepted.status<300||accepted.body.code!=="PGRST202")break;
+  await new Promise(r=>setTimeout(r,500));
+ }
+ assert.equal(accepted.status,200,JSON.stringify(accepted.body));
+ assert.equal(accepted.body.id,withdrawalArgs[0]);
+ assert.deepEqual(await Promise.all([rpc("artales_receive_withdrawal",withdrawalArgs),rpc("artales_receive_withdrawal",withdrawalArgs)]),[accepted,accepted]);
+ assert.ok((await rpc("artales_receive_withdrawal",withdrawalArgs,status.ANON_KEY)).status>=400);
+ assert.ok((await own(first,"rpc/artales_receive_withdrawal","POST",{p_request:withdrawalArgs[0],p_actor:first.id,p_name:"Synthetic",p_contract:"Unverified",p_email:"reader@example.test",p_locale:"en"})).status>=400);
+ assert.equal(query("select count(*) from artales_legal_private.withdrawal_case_links where notice_id='"+withdrawalArgs[0]+"'"),"0");
+ assert.equal(c3Snapshot(),withdrawalPrior,"C3b intake changed economic state");
+ console.log("PASS: atomic C3b notice intake, exact ledger, PostgREST replay, browser denial, case linkage and no economic mutation");
+
 }finally{rmSync(root,{recursive:true,force:true});}
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import MerchantDetails from "@/components/public/MerchantDetails";
 import { getCookieLocale } from "@/lib/i18n/server";
+import { WITHDRAWAL_WEB_OPEN } from "@/lib/withdrawalContract";
 import { withdrawalNoticeHref } from "@/lib/purchaseContact";
 import { InfoPage, InfoEmail, infoMetadata } from "../info";
 
@@ -131,6 +132,7 @@ export default async function PurchaseHelpPage() {
       )}
       <div className="artales-info-note">
         <p className="artales-info-actions">
+          {WITHDRAWAL_WEB_OPEN && <Link className="artales-info-action" href="/legal/withdrawal">{cs ? "Odstoupit od smlouvy" : "Withdraw from a contract"}</Link>}
           <a
             className="artales-info-action"
             href={withdrawalNoticeHref(locale)}
