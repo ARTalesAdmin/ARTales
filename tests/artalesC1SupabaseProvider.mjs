@@ -567,9 +567,9 @@ try {
  assert.ok(["credit_gifted","not_enough_credit"].includes(raceSpend.body.code));
  const expectedHold=raceSpend.body.code==="credit_gifted"?4:5;
  const raceWallet=JSON.parse(query("select public.artales_read_wallet_totals('"+raceUser+"')"));
- assert.equal(raceWallet.at_credit_held,expectedHold);
- assert.equal(raceWallet.at_credit_total,expectedHold);
- assert.equal(raceWallet.at_credit_balance,0);
+ assert.equal(raceWallet.at_credit_held,String(expectedHold));
+ assert.equal(raceWallet.at_credit_total,String(expectedHold));
+ assert.equal(raceWallet.at_credit_balance,"0");
  assert.equal(query("select count(*) from artales_legal_private.withdrawal_holds where order_id='"+raceOrder+"'"),"1");
  console.log("PASS: atomic C3c settlement, exact provider ledger, isolated reservation and revocations, browser denial, and wallet contention");
 
