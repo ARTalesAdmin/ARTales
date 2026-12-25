@@ -30,6 +30,11 @@ export default async function LegalIndexPage() {
           text: "Jaké údaje platforma používá a k čemu slouží.",
         },
         {
+          href: "/legal/purchases",
+          title: "Nákupy, doklady a reklamace",
+          text: "Jak řešit platbu, vyžádat doklad, reklamovat nákup nebo oznámit odstoupení.",
+        },
+        {
           href: "/legal/contact",
           title: "Kontakt",
           text: "Kam psát kvůli dotazům, námětům na tituly, opravám, právům k textům nebo technickým problémům.",
@@ -50,6 +55,11 @@ export default async function LegalIndexPage() {
           href: "/legal/privacy",
           title: "Privacy",
           text: "What data the platform uses and why.",
+        },
+        {
+          href: "/legal/purchases",
+          title: "Purchases, receipts and complaints",
+          text: "How to resolve a payment issue, request a receipt, make a complaint or notify us of withdrawal.",
         },
         {
           href: "/legal/contact",

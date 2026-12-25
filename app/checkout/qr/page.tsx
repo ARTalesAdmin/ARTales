@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { purchaseContactHref } from "@/lib/purchaseContact";
 import { notFound } from "next/navigation";
 import PublicHeader from "@/components/public/PublicHeader";
 import { requireCompletedAccountProfile } from "@/lib/account";
@@ -214,7 +215,8 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
               <button className="artales-button-secondary" type="submit">{t.cancelPayment}</button>
             </form>
           ) : null}
-          <Link className="artales-button" href="mailto:info@artales.net">{t.contactSupport}</Link>
+          <a className="artales-button" href={purchaseContactHref(order.id, locale)}>{t.contactSupport}</a>
+          <Link className="artales-button-secondary" href="/legal/purchases">{locale === "cs" ? "Nákupy a reklamace" : "Purchases and complaints"}</Link>
           <Link className="artales-button-secondary" href="/checkout/credits">{t.backToCredit}</Link>
           <Link className="artales-button-secondary" href="/account/library">{t.library}</Link>
           <Link className="artales-button-secondary" href="/checkout/support">{t.support}</Link>
