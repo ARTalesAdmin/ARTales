@@ -527,6 +527,14 @@ try {
  const economicName="20261225193509_artales_withdrawal_economic_settlement_v1.sql",economicVersion=economicName.slice(0,14);
  const economicBody=readFileSync(join(sourceDir,economicName),"utf8"),economicPrior=c3Snapshot();
  copyFileSync(join(sourceDir,economicName),join(stageDir,economicName));
+ const originalGiftDefinition=query("select pg_get_functiondef('public.artales_gift_reader_credit(uuid,integer,uuid)'::regprocedure)");
+ const driftedGiftDefinition=originalGiftDefinition.replace(/\$function\$\s*declare/i,"$function$\n-- synthetic drift only\ndeclare");
+ assert.notEqual(driftedGiftDefinition,originalGiftDefinition);
+ query(driftedGiftDefinition);
+ try {
+  assert.throws(()=>cli(rejectArgs),/C3c canonical economic function drift/);
+  assert.equal(query("select to_regclass('artales_legal_private.withdrawal_holds') is null"),"t");
+ } finally {query(originalGiftDefinition);}
  query("create function public.artales_read_withdrawal_economics(uuid,uuid) returns jsonb language sql as 'select null::jsonb'");
  assert.throws(()=>cli(rejectArgs),/artales_read_withdrawal_economics/);
  assert.equal(query("select to_regclass('artales_legal_private.withdrawal_holds') is null and not exists(select 1 from supabase_migrations.schema_migrations where version='"+economicVersion+"')"),"t");

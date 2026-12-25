@@ -8,6 +8,24 @@ if not exists(select 1 from supabase_migrations.schema_migrations where version=
 end if;
 lock table public.profiles in exclusive mode;
 lock table public.reader_credit_ledger,public.reader_member_unlock_ledger,public.reader_entitlements in share row exclusive mode;
+-- Refuse an unexpected live body before replacing any canonical economic RPC.
+-- The exact predecessor bodies were verified against the production catalog.
+if exists (
+ select 1 from (values
+ ('public.artales_guard_customer_credit_debit()','d39cf6737b7b04d0417a998737199a39'),
+ ('artales_economic_private.allocate_at_entry()','bbb824f415786330d4a1e5efda66b917'),
+ ('public.artales_open_economic_correction(uuid,uuid,text)','457a808e2c039a141c69f5a788331f7e'),
+ ('public.activate_reader_membership_with_credits(uuid,text,integer,integer,integer,boolean,uuid)','70be75ca4e12941507860ed65e1ce833'),
+ ('public.use_at_credit_online_unlock(uuid,uuid)','40d6155bc32d0ec5cd2dc36b5f41054b'),
+ ('public.artales_gift_reader_credit(uuid,integer,uuid)','da2a61f30a8e5930ba2f17ca6118e03a'),
+ ('public.artales_read_wallet_totals(uuid)','3bc6840d69f6094cfdd9da1b7fa7fdbd'),
+ ('public.artales_guard_member_allowance()','b6a743bdea03f3929ca5566f6e54cda5'),
+ ('artales_economic_private.allocate_member_entry()','a1801d058140ae05bb682238d4309306')
+ ) expected(signature,body_hash)
+ left join pg_catalog.pg_proc p on p.oid=pg_catalog.to_regprocedure(expected.signature)
+ where pg_catalog.md5(p.prosrc) is distinct from expected.body_hash
+) then raise exception 'C3c canonical economic function drift';end if;
+
 create table artales_legal_private.withdrawal_holds (
  order_id uuid primary key,
  case_id uuid not null,
@@ -315,6 +333,13 @@ begin
     end if;
     if v_case.reason<>p_reason then return jsonb_build_object('ok',false,'code','correction_reason_conflict'); end if;
   else
+    if exists(select 1 from artales_legal_private.withdrawal_case_links l
+      join public.artales_customer_cases c on c.id=l.case_id and c.user_id=l.user_id
+      where l.order_id=p_order_id and c.status<>'closed')
+    then return jsonb_build_object('ok',false,'code','withdrawal_case_exists');end if;
+    -- C3c owns new withdrawal settlements. An obsolete caller must not create
+    -- a review_required case that would permanently fence the new dossier.
+    if p_reason='customer_withdrawal' then return jsonb_build_object('ok',false,'code','withdrawal_case_required');end if;
     if v_order.metadata ? 'economic_correction_case_id' then
       return jsonb_build_object('ok',false,'code','reconciliation_required');
     end if;
@@ -322,10 +347,8 @@ begin
       or v_order.payment_status not in ('paid','refunded','partially_refunded') then
       return jsonb_build_object('ok',false,'code','invalid_order_state');
     end if;
-    -- Customer withdrawal is recorded only; C3 must establish entitlement and
-    -- refund policy. Nonfraud failure likewise needs a choice to settle.
-    if p_reason='customer_withdrawal' then v_reason:='withdrawal_policy_review';
-    elsif p_reason='payment_failure' then v_reason:='replacement_payment_or_unwind_review';
+    -- Nonfraud payment failure needs a separate reviewed settlement.
+    if p_reason='payment_failure' then v_reason:='replacement_payment_or_unwind_review';
     elsif v_order.status<>'fulfilled' or v_order.payment_status<>'paid'
       or v_order.fulfilled_at is null or nullif(v_order.provider_payment_id,'') is null
       or not coalesce(v_order.metadata->'economic_fulfillment_v1' @> jsonb_build_object('ok',true,'order_id',p_order_id),false)
@@ -954,7 +977,7 @@ $$;
 -- be revoked by replaying the old order. Mixed membership cost is review-only.
 create function artales_legal_private.withdrawal_rights(p_order uuid)
 returns table(entitlement_id uuid,funding_debit uuid,funding_ledger text,entitlement_type text,work_id uuid,title text,
- is_active boolean,fully_attributable boolean,allowance_id uuid,allowance_remaining bigint) language sql stable security invoker set search_path=pg_catalog as $fn$
+ is_active boolean,fully_attributable boolean,allowance_id uuid,allowance_remaining bigint,starts_at timestamptz,expires_at timestamptz) language sql stable security invoker set search_path=pg_catalog as $fn$
  with hold as (select h.* from artales_legal_private.withdrawal_holds h where order_id=p_order),
  at_debits as (
    select d.id,d.user_id,d.metadata,d.amount,
@@ -977,7 +1000,7 @@ returns table(entitlement_id uuid,funding_debit uuid,funding_ledger text,entitle
   ml.id,case when e.entitlement_type='membership_access' then
     case when d.metadata->'economic_benefit_v1'->>'allowance_id' is null and d.metadata->'economic_request'->>'member_unlocks'='0' then 0::bigint
     when ml.id is not null then artales_economic_private.member_emission_remaining(ml.id,d.user_id) else null end
-  else 0::bigint end
+  else 0::bigint end,e.starts_at,e.expires_at
  from at_debits d join public.reader_entitlements e on e.id::text=d.metadata->'economic_benefit_v1'->>'entitlement_id' and e.user_id=d.user_id
    and e.metadata->'economic_funding_v1'=jsonb_build_object('ledger','at','debit_id',d.id)
    and ((e.entitlement_type='online_read' and d.metadata->>'kind'='online_unlock_spend' and d.amount=-1)
@@ -987,7 +1010,7 @@ returns table(entitlement_id uuid,funding_debit uuid,funding_ledger text,entitle
   and ml.user_id=d.user_id and ml.amount>0 and ml.source='membership_activation' and ml.metadata->'economic_funding_v1'=jsonb_build_object('ledger','at','debit_id',d.id)
  union all
  select e.id,d.id,'member',e.entitlement_type,e.work_id,coalesce(to_jsonb(w)->>'title',e.work_id::text),
-  e.is_active,d.full,null::uuid,0::bigint
+  e.is_active,d.full,null::uuid,0::bigint,e.starts_at,e.expires_at
  from member_debits d join public.reader_entitlements e on e.id::text=d.metadata->'economic_benefit_v1'->>'entitlement_id' and e.user_id=d.user_id
   and e.metadata->'economic_funding_v1'=jsonb_build_object('ledger','member','debit_id',d.id)
   and e.entitlement_type='online_read' left join public.works w on w.id=e.work_id

@@ -27,6 +27,9 @@ begin
  o:=(r->>'order_id')::uuid;
  r:=public.artales_fulfill_verified_payment(o,'manual_qr','ci-withdrawal-economic-payment',500,'EUR',a);
  if r->>'code' is distinct from 'fulfilled' then raise exception 'New payment fixture failed %',r;end if;
+ -- An obsolete caller must not create a C1 review that fences C3c.
+ if public.artales_open_economic_correction(o,a,'customer_withdrawal')->>'code' is distinct from 'withdrawal_case_required'
+  or exists(select 1 from public.artales_economic_correction_cases where order_id=o) then raise exception 'Legacy withdrawal diverted';end if;
  set constraints all immediate;set constraints all deferred;
  direct:=public.use_at_credit_online_unlock(u,book);
  if direct->>'code' is distinct from 'credit_unlock_used' then raise exception 'Direct grant fixture failed %',direct;end if;
@@ -54,6 +57,7 @@ begin
  exception when raise_exception then if sqlerrm<>'withdrawal_hold_pending' then raise;end if;end;
  if public.artales_open_economic_correction(o,a,'admin_error')->>'code' is distinct from 'withdrawal_case_exists' then raise exception 'Legacy correction did not fence';end if;
  if public.artales_read_withdrawal_economics(a,c)->'rights' is null then raise exception 'No dossier';end if;
+ if not exists(select 1 from artales_legal_private.withdrawal_rights(o) where entitlement_id=(member->>'entitlement_id')::uuid and starts_at=(member->>'starts_at')::timestamptz and expires_at=(member->>'expires_at')::timestamptz) then raise exception 'Membership period omitted';end if;
  begin perform public.artales_read_withdrawal_economics(v,c);raise exception 'Nonadmin dossier';
  exception when raise_exception then if sqlerrm<>'admin_required' then raise;end if;end;
  select revision into rev from public.artales_customer_cases where id=c;
@@ -128,3 +132,31 @@ do $$ declare u uuid:='c3600000-0000-4000-8000-000000000011';a uuid:='c1000000-0
 end $$;
 reset role;
 select 'PASS: mixed funding denied, release replay and respend';
+insert into public.profiles(id,role,is_active,profile_completed_at) values ('c3600000-0000-4000-8000-000000000016','reader',true,now());
+set role service_role;
+select public.artales_prepare_qr_contract_review('c3600000-0000-4000-8000-000000000016','c3c-pending','en',public.ci_qr_contract_offer());
+do $$ declare u uuid:='c3600000-0000-4000-8000-000000000016';a uuid:='c1000000-0000-4000-8000-000000000001';n uuid:='c3600000-0000-4000-8000-000000000017';q artales_legal_private.qr_reviews%rowtype;r jsonb;o uuid;c uuid;begin
+ select * into strict q from artales_legal_private.qr_reviews where user_id=u and request_key='c3c-pending';
+ r:=public.artales_confirm_qr_contract_review(u,q.id,q.review_digest,q.offer,true,true);
+ if r->>'code' is distinct from 'order_confirmed' then raise exception 'Pending order fixture failed %',r;end if;
+ o:=(r->>'order_id')::uuid;
+ perform public.artales_receive_withdrawal(n,u,'Synthetic',o::text,'reader@example.test','en');
+ select case_id into strict c from artales_legal_private.withdrawal_case_links where notice_id=n;
+ if public.artales_read_withdrawal_economics(a,c)->>'code' is distinct from 'review_only'
+  or exists(select 1 from artales_legal_private.withdrawal_holds where order_id=o) then raise exception 'Unpaid order invented a hold';end if;
+ if public.artales_open_economic_correction(o,a,'admin_error')->>'code' is distinct from 'withdrawal_case_exists'
+  or exists(select 1 from public.artales_economic_correction_cases where order_id=o) then raise exception 'Old correction bypassed open linked notice';end if;
+end $$;
+reset role;
+select 'PASS: pending linked notice stays review only and old correction denied';
+-- Existing C1 economic correction evidence must still replay if a notice arrives afterwards.
+set role service_role;
+do $$ declare u uuid:='c3100000-0000-4000-8000-000000000001';a uuid:='c1000000-0000-4000-8000-000000000001';o uuid;r jsonb;begin
+ select id into strict o from public.orders where user_id=u and metadata->>'idempotency_key'='c3-credit';
+ r:=public.artales_open_economic_correction(o,a,'admin_error');
+ if r->>'code' is distinct from 'internal_corrected' then raise exception 'Missing prior correction %',r;end if;
+ perform public.artales_receive_withdrawal('c3600000-0000-4000-8000-000000000018',u,'Synthetic',o::text,'reader@example.test','en');
+ if public.artales_open_economic_correction(o,a,'admin_error') is distinct from r
+  or exists(select 1 from artales_legal_private.withdrawal_holds where order_id=o) then raise exception 'Prior correction changed or duplicate hold';end if;
+end $$;
+reset role;

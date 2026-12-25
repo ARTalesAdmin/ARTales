@@ -55,6 +55,7 @@ test("correction result binds case, order, original emission and actual internal
   assert.ok(pending.ok && pending.outcome==="review_required" && pending.reversedAt===0);
   assert.deepEqual(parseQrCorrectionResult({...review,reversed_at_credit:1},orderId),{ok:false,reason:"unknown_result"});
   assert.deepEqual(parseQrCorrectionResult({ok:false,code:"correction_reason_conflict"},orderId),{ok:false,reason:"correction_reason_conflict"});
+  for(const code of ["withdrawal_case_exists","withdrawal_case_required"]) assert.deepEqual(parseQrCorrectionResult({ok:false,code},orderId),{ok:false,reason:code});
   const row={...review,id:caseId,outcome:review.code,reason:"fraud",created_at:"2025-01-01T10:00:00Z"};
   assert.equal(parseCorrectionCase(row)?.caseId,caseId);
   assert.equal(parseCorrectionCase({...row,reason:"unknown"}),null);

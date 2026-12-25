@@ -19,5 +19,7 @@ export async function withdrawalEconomicAction(form:FormData):Promise<void>{
   if(!isInboxId(request)||!field(form,"revision")||!Number.isInteger(revision)||revision<0||!note||note.length>2000||!["release","reverse","revoke"].includes(kind)||
     (kind==="revoke"?(!isInboxId(entitlement)||!isInboxId(funding)||!["at","member"].includes(ledger)):!!(entitlement||funding||ledger)))redirect(path+"?economic=invalid#withdrawal-economics");
   const {data,error}=await db.rpc("artales_decide_withdrawal",{p_actor:actor.id,p_case:caseId,p_request:request,p_revision:revision,p_kind:kind,p_entitlement:entitlement||null,p_funding:funding||null,p_ledger:ledger||null,p_note:note,p_attested:true});
-  redirect(path+"?economic="+(!error&&data===request?"saved":"unconfirmed")+"#withdrawal-economics");
+  const knownDenial=["stale_case","right_not_proven","no_active_hold","request_conflict","reservation_changed"];
+  const feedback=!error&&data===request?"saved":error&&knownDenial.includes(error.message)?error.message:"unconfirmed";
+  redirect(path+"?economic="+feedback+"#withdrawal-economics");
 }

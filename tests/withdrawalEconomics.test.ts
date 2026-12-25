@@ -18,3 +18,11 @@ test("unproven rights and unknown cases are not promoted to actions",()=>{
  assert.equal(parseWithdrawalEconomics({...base,rights:[{entitlement_id:a,funding_debit:b,funding_ledger:"bogus"}]}),null);
  assert.equal(parseWithdrawalEconomics({...base,decisions:[{id:a,kind:"unknown"}]}),null);
 });
+
+test("rights carry the exact membership period and strict enum values",()=>{
+ const right={entitlement_id:a,funding_debit:b,funding_ledger:"at",entitlement_type:"membership_access",title:"Basic",is_active:true,fully_attributable:true,allowance_remaining:2,starts_at:"2026-12-25T00:00:00Z",expires_at:"2027-01-24T00:00:00Z"};
+ assert.ok(parseWithdrawalEconomics({...base,rights:[right]}));
+ assert.equal(parseWithdrawalEconomics({...base,rights:[{...right,starts_at:"unknown"}]}),null);
+ assert.equal(parseWithdrawalEconomics({...base,rights:[{...right,expires_at:"2026-12-24T00:00:00Z"}]}),null);
+ assert.equal(parseWithdrawalEconomics({...base,rights:[{...right,funding_ledger:["at"]}]}),null);
+});

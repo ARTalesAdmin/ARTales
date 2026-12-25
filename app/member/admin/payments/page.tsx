@@ -50,6 +50,7 @@ function getNotice(searchParams: Record<string, string | string[] | undefined>) 
   if (success === "review_required") return { type:"success",text:"Případ byl založen k individuálnímu posouzení. AT ani peníze nebyly odečteny nebo vráceny." };
   if (success === "cancelled") return { type: "success", text: "Nezaplacená objednávka byla zrušena. Žádné peníze ani kredity nebyly vráceny." };
   if (error === "invalid_correction_reason") return {type:"error",text:"Vyber důvod ekonomické korekce."};
+  if (error === "withdrawal_case_exists" || error === "withdrawal_case_required") return {type:"error",text:"Odstoupení od smlouvy se řeší v zákaznickém případu typu Refundace. Původní ekonomickou korekci zde nezakládej; otevři kartu zákazníka u objednávky."};
   if (error === "correction_reason_conflict") return {type:"error",text:"Případ již existuje s jiným důvodem. Neměň jeho historii; vyžaduje samostatné posouzení."};
   if (error === "missing_order") return { type: "error", text: "Chybí objednávka." };
   if (error === "invalid_payment_evidence") return { type: "error", text: "Zadej skutečný identifikátor bankovní transakce (nikoli VS nebo číslo objednávky), přijatou částku a měnu a potvrď kontrolu." };
@@ -200,7 +201,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
                       <strong>{order.userName ?? order.userEmail ?? "Neznámý účet"}</strong>
                       {order.userHandle ? <span>@{order.userHandle}</span> : null}
                       {order.userEmail ? <span>{order.userEmail}</span> : null}
-                      {order.userId ? <Link href={`/member/admin/customers/${order.userId}?order=${order.id}#cases`}>Karta zákazníka / založit případ</Link> : null}
+                      {order.userId ? <Link href={`/member/admin/customers/${order.userId}?order=${order.id}#cases`}>Karta zákazníka / odstoupení a jiné případy</Link> : null}
                     </div>
                     <div>
                       <p className="artales-member-card-label">Párování</p>
@@ -247,7 +248,7 @@ export default async function ManualQrPaymentsAdminPage({ searchParams }: PagePr
                       <input type="hidden" name="order_id" value={order.id} />
                       <label>Důvod korekce <select name="correction_reason" required defaultValue="">
                         <option value="" disabled>Vyber důvod</option>
-                        {correctionReasons.map(reason=><option key={reason} value={reason}>{reasonLabels[reason]}</option>)}
+                        {correctionReasons.filter(reason=>reason!=="customer_withdrawal").map(reason=><option key={reason} value={reason}>{reasonLabels[reason]}</option>)}
                       </select></label>
                       <label><input type="checkbox" name="correction_confirmed" value="yes" required /> Potvrzuji založení případu a případný odečet původní prokazatelně nevyčerpané emise. Nejde o vrácení peněz.</label>
                       <button className="artales-button-secondary artales-button-secondary--danger" type="submit">Založit ekonomickou korekci</button>

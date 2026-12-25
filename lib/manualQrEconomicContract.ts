@@ -34,7 +34,7 @@ const denialCodes = new Set([
   "reference_unavailable","invalid_payment_evidence","invalid_actor","order_not_found",
   "order_changed","payment_terms_mismatch","payment_identity_conflict","invalid_order_state",
   "invalid_order_items","invalid_order_terms","invalid_credit_terms","invalid_action","not_pending",
-  "invalid_correction_reason","correction_reason_conflict",
+  "invalid_correction_reason","correction_reason_conflict","withdrawal_case_exists","withdrawal_case_required",
 ]);
 type Failure = { ok: false; reason: string };
 function resultObject(raw: unknown): Record<string,unknown> | null {
