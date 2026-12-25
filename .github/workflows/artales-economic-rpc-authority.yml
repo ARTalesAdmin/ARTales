@@ -31,6 +31,9 @@ on:
       - 'lib/manualQrPayments.ts'
       - 'lib/qrContractCheckout*.ts'
       - 'lib/qrIssuedDocuments*.ts'
+      - 'lib/withdrawal*.ts'
+      - 'app/legal/withdrawal/**'
+      - 'tests/withdrawalContract.test.ts'
       - 'tests/qrIssuedDocuments.test.ts'
       - 'app/api/payments/documents/**'
       - 'components/checkout/QrIssuedDocumentLinks.tsx'
@@ -173,6 +176,10 @@ jobs:
         run: npx eslint lib/qrContractCheckout.ts lib/qrContractCheckoutServer.ts app/checkout/review components/checkout/SubmitOnceButton.tsx tests/qrContractCheckout.test.ts
       - run: npx tsx --test tests/qrContractCheckout.test.ts
       - run: node -r tsx/cjs tests/qrContractCheckoutClosed.cjs
+      - name: Withdrawal intake lint and contract
+        run: |
+          npx eslint lib/withdrawalContract.ts lib/withdrawalServer.ts app/legal/withdrawal app/member/admin/customers tests/withdrawalContract.test.ts
+          npx tsx --test tests/withdrawalContract.test.ts
       - name: C2c adapter lint
         run: npx eslint lib/readerCommerce.ts lib/walletEconomicContract.ts lib/walletEconomicServer.ts app/member/entitlements/actions.ts app/member/entitlements/page.tsx tests/walletEconomicContract.test.ts
       - name: Inbox and contact preference lint

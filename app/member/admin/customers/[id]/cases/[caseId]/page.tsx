@@ -1,4 +1,5 @@
 import "../../../care.css";
+import WithdrawalNotices from "../../../withdrawal/WithdrawalNotices";
 import { senders, recommendedSender, caseEmail } from "@/lib/customerMail";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -83,7 +84,7 @@ export default async function CustomerCasePage({
   searchParams,
 }: {
   params: Promise<{ id: string; caseId: string }>;
-  searchParams: Promise<{ error?: string; saved?: string; page?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; page?: string; noticepage?: string }>;
 }) {
   await requireAdmin();
   const { id, caseId } = await params;
@@ -132,6 +133,7 @@ export default async function CustomerCasePage({
           </>
         )}
       </nav>
+      {c.category === "refund" && <WithdrawalNotices caseId={c.id} page={safePage(query.noticepage)} path={path+"/cases/"+c.id}/>}
       <section className="artales-member-panel">
         <h2>Situace</h2>
         <p style={{ whiteSpace: "pre-wrap" }}>{c.description}</p>
