@@ -1,3 +1,5 @@
+import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
+import { pickLocalizedText } from "@/lib/localizedContent";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireCompletedAccountProfile } from "@/lib/account";
@@ -25,6 +27,11 @@ export default async function WelcomeUnlockPage({ params, searchParams }: PagePr
 
   if (!work) notFound();
 
+  const locale = resolveProfileLocale(profile, await getCookieLocale());
+  const cs = locale === "cs";
+  const title = pickLocalizedText(locale, {cs:work.title_cs,en:work.title_en,fallback:work.title}) ?? work.title;
+  const summary = pickLocalizedText(locale, {cs:work.summary_cs,en:work.summary_en,fallback:work.summary});
+  const author = work.author && pickLocalizedText(locale,{cs:work.author.name_cs ?? null,en:work.author.name_en ?? null,fallback:work.author.name});
   const role = normalizeRole(profile.role);
   const canReadFull = await canOpenFullReader(profile, work.id);
 
@@ -37,64 +44,64 @@ export default async function WelcomeUnlockPage({ params, searchParams }: PagePr
 
   return (
     <section className="artales-account-page">
-      <p className="artales-account-kicker">Welcome unlock</p>
-      <h1>Use your welcome unlock?</h1>
+      <p className="artales-account-kicker">{cs ? "Uvítací odemčení" : "Welcome unlock"}</p>
+      <h1>{cs ? "Chceš využít uvítací odemčení?" : "Use your welcome unlock?"}</h1>
       <p className="artales-account-lede">
-        Your Free Reader account includes one welcome unlock. It permanently adds one title to your ARTales library for online reading.
+        {cs ? "Tvůj čtenářský účet zahrnuje jedno uvítací odemčení. Trvale přidá vybraný titul do tvé knihovny ARTales pro online čtení." : "Your Free Reader account includes one welcome unlock. It permanently adds one title to your ARTales library for online reading."}
       </p>
 
       {error ? (
         <div className="artales-account-notice artales-account-notice--error">
-          The welcome unlock could not be used. It may already have been used, or your session expired.
+          {cs ? "Uvítací odemčení se nepodařilo využít. Možná už bylo použito nebo vypršelo přihlášení." : "The welcome unlock could not be used. It may already have been used, or your session expired."}
         </div>
       ) : null}
 
       <section className="artales-account-panel">
-        <p className="artales-account-card__label">Selected title</p>
-        <h2>{work.title}</h2>
-        <p>{work.author?.name ?? "Unknown author"}</p>
-        {work.summary ? <p>{work.summary}</p> : null}
+        <p className="artales-account-card__label">{cs ? "Vybraný titul" : "Selected title"}</p>
+        <h2>{title}</h2>
+        <p>{author ?? (cs ? "Neznámý autor" : "Unknown author")}</p>
+        {summary ? <p>{summary}</p> : null}
       </section>
 
       {role !== "reader" ? (
         <section className="artales-account-panel">
-          <h2>Internal account</h2>
+          <h2>{cs ? "Interní účet" : "Internal account"}</h2>
           <p>
-            Internal roles have working access to full readers. Welcome unlocks are reserved for reader accounts.
+            {cs ? "Interní role mají pracovní přístup k plným verzím čtečky. Uvítací odemčení je určeno pro čtenářské účty." : "Internal roles have working access to full readers. Welcome unlocks are reserved for reader accounts."}
           </p>
           <Link className="artales-button" href={`/reader/${work.slug}?mode=full`}>
-            Open full reader
+            {cs ? "Otevřít čtečku" : "Open full reader"}
           </Link>
         </section>
       ) : welcomeUnlock.available ? (
         <section className="artales-account-panel artales-account-panel--decision">
-          <h2>This is a one-time action</h2>
+          <h2>{cs ? "Jednorázové odemčení" : "This is a one-time action"}</h2>
           <p>
-            After confirmation, this title will be added to your online library and your welcome unlock will be marked as used. Going back will not change anything.
+            {cs ? "Po potvrzení se titul přidá do tvé online knihovny a uvítací odemčení se označí jako využité. Pokud se vrátíš zpět, nic se nezmění." : "After confirmation, this title will be added to your online library and your welcome unlock will be marked as used. Going back will not change anything."}
           </p>
           <form action={useWelcomeUnlock} className="artales-account-actions">
             <input type="hidden" name="slug" value={work.slug} />
             <input type="hidden" name="work_id" value={work.id} />
             <button className="artales-button" type="submit">
-              Use unlock
+              {cs ? "Využít odemčení" : "Use unlock"}
             </button>
             <Link className="artales-button-secondary" href={`/work/${work.slug}`}>
-              Go back
+              {cs ? "Zpět" : "Go back"}
             </Link>
           </form>
         </section>
       ) : (
         <section className="artales-account-panel">
-          <h2>Welcome unlock already used</h2>
+          <h2>{cs ? "Uvítací odemčení už bylo využito" : "Welcome unlock already used"}</h2>
           <p>
-            This account has already used its one-time welcome unlock. Future access will come from membership, purchases, AT Credits or admin grants.
+            {cs ? "Tento účet již využil své jednorázové uvítací odemčení. Další tituly můžeš získat prostřednictvím členství, nákupu, AT kreditů nebo přiděleného přístupu." : "This account has already used its one-time welcome unlock. Future access will come from membership, purchases, AT Credits or admin grants."}
           </p>
           <div className="artales-account-actions">
             <Link className="artales-button" href="/account/library">
-              Open my library
+              {cs ? "Otevřít knihovnu" : "Open my library"}
             </Link>
             <Link className="artales-button-secondary" href="/account/membership">
-              View membership
+              {cs ? "Prohlédnout členství" : "View membership"}
             </Link>
           </div>
         </section>

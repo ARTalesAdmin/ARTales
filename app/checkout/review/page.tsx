@@ -28,7 +28,7 @@ export default async function CheckoutReviewPage({searchParams}:Props) {
     const cs=locale==="cs";
     const stale=read.reason==="stale_review";
     return <div className="artales-public-shell"><PublicHeader />
-      <main className="artales-checkout-coming-soon artales-checkout-qr artales-credit-checkout">
+      <main className="artales-checkout-coming-soon artales-checkout-qr artales-credit-checkout" lang={locale}>
         <h1>{cs?"Rekapitulace nabídky":"Review your offer"}</h1>
         <p role="status">{stale
           ?(cs?"Nabídka vypršela nebo se změnily podmínky. Tuto nabídku již nelze potvrdit.":"The offer has expired or its terms changed. It cannot be confirmed.")
@@ -53,7 +53,7 @@ export default async function CheckoutReviewPage({searchParams}:Props) {
   const notice=params.error==="invalid_confirmation"
     ?(cs?"Potvrď obchodní podmínky a použij závazné tlačítko objednávky.":"Accept the terms and use the binding order button.")
     :needsFresh?(cs?"Cena nebo nabídka se změnila. Je potřeba nový výběr.":"The price or offer changed. A new review is required.")
-    :unresolved?(cs?"Výsledek posledního potvrzení není jistý. Opakování této rekapitulace použije stejnou identitu požadavku.":"The previous confirmation outcome is uncertain. Retrying this review uses the same request identity.")
+    :unresolved?(cs?"Výsledek posledního potvrzení není jistý. Pokud ji potvrdíš znovu, nevytvoří se duplicitní objednávka.":"The previous confirmation outcome is uncertain. Confirming this review again will not create a duplicate order.")
     :params.error?(cs?"Objednávku se nepodařilo potvrdit. Zkontroluj nabídku nebo nás kontaktuj.":"The order could not be confirmed. Review the offer or contact us."):null;
   const amount=new Intl.NumberFormat(cs?"cs-CZ":"en-GB",{style:"currency",currency:offer.currency}).format(offer.amount_cents/100);
   return <div className="artales-public-shell">
@@ -65,7 +65,7 @@ export default async function CheckoutReviewPage({searchParams}:Props) {
       {notice&&<p role="alert" className="artales-account-notice artales-account-notice--error">{notice}</p>}
       <section className="artales-account-panel">
         <h2>{offer.title}</h2>
-        <dl>
+        <dl className="artales-commerce-data">
           <div><dt>{cs?"Celkem k úhradě":"Total payable"}</dt><dd><strong>{amount}</strong></dd></div>
           <div><dt>{cs?"Množství":"Quantity"}</dt><dd>1</dd></div>
           {offer.kind==="credit_topup"&&<div><dt>{cs?"Připsané kredity":"Credits to receive"}</dt><dd>{offer.credit_amount} AT</dd></div>}

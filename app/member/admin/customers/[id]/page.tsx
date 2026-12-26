@@ -1,3 +1,5 @@
+import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
+import { careTranslator, careDate, careCode, type CareTranslate } from "@/lib/i18n/customerCare";
 import "../care.css";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -6,7 +8,6 @@ import { requireAdmin } from "@/lib/guards";
 import {
   readCustomerDetails,
   readSelectedOrder,
-  displayDate,
   caseCategories,
   caseCategory,
   caseState,
@@ -22,22 +23,23 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
     {children}
   </section>
 );
-const Unavailable = () => <p role="alert">Data nejsou dostupná. Nejde o prázdnou evidenci.</p>;
-function Count({ count, shown }: { count: number | null; shown: number }) {
+const Unavailable = ({ t }: { t: CareTranslate }) => <p role="alert">{t("Data nejsou dostupná. Nejde o prázdnou evidenci.")}</p>;
+function Count({ count, shown, t }: { count: number | null; shown: number; t: CareTranslate }) {
   return (
-    <p>
-      Zobrazeno {shown} z {count ?? "neznámého počtu"}.
+    <p>{t("Zobrazeno")}{" "}{shown}{" "}{t("z")}{" "}{count ?? t("neznámého počtu")}.
     </p>
   );
 }
 
 function Pager({
   section,
+  t,
   count,
   id,
   pages,
   order,
 }: {
+  t: CareTranslate;
   id: string;
   pages: HistoryPages;
   order?: string;
@@ -60,9 +62,9 @@ function Pager({
     section;
   return (
     <nav className="artales-admin-pagination">
-      {page > 1 ? <Link href={href(page - 1)}>Předchozí</Link> : <span />}
-      <span>Strana {page}</span>
-      {(count ?? 0) > page * 50 ? <Link href={href(page + 1)}>Další</Link> : <span />}
+      {page > 1 ? <Link href={href(page - 1)}>{t("Předchozí")}</Link> : <span />}
+      <span>{t("Strana")}{" "}{page}</span>
+      {(count ?? 0) > page * 50 ? <Link href={href(page + 1)}>{t("Další")}</Link> : <span />}
     </nav>
   );
 }
@@ -82,7 +84,10 @@ export default async function CustomerPage({
     cases?: string;
   }>;
 }) {
-  await requireAdmin();
+  const admin = await requireAdmin();
+  const uiLocale = resolveProfileLocale(admin, await getCookieLocale());
+  const t = careTranslator(uiLocale);
+  const displayDate = (value: string | null | undefined) => careDate(value, uiLocale);
   const { id } = await params;
   const query = await searchParams;
   const pages: HistoryPages = {
@@ -104,11 +109,11 @@ export default async function CustomerPage({
   const p = d.profile;
   const preferred =
     p.preferred_contact_channel === "inbox"
-      ? "Inbox"
+      ? careCode("inbox", uiLocale)
       : p.preferred_contact_channel === "email"
         ? "E-mail"
-        : "E-mail (výchozí)";
-  const locale = p.preferred_locale === "en" ? "EN" : p.preferred_locale === "cs" ? "CS" : "Neuveden";
+        : t("E-mail (výchozí)");
+  const locale = p.preferred_locale === "en" ? "EN" : p.preferred_locale === "cs" ? "CS" : t("Neuveden");
   const wallet = d.wallet;
   const receipts = new Map(d.receipts.data?.map((r) => [r.message_id, r.read_at]));
   const verified = new Map<string, number>();
@@ -129,37 +134,35 @@ export default async function CustomerPage({
   }
   const qrById = new Map(d.qr.orders.map((o) => [o.id, o]));
   return (
-    <main className="artales-admin-dashboard artales-care">
+    <main className="artales-admin-dashboard artales-care" lang={uiLocale}>
       <div className="artales-admin-dashboard__header">
         <div>
-          <span className="care-kicker">Karta zákazníka</span>
+          <span className="care-kicker">{t("Karta zákazníka")}</span>
           <p>
-            <Link href="/member/admin/customers">Zákazníci</Link>
+            <Link href="/member/admin/customers">{t("Zákazníci")}</Link>
           </p>
           <h1>{p.display_name || p.handle || p.email || p.id}</h1>
           <p>
-            {p.email} · {p.is_active ? "Aktivní" : "Neaktivní"} · {p.role}
+            {p.email} · {p.is_active ? t("Aktivní") : t("Neaktivní")} · {careCode(p.role, uiLocale)}
           </p>
         </div>
-        <Link className="artales-button-secondary" href="/member/admin/customers/cases">
-          Případy zákazníků
-        </Link>
+        <Link className="artales-button-secondary" href="/member/admin/customers/cases">{t("Případy zákazníků")}{" "}</Link>
       </div>
       {query.error ? (
         <p role="alert">
           {query.error === "order_case_exists"
-            ? "Pro tuto objednávku a typ již existuje neuzavřený případ. Otevřete jej a doplňte poznámku."
-            : "Případ nebyl potvrzen. Zkontrolujte historii a případně opakujte stejný požadavek."}
+            ? t("Pro tuto objednávku a typ již existuje neuzavřený případ. Otevřete jej a doplňte poznámku.")
+            : t("Případ nebyl potvrzen. Zkontrolujte historii a případně opakujte stejný požadavek.")}
         </p>
       ) : null}
-      <nav className="care-jumps" aria-label="Oddíly karty">
-        <a href="#cases">Případy a kontakt</a>
-        <a href="#orders">Platby</a>
-        <a href="#ledger">Historie AT</a>
-        <a href="#entitlements">Knihy</a>
-        <a href="#messages">Inbox</a>
+      <nav className="care-jumps" aria-label={t("Oddíly karty")}>
+        <a href="#cases">{t("Případy a kontakt")}</a>
+        <a href="#orders">{t("Platby")}</a>
+        <a href="#ledger">{t("Historie AT")}</a>
+        <a href="#entitlements">{t("Knihy")}</a>
+        <a href="#messages">{careCode("inbox", uiLocale)}</a>
       </nav>
-      <Section title="Profil">
+      <Section title={t("Profil")}>
         <dl className="artales-admin-metric-list">
           <div>
             <dt>ID</dt>
@@ -170,50 +173,51 @@ export default async function CustomerPage({
             <dd>{p.handle || "—"}</dd>
           </div>
           <div>
-            <dt>Jazyk</dt>
+            <dt>{t("Jazyk")}</dt>
             <dd>{locale}</dd>
           </div>
           <div>
-            <dt>Preferovaný kontakt</dt>
+            <dt>{t("Preferovaný kontakt")}</dt>
             <dd>{preferred}</dd>
           </div>
           <div>
-            <dt>Založen</dt>
+            <dt>{t("Založen")}</dt>
             <dd>{displayDate(p.created_at)}</dd>
           </div>
           <div>
-            <dt>Dokončení profilu</dt>
+            <dt>{t("Dokončení profilu")}</dt>
             <dd>{displayDate(p.profile_completed_at)}</dd>
           </div>
         </dl>
       </Section>
-      <Section title="AT a členství">
+      <Section title={t("AT a členství")}>
         {!wallet ? (
           <p role="alert">
             {p.is_active
-              ? "Autoritativní zůstatky nejsou dostupné."
-              : "Autoritativní wallet RPC není určen pro neaktivní účty."}
+              ? t("Autoritativní zůstatky nejsou dostupné.")
+              : t("Autoritativní wallet RPC není určen pro neaktivní účty.")}
           </p>
         ) : (
           <dl className="artales-admin-metric-list">
             <div>
-              <dt>AT</dt>
+              <dt>{t("Disponibilní AT")}</dt>
               <dd>{wallet.creditBalance}</dd>
+            </div><div><dt>{t("AT celkem")}</dt><dd>{wallet.creditTotal}</dd></div><div><dt>{t("Rezervované AT")}</dt><dd>{wallet.creditHeld}</dd>
             </div>
             <div>
-              <dt>Členská odemčení</dt>
+              <dt>{t("Členská odemčení")}</dt>
               <dd>{wallet.memberUnlockBalance}</dd>
             </div>
             <div>
-              <dt>Členství</dt>
+              <dt>{t("Členství")}</dt>
               <dd>
                 {wallet.membership
-                  ? String(wallet.membership.metadata?.plan ?? "Neznámý plán")
-                  : "Bez aktivního členství"}
+                  ? String(wallet.membership.metadata?.plan ?? t("Neznámý plán"))
+                  : t("Bez aktivního členství")}
               </dd>
             </div>
             <div>
-              <dt>Platnost</dt>
+              <dt>{t("Platnost")}</dt>
               <dd>
                 {wallet.membership
                   ? `${displayDate(wallet.membership.starts_at)} – ${displayDate(wallet.membership.expires_at)}`
@@ -222,27 +226,27 @@ export default async function CustomerPage({
             </div>
           </dl>
         )}
-        <h3 id="ledger">Historie AT (50 záznamů na stránku)</h3>
+        <h3 id="ledger">{t("Historie AT (50 záznamů na stránku)")}</h3>
         {d.ledger.error ? (
-          <Unavailable />
+          <Unavailable t={t} />
         ) : (
           <>
-            <Count count={d.ledger.count} shown={d.ledger.data.length} />
+            <Count t={t} count={d.ledger.count} shown={d.ledger.data.length} />
             <div className="artales-admin-table-wrap">
               <table className="artales-admin-table">
                 <thead>
                   <tr>
-                    <th>Datum</th>
-                    <th>Typ</th>
-                    <th>Změna</th>
-                    <th>Zdroj / poznámka</th>
+                    <th>{t("Datum")}</th>
+                    <th>{t("Typ")}</th>
+                    <th>{t("Změna")}</th>
+                    <th>{t("Zdroj / poznámka")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {d.ledger.data.map((r) => (
                     <tr key={r.id}>
                       <td>{displayDate(r.created_at)}</td>
-                      <td>{r.credit_type}</td>
+                      <td>{careCode(r.credit_type, uiLocale)}</td>
                       <td>
                         {r.amount > 0 ? "+" : ""}
                         {r.amount}
@@ -255,29 +259,26 @@ export default async function CustomerPage({
                 </tbody>
               </table>
             </div>
-            <Pager order={query.order} id={id} pages={pages} section="ledger" count={d.ledger.count} />
+            <Pager t={t} order={query.order} id={id} pages={pages} section="ledger" count={d.ledger.count} />
           </>
         )}
       </Section>
       <div id="entitlements">
-        <Section title="Nároky a knihy">
-          <p>
-            Trvalý přístup má aktivní online_read bez expirace, s již nastalým začátkem. Časové členství není
-            trvalé odemčení.
-          </p>
+        <Section title={t("Nároky a knihy")}>
+          <p>{t("Trvalý přístup má aktivní online_read bez expirace, s již nastalým začátkem. Časové členství není trvalé odemčení.")}{" "}</p>
           {d.entitlements.error ? (
-            <Unavailable />
+            <Unavailable t={t} />
           ) : (
             <>
-              <Count count={d.entitlements.count} shown={d.entitlements.data.length} />
+              <Count t={t} count={d.entitlements.count} shown={d.entitlements.data.length} />
               <div className="artales-admin-table-wrap">
                 <table className="artales-admin-table">
                   <thead>
                     <tr>
-                      <th>Dílo</th>
-                      <th>Typ / zdroj</th>
-                      <th>Stav</th>
-                      <th>Platnost</th>
+                      <th>{t("Dílo")}</th>
+                      <th>{t("Typ / zdroj")}</th>
+                      <th>{t("Stav")}</th>
+                      <th>{t("Platnost")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -291,14 +292,14 @@ export default async function CustomerPage({
                         <tr key={r.id}>
                           <td>{work?.title || r.work_id || "—"}</td>
                           <td>
-                            {r.entitlement_type} · {r.source}
+                            {careCode(r.entitlement_type, uiLocale)} · {r.source}
                           </td>
                           <td>
                             {current
                               ? r.entitlement_type === "online_read" && !r.expires_at
-                                ? "Trvalý přístup"
-                                : "Aktivní"
-                              : "Neaktivní / mimo platnost"}
+                                ? t("Trvalý přístup")
+                                : t("Aktivní")
+                              : t("Neaktivní / mimo platnost")}
                           </td>
                           <td>
                             {displayDate(r.starts_at)} – {displayDate(r.expires_at)}
@@ -309,7 +310,7 @@ export default async function CustomerPage({
                   </tbody>
                 </table>
               </div>
-              <Pager
+              <Pager t={t}
                 order={query.order}
                 id={id}
                 pages={pages}
@@ -318,40 +319,34 @@ export default async function CustomerPage({
               />
             </>
           )}
-          <Link className="artales-button-secondary" href="/member/entitlements">
-            Existující správa nároků
-          </Link>
+          <Link className="artales-button-secondary" href="/member/entitlements">{t("Existující správa nároků")}{" "}</Link>
         </Section>
       </div>
       <div id="orders">
-        <Section title="Objednávky a platby">
-          <p>
-            Částky objednávek jsou uvedeny v původní měně. Nejde o potvrzení skutečného přijetí ani účetní
-            součet.
-          </p>
+        <Section title={t("Objednávky a platby")}>
+          <p>{t("Částky objednávek jsou uvedeny v původní měně. Nejde o potvrzení skutečného přijetí ani účetní součet.")}{" "}</p>
           {!d.orders.error ? (
-            <p>
-              Ruční potvrzení plateb podle kanonického důkazu na této stránce (hrubé, bez odečtu refundací):{" "}
+            <p>{t("Ruční potvrzení plateb podle kanonického důkazu na této stránce (hrubé, bez odečtu refundací):")}{" "}
               {verified.size
                 ? [...verified]
                     .map(([currency, minor]) => (minor / 100).toFixed(2) + " " + currency)
                     .join(" · ")
-                : "Žádný doložený C1 záznam na této stránce"}
+                : t("Žádný doložený C1 záznam na této stránce")}
             </p>
           ) : null}
           {d.orders.error ? (
-            <Unavailable />
+            <Unavailable t={t} />
           ) : (
             <>
-              <Count count={d.orders.count} shown={d.orders.data.length} />
+              <Count t={t} count={d.orders.count} shown={d.orders.data.length} />
               <div className="artales-admin-table-wrap">
                 <table className="artales-admin-table">
                   <thead>
                     <tr>
-                      <th>Objednávka</th>
-                      <th>Částka</th>
-                      <th>Stav</th>
-                      <th>Párování / korekce</th>
+                      <th>{t("Objednávka")}</th>
+                      <th>{t("Částka")}</th>
+                      <th>{t("Stav")}</th>
+                      <th>{t("Párování / korekce")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -360,7 +355,7 @@ export default async function CustomerPage({
                       return (
                         <tr key={r.id}>
                           <td>
-                            {displayDate(r.created_at)} · {r.provider}
+                            {displayDate(r.created_at)} · {careCode(r.provider, uiLocale)}
                             <br />
                             <small>{r.id}</small>
                           </td>
@@ -369,27 +364,24 @@ export default async function CustomerPage({
                             {r.currency}
                           </td>
                           <td>
-                            {r.status} · {r.payment_status}
-                            <br />
-                            Zaplaceno: {displayDate(r.paid_at)}
+                            {careCode(r.status, uiLocale)} · {careCode(r.payment_status, uiLocale)}
+                            <br />{t("Zaplaceno:")}{" "}{displayDate(r.paid_at)}
                           </td>
                           <td>
                             {r.provider === "manual_qr" ? (
                               <>
-                                <Link href={`/member/admin/payments?status=all&order=${r.id}`}>
-                                  QR operace
-                                </Link>
+                                <Link href={`/member/admin/payments?status=all&order=${r.id}`}>{t("QR operace")}{" "}</Link>
                                 <br />
                                 {!d.qr.available
-                                  ? "Korekční evidence nedostupná"
+                                  ? t("Korekční evidence nedostupná")
                                   : qr?.correction
-                                    ? `${qr.correction.caseId} · ${qr.correction.outcome}`
+                                    ? `${qr.correction.caseId} · ${careCode(qr.correction.outcome, uiLocale)}`
                                     : qr
                                       ? `VS ${qr.variableSymbol || "—"}`
-                                      : "Detail mimo načtený rozsah"}
+                                      : t("Detail mimo načtený rozsah")}
                               </>
                             ) : (
-                              "Bez dostupné operace"
+                              t("Bez dostupné operace")
                             )}
                           </td>
                         </tr>
@@ -398,56 +390,53 @@ export default async function CustomerPage({
                   </tbody>
                 </table>
               </div>
-              <Pager order={query.order} id={id} pages={pages} section="orders" count={d.orders.count} />
+              <Pager t={t} order={query.order} id={id} pages={pages} section="orders" count={d.orders.count} />
             </>
           )}
         </Section>
       </div>
       <div id="cases">
-        <Section title="Případy a kontakt">
+        <Section title={t("Případy a kontakt")}>
           {d.cases.error ? (
-            <Unavailable />
+            <Unavailable t={t} />
           ) : (
             <>
-              <Count count={d.cases.count} shown={d.cases.data.length} />
+              <Count t={t} count={d.cases.count} shown={d.cases.data.length} />
               <ul>
                 {d.cases.data.map((c) => (
                   <li key={c.id}>
                     <Link href={`/member/admin/customers/${id}/cases/${c.id}`}>
-                      {caseCategory(c.category)} · {c.description.slice(0, 140)}
+                      {t(caseCategory(c.category))} · {c.description.slice(0, 140)}
                     </Link>{" "}
                     —{" "}
                     <span className="care-state" data-state={c.status}>
-                      {caseState(c.status)}
+                      {t(caseState(c.status))}
                     </span>
                   </li>
                 ))}
               </ul>
-              <Pager order={query.order} id={id} pages={pages} section="cases" count={d.cases.count} />
-              <h3>Založit případ / napsat zákazníkovi</h3>
+              <Pager t={t} order={query.order} id={id} pages={pages} section="cases" count={d.cases.count} />
+              <h3>{t("Založit případ / napsat zákazníkovi")}</h3>
               {query.order !== undefined && !selected ? (
-                <p role="alert">
-                  Vybranou objednávku nelze ověřit u tohoto zákazníka.{" "}
-                  <Link href={`/member/admin/customers/${id}#cases`}>Zrušit výběr</Link>
+                <p role="alert">{t("Vybranou objednávku nelze ověřit u tohoto zákazníka.")}{" "}
+                  <Link href={`/member/admin/customers/${id}#cases`}>{t("Zrušit výběr")}</Link>
                 </p>
               ) : (
                 <form action={createCaseAction} className="artales-member-inline-form">
                   <input type="hidden" name="user_id" value={id} />
                   <input type="hidden" name="request_id" value={randomUUID()} />
-                  <label>
-                    Typ{" "}
+                  <label>{t("Typ")}{" "}
                     <select name="category" required>
                       {Object.entries(caseCategories).map(([v, l]) => (
                         <option key={v} value={v}>
-                          {l}
+                          {t(l)}
                         </option>
                       ))}
                     </select>
                   </label>
-                  <label>
-                    Objednávka (nepovinná){" "}
+                  <label>{t("Objednávka (nepovinná)")}{" "}
                     <select name="order_id" defaultValue={selected?.id ?? ""}>
-                      <option value="">Bez vazby</option>
+                      <option value="">{t("Bez vazby")}</option>
                       {caseOrders.map((o) => (
                         <option key={o.id} value={o.id}>
                           {displayDate(o.created_at)} · {o.currency} {(o.total_amount_cents / 100).toFixed(2)}{" "}
@@ -456,10 +445,9 @@ export default async function CustomerPage({
                       ))}
                     </select>
                   </label>
-                  <label>
-                    Popis / důvod kontaktu <textarea name="description" rows={3} required maxLength={2000} />
+                  <label>{t("Popis / důvod kontaktu")}{" "}<textarea name="description" rows={3} required maxLength={2000} />
                   </label>
-                  <button className="artales-button-primary">Založit a otevřít případ</button>
+                  <button className="artales-button-primary">{t("Založit a otevřít případ")}</button>
                 </form>
               )}
             </>
@@ -467,22 +455,22 @@ export default async function CustomerPage({
         </Section>
       </div>
       <div id="messages">
-        <Section title="Inbox zákazníka (50 zpráv na stránku)">
+        <Section title={t("Inbox zákazníka (50 zpráv na stránku)")}>
           {d.messages.error ? (
-            <Unavailable />
+            <Unavailable t={t} />
           ) : (
             <>
-              <Count count={d.messages.count} shown={d.messages.data.length} />
+              <Count t={t} count={d.messages.count} shown={d.messages.data.length} />
               {d.messages.data.map((m) => (
                 <details key={m.id}>
                   <summary>
                     {displayDate(m.created_at)} · {p.preferred_locale === "en" ? m.subject_en : m.subject_cs}{" "}
                     ·{" "}
                     {d.receipts.error
-                      ? "Přečtení neověřeno"
+                      ? t("Přečtení neověřeno")
                       : receipts.has(m.id)
-                        ? "Přečteno " + displayDate(receipts.get(m.id))
-                        : "Bez záznamu o přečtení"}
+                        ? t("Přečteno") + displayDate(receipts.get(m.id))
+                        : t("Bez záznamu o přečtení")}
                   </summary>
                   <p style={{ whiteSpace: "pre-wrap" }}>
                     {p.preferred_locale === "en" ? m.body_en : m.body_cs}
@@ -490,7 +478,7 @@ export default async function CustomerPage({
                   <small>{m.id}</small>
                 </details>
               ))}
-              <Pager order={query.order} id={id} pages={pages} section="messages" count={d.messages.count} />
+              <Pager t={t} order={query.order} id={id} pages={pages} section="messages" count={d.messages.count} />
             </>
           )}
         </Section>

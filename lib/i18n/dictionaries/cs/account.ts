@@ -6,7 +6,7 @@ export const csAccount = {
     library: "Moje knihovna",
     profile: "Profil",
     security: "Zabezpečení",
-    settings: "Nastavení čtení",
+    settings: "Nastavení",
     community: "Komunita",
     membership: "Členství",
     credits: "AT kredity",
@@ -38,7 +38,7 @@ export const csAccount = {
     libraryCta: "Otevřít knihovnu",
     profileLabel: "Profil",
     securityLabel: "Zabezpečení",
-    settingsLabel: "Nastavení čtení",
+    settingsLabel: "Nastavení",
     communityLabel: "Komunita",
     membershipLabel: "Členství",
     profileText: "Uprav jméno, handle a přístupové údaje účtu.",
@@ -144,7 +144,7 @@ export const csAccount = {
     openCredits: "Spravovat kredit",
     topUpCredits: "Dobít kredit",
     supportArtales: "Podpořit ARTales",
-    readerSettings: "Nastavení čtení",
+    readerSettings: "Nastavení",
     readerSettingsText:
       "Uprav jazyk rozhraní, motiv čtečky, šířku textu, hustotu a sbalení ovládání.",
     openSettings: "Otevřít nastavení",
@@ -274,7 +274,7 @@ export const csAccount = {
     creditModelText:
       "První členové pomáhají ARTales růst od začátku. Proto mají výhodnější cenu, zatímco katalog, ediční nabídka a komunitní vrstva postupně sílí.",
     paymentNotice:
-      "ARTales drží jednoduchý kreditový model: nejdřív dobiješ AT, potom z nich aktivuješ členství, tituly, edice nebo podporu. Automatické obnovení a platební brána přijdou později jako pohodlnější vrstva nad stejnou peněženkou.",
+      "Členství platíš z dostupného AT kreditu na 30 dní. Automaticky se neobnovuje.",
     period: "30 dní",
     standardPrice: "standardně",
     noStandardPrice: "Bezplatná vrstva účtu.",
@@ -287,7 +287,7 @@ export const csAccount = {
     activationError: "Členství se nepodařilo aktivovat. Zkus to prosím znovu, nebo napiš podpoře.",
     activateCta: "Aktivovat z AT kreditů",
     activationHint: "Aktivuje se na 30 dní a připíše odpovídající členská odemčení nebo Library přístup.",
-    notEnoughCreditHint: "Nejdřív dobij AT kredity. Jakmile bude zůstatek stačit, členství se aktivuje z peněženky.",
+    notEnoughCreditHint: "K aktivaci potřebuješ dostatek dostupného AT kreditu.",
     topUpAndActivateCta: "Dobít AT kredity",
     currentMembershipLabel: "Aktivní členství",
     activeUntilPrefix: "Aktivní do",
@@ -295,7 +295,7 @@ export const csAccount = {
     memberUnlockBalanceLabel: "Členská odemčení",
     memberUnlockBalanceText: "Samostatná členská hodnota pro trvalé online odemčení titulů.",
     creditBalanceLabel: "AT kredity",
-    creditBalanceText: "Běžný kredit použitelný na edice, čtení, členství nebo podporu ARTales.",
+    creditBalanceText: "Dostupný kredit na čtení, členství nebo podporu ARTales.",
     tiers: {
       free_reader: {
         name: "Free Reader",
@@ -311,7 +311,7 @@ export const csAccount = {
           "Klidný start pro pravidelné čtení. Dvě odemčení jsou přímo v ceně členství.",
         unlocks: "2 členská trvalá online odemčení za období",
         credits: "Platí se z AT peněženky; odemčení zůstávají čtenářskou výhodou",
-        prices: "Vlastnická sleva na PDF/EPUB u odemčených titulů",
+        prices: "Zvýhodnění připravovaných PDF/EPUB u odemčených titulů",
       },
       plus: {
         name: "Plus",
@@ -320,7 +320,7 @@ export const csAccount = {
         badge: "Nejlepší hodnota",
         unlocks: "5 členských trvalých online odemčení za období",
         credits: "Platí se z AT peněženky; hlavní hodnota je přímo ve čtení",
-        prices: "Vlastnická sleva na PDF/EPUB u odemčených titulů",
+        prices: "Zvýhodnění připravovaných PDF/EPUB u odemčených titulů",
       },
       library: {
         name: "Library",
@@ -341,7 +341,7 @@ export const csAccount = {
       },
       {
         title: "AT peněženka je základ",
-        text: "Dobité AT kredity zůstávají univerzální: můžeš z nich aktivovat členství, odemknout titul, získat edici nebo podpořit ARTales. Členství se proto oceňuje přímo přes čtenářskou hodnotu — odemčení, přístup a vztah k dílům.",
+        text: "Dostupné AT kredity můžeš využít pro členství, trvalé online odemčení nebo podporu ARTales.",
       },
       {
         title: "Library je časový přístup",
@@ -349,7 +349,7 @@ export const csAccount = {
       },
     ],
     pricebookLabel: "Ceny edic",
-    pricebookTitle: "Když už vlastníš online přístup, další forma díla je levnější",
+    pricebookTitle: "Připravované PDF a EPUB edice",
     pricebookPoints: [
       {
         title: "Online odemčení",
@@ -357,11 +357,11 @@ export const csAccount = {
       },
       {
         title: "PDF nebo EPUB po odemčení",
-        text: "Po trvalém online odemčení stojí PDF nebo EPUB téhož díla 1 AT místo 2 AT.",
+        text: "Až bude edice dostupná, po trvalém online odemčení bude stát 1 AT místo 2 AT.",
       },
       {
         title: "PDF + EPUB balíček",
-        text: "Balíček stojí standardně 3 AT, po online odemčení 2 AT. Neplatíš znovu za stejný text, ale za další podobu díla.",
+        text: "Plánovaná cena balíčku je 3 AT, po trvalém online odemčení 2 AT.",
       },
     ],
     patronageLabel: "Podpora ARTales",
@@ -384,11 +384,11 @@ export const csAccount = {
   },
   credits: {
     kicker: "AT kredity",
-    title: "Kredit, čtení a podpora ARTales",
-    lede: "AT kredity drží tvoje čtenářské možnosti pohromadě. Můžeš je dobít, utrácet za tituly a edice, nebo část věnovat na vznik knihovny.",
-    balanceLabel: "Aktuální zůstatek",
+    title: "AT kredity a platby",
+    lede: "Zkontroluj dostupný kredit, historii plateb a doklady. Kredit můžeš využít při čtení, pro členství nebo na podporu knihovny.",
+    balanceLabel: "Dostupný kredit",
     balanceText:
-      "Kredit zůstává u účtu a používáš ho vlastním tempem: na trvalé online odemčení, ediční soubory, členství nebo podporu ARTales.",
+      "Tento kredit můžeš využít na trvalé online odemčení, členství nebo podporu ARTales.",
     creditUnit: "AT",
     topUpCta: "Dobít AT kredity",
     supportCta: "Podpořit ARTales",
@@ -396,12 +396,12 @@ export const csAccount = {
       {
         label: "Čtení",
         title: "Vyber si vlastní cestu",
-        text: "AT kredit není jednorázový nákup. Dobiješ ho do účtu a rozhodneš se, jestli chceš číst online, doplnit si edici, aktivovat členství nebo počkat na další titul.",
+        text: "Kredit můžeš využívat postupně podle toho, co tě zajímá. Čti online, aktivuj členství nebo počkej na další titul.",
       },
       {
         label: "Edice",
         title: "Odemčený titul má lepší cenu",
-        text: "Když máš dílo trvale odemčené online, navazující PDF nebo EPUB téhož titulu získáš za vlastnickou cenu. Neplatíš znovu za stejný text, ale za další podobu díla.",
+        text: "PDF a EPUB edice připravujeme. Až budou dostupné, trvalé online odemčení téhož titulu přinese zvýhodněnou cenu.",
       },
       {
         label: "Knihovna",
@@ -434,7 +434,7 @@ export const csAccount = {
     openHall: "Otevřít Síň ARTales",
     giftLabel: "Darovat z kreditu",
     giftTitle: "Věnovat AT kredit ARTales",
-    giftText: "Pokud máš na účtu volný kredit, můžeš část věnovat na ediční práci, obálky, vývoj čtečky a nové čtenářské vrstvy. Je to hlavní a nejčistší způsob podpory z účtu.",
+    giftText: "Část dostupného kreditu můžeš dobrovolně věnovat na ediční práci, obálky a rozvoj čtečky. Nejde o nákup knihy ani členství.",
     giftAmountLabel: "Vlastní částka v AT",
     giftPresetPrefix: "Darovat",
     giftCta: "Darovat kredit",
@@ -462,6 +462,7 @@ export const csAccount = {
       cancelled: "Stornováno",
     },
     paymentStateTexts: {
+      paused: "Objednávka čeká na potvrzení platby. Platby jsou nyní pozastavené; neposílej novou platbu. Pokud už jsi zaplatil/a, kontaktuj nás pouze v případě potřeby pomoci.",
       pending:
         "Pokyn čeká na platbu. Otevři QR detail, zkontroluj údaje a dokonči platbu v bankovní aplikaci.",
       reported:
@@ -472,7 +473,7 @@ export const csAccount = {
       supportAccepted: "Podpora byla přijata. Děkujeme.",
       cancelled: "Tento platební pokyn byl zrušen a nečeká na další akci.",
       refunded:
-        "Tento záznam byl stornován po vyřízení. Pokud byl připsán kredit, byl vyrovnán korekcí v historii.",
+        "U objednávky je evidováno storno nebo korekce. Pohyby AT najdeš v historii kreditu. Tento stav sám nepotvrzuje vrácení peněz na bankovní účet.",
     },
     variableSymbol: "Variabilní symbol",
     country: "Země",
@@ -611,11 +612,11 @@ export const csAccount = {
     sendReset: "Odeslat resetovací e-mail",
   },
   settings: {
-    kicker: "Nastavení čtení",
+    kicker: "Nastavení",
     title: "Tvoje výchozí nastavení čtení",
     lede: "Zvol si klidný výchozí vzhled čtečky. Podrobnosti můžeš otevřít jen tehdy, když je potřebuješ.",
-    saveError: "Nastavení čtení se nepodařilo uložit. Zkus to prosím znovu.",
-    saveSuccess: "Nastavení čtení uloženo.",
+    saveError: "Nastavení se nepodařilo uložit. Zkus to prosím znovu.",
+    saveSuccess: "Nastavení uloženo.",
     interfaceLanguage: "Jazyk rozhraní",
     interfaceLanguageHelp:
       "Používá se ve veřejných/account částech napojených na lokalizaci. Lokalizace je postupná, takže některé stránky mohou zatím držet svůj aktuální jazyk.",

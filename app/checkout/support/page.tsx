@@ -1,6 +1,8 @@
 import { randomUUID } from "crypto";
 import { qrRetrySelection } from "@/lib/manualQrEconomicContract";
 import Link from "next/link";
+import { packagePresentation } from "@/components/checkout/packagePresentation";
+import { PurchaseAvailability } from "@/components/checkout/PurchaseAvailability";
 import PublicHeader from "@/components/public/PublicHeader";
 import { requireCompletedAccountProfile } from "@/lib/account";
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
@@ -24,11 +26,11 @@ const copy = {
     eyebrow: "Přímá podpora ARTales",
     title: "Podpořit ARTales přímo",
     intro:
-      "Tato stránka je pro čtenáře, kteří chtějí poslat podporu přímo, bez převodu už dobitého kreditu. Pokud už máš AT kredity na účtu, čistší cesta je darovat část z nich v účtu kreditu.",
+      "Podpoř ediční práci a rozvoj knihovny jednorázovým příspěvkem. Pokud už máš AT kredity, můžeš je věnovat přímo ze svého účtu.",
     noFulfillmentLabel: "Dobrovolná podpora",
     noFulfillmentTitle: "Nejde o nákup titulu ani členství",
     noFulfillmentText:
-      "Přímá podpora pomáhá financovat ediční práci, obálky, čtečku a další vrstvy ARTales. Po potvrzení se započítá do mecenášské stopy účtu stejně jako darovaný kredit.",
+      "Přímá podpora pomáhá financovat ediční práci, obálky, čtečku a další vrstvy ARTales. Po ověření platby se příspěvek započítá do celkové podpory na účtu.",
     country: "Země podporovatele",
     submit: "Zkontrolovat nabídku",
     submitPending: "Připravuji rekapitulaci…",
@@ -46,11 +48,11 @@ const copy = {
     eyebrow: "Direct ARTales support",
     title: "Support ARTales directly",
     intro:
-      "This page is for readers who want to send support directly, without gifting already topped-up credit. If you already have AT Credits in your account, the cleaner path is gifting part of them from the credit account.",
+      "Support editorial work and the library with a one-time contribution. If you already have AT Credits, you can gift them directly from your account.",
     noFulfillmentLabel: "Voluntary support",
     noFulfillmentTitle: "Not a title purchase or membership",
     noFulfillmentText:
-      "Direct support helps fund editorial work, covers, reader development and the next ARTales layers. Once confirmed, it counts toward the account patronage trail just like gifted credit.",
+      "Direct support helps fund editorial work, covers, reader development and the next ARTales layers. After payment verification, your contribution counts toward total support on your account.",
     country: "Supporter country",
     submit: "Review offer",
     submitPending: "Preparing review…",
@@ -101,11 +103,11 @@ export default async function SupportArtalesPage({ searchParams }: PageProps) {
   if (!MANUAL_QR_PURCHASES_OPEN) {
     return (
       <div className="artales-public-shell">
-        <PublicHeader active="gallery" />
-        <main className="artales-checkout-coming-soon artales-checkout-qr artales-credit-checkout">
+        <PublicHeader active="credits" />
+        <main className="artales-checkout-coming-soon artales-checkout-qr artales-credit-checkout" lang={locale}>
           <p className="artales-product-panel__eyebrow">{t.eyebrow}</p>
           <h1>{t.title}</h1>
-          <p role="status">{locale === "cs" ? "Nové QR platby jsou dočasně pozastavené. Stávající kredit a knihovna zůstávají dostupné." : "New QR payments are temporarily paused. Your existing credit and library remain available."}</p>
+          <PurchaseAvailability locale={locale} open={MANUAL_QR_PURCHASES_OPEN} />
           <div className="artales-account-actions">
             <Link className="artales-button-secondary" href="/account/credits">{locale === "cs" ? "Můj kredit" : "My credit"}</Link>
             <Link className="artales-button-secondary" href="/account/library">{t.library}</Link>
@@ -124,8 +126,8 @@ export default async function SupportArtalesPage({ searchParams }: PageProps) {
 
   return (
     <div className="artales-public-shell">
-      <PublicHeader active="gallery" />
-      <main className="artales-checkout-coming-soon artales-checkout-qr artales-credit-checkout">
+      <PublicHeader active="credits" />
+      <main className="artales-checkout-coming-soon artales-checkout-qr artales-credit-checkout" lang={locale}>
         <p className="artales-product-panel__eyebrow">{t.eyebrow}</p>
         <h1>{t.title}</h1>
         <p>{t.intro}</p>
@@ -145,10 +147,10 @@ export default async function SupportArtalesPage({ searchParams }: PageProps) {
         <section className="artales-credit-package-grid" aria-label={t.eyebrow}>
           {availablePackages.map((item) => (
             <article key={item.code} className="artales-credit-package-card">
-              {item.badge ? <p className="artales-credit-package-card__badge">{item.badge}</p> : null}
+              
               <p className="artales-account-card__label">{t.supportLabel}</p>
-              <h2>{item.title}</h2>
-              <p>{item.description}</p>
+              <h2>{packagePresentation(item, locale).title}</h2>
+              <p>{packagePresentation(item, locale).description}</p>
               <strong>{formatManualPaymentAmount(item.amountCents, "EUR")}</strong>
               <p className="artales-member-muted">{t.priceNote}</p>
               <form action={createSupportOrder} className="artales-credit-package-card__form">

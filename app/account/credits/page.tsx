@@ -3,6 +3,8 @@ import QrIssuedDocumentLinks from "@/components/checkout/QrIssuedDocumentLinks";
 import {listOwnQrIssuedDocuments} from "@/lib/qrIssuedDocumentsServer";
 import type {QrDocumentKind} from "@/lib/qrIssuedDocuments";
 import Link from "next/link";
+import { MANUAL_QR_PURCHASES_OPEN } from "@/lib/manualQrPayments";
+import { PurchaseAvailability } from "@/components/checkout/PurchaseAvailability";
 import { purchaseContactHref } from "@/lib/purchaseContact";
 import { randomUUID } from "node:crypto";
 import { requireCompletedAccountProfile } from "@/lib/account";
@@ -19,6 +21,7 @@ function formatDate(value: string, locale: string) {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "Europe/Prague",
   }).format(new Date(value));
 }
 
@@ -27,7 +30,7 @@ function getPaymentState(payment: ReaderManualQrPaymentItem, dictionary: ReturnT
     return {
       label: dictionary.paymentStates.cancelled,
       className: "artales-credit-status artales-credit-status--muted",
-      text: payment.status === "refunded" ? dictionary.paymentStateTexts.refunded : dictionary.paymentStateTexts.cancelled,
+      text: payment.status === "refunded" || payment.paymentStatus === "refunded" ? dictionary.paymentStateTexts.refunded : dictionary.paymentStateTexts.cancelled,
     };
   }
 
@@ -52,7 +55,7 @@ function getPaymentState(payment: ReaderManualQrPaymentItem, dictionary: ReturnT
   return {
     label: dictionary.paymentStates.pending,
     className: "artales-credit-status artales-credit-status--pending",
-    text: dictionary.paymentStateTexts.pending,
+    text: MANUAL_QR_PURCHASES_OPEN ? dictionary.paymentStateTexts.pending : dictionary.paymentStateTexts.paused,
   };
 }
 
@@ -156,7 +159,7 @@ function PaymentCard({
 
       {isActive ? (
         <Link className="artales-button-secondary" href={`/checkout/qr?order=${encodeURIComponent(payment.id)}`}>
-          {dictionary.openPaymentInstruction}
+          {MANUAL_QR_PURCHASES_OPEN ? dictionary.openPaymentInstruction : (locale === "cs" ? "Zobrazit objednávku" : "View order")}
         </Link>
       ) : null}
       <QrIssuedDocumentLinks orderId={payment.id} kinds={documentKinds} locale={locale}/>
@@ -295,10 +298,13 @@ export default async function AccountCreditsPage({ searchParams }: PageProps) {
           {commerce.creditHeld > 0 && <p role="status">{locale === "cs" ? `Celkem ${commerce.creditTotal} AT; ${commerce.creditHeld} AT dočasně rezervováno k vyřízení případu. Zobrazený zůstatek je použitelný.` : `Total ${commerce.creditTotal} AT; ${commerce.creditHeld} AT temporarily reserved while a case is reviewed. The displayed balance is available to spend.`}</p>}
         </div>
         <div className="artales-credit-hero__actions">
-          <Link className="artales-button" href="/checkout/credits">{dictionary.topUpCta}</Link>
+          {MANUAL_QR_PURCHASES_OPEN && <Link className="artales-button" href="/checkout/credits">{dictionary.topUpCta}</Link>}
+          <Link className="artales-button-secondary" href="/credits">{locale === "cs" ? "Jak fungují AT kredity" : "How AT Credits work"}</Link>
           <a className="artales-button-secondary" href="#support">{dictionary.giftCta}</a>
         </div>
       </section>
+
+      <PurchaseAvailability locale={locale} open={MANUAL_QR_PURCHASES_OPEN} />
 
       <PatronagePanel totalAt={commerce.patronageTotalAt} locale={locale} dictionary={dictionary} />
 
@@ -318,7 +324,7 @@ export default async function AccountCreditsPage({ searchParams }: PageProps) {
             <p className="artales-account-card__label">{dictionary.paymentsLabel}</p>
             <h2>{dictionary.paymentsTitle}</h2>
           </div>
-          <Link className="artales-button-secondary" href="/checkout/credits">{dictionary.newPayment}</Link>
+          {MANUAL_QR_PURCHASES_OPEN && <Link className="artales-button-secondary" href="/checkout/credits">{dictionary.newPayment}</Link>}
         </div>
         <p>{dictionary.paymentsText} <Link href="/legal/purchases">{locale === "cs" ? "Informace o nákupech a reklamacích" : "Purchase and complaint information"}</Link></p>
         {activePayments.length > 0 ? (

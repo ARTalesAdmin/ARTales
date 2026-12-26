@@ -12,11 +12,11 @@ export default function WithdrawalForm({ requestId, locale, name, email, contrac
       const url=URL.createObjectURL(new Blob([receipt.acknowledgement],{type:"text/plain;charset=utf-8"})); const a=document.createElement("a"); a.href=url; a.download=`ARTales-withdrawal-${receipt.id}.txt`; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
     }}>{cs ? "Stáhnout potvrzení (.txt)" : "Download acknowledgement (.txt)"}</button></section>;
   }
-  return <form action={action} className="artales-info-note" style={{display:"grid",gap:"1rem"}}>
+  return <form action={action} className="artales-info-note artales-withdrawal-form">
     <input type="hidden" name="request_id" value={requestId}/><input type="hidden" name="locale" value={locale}/>
-    <label>{cs ? "Jméno" : "Name"}<input name="name" value={submittedName} onChange={event=>setName(event.target.value)} required maxLength={200} autoComplete="name" style={{display:"block",width:"100%"}}/></label>
-    <label>{cs ? "ID objednávky nebo jiné údaje o smlouvě" : "Order ID or other details identifying the contract"}<textarea name="contract" value={submittedContract} onChange={event=>setContract(event.target.value)} required maxLength={1200} rows={3} style={{display:"block",width:"100%"}}/></label>
-    <label>{cs ? "E-mail pro zaslání potvrzení" : "Email for acknowledgement"}<input name="email" type="email" value={submittedEmail} onChange={event=>setEmail(event.target.value)} required maxLength={254} autoComplete="email" style={{display:"block",width:"100%"}}/></label>
+    <label>{cs ? "Jméno" : "Name"}<input name="name" value={submittedName} onChange={event=>setName(event.target.value)} required maxLength={200} autoComplete="name"/></label>
+    <label>{cs ? "ID objednávky nebo jiné údaje o smlouvě" : "Order ID or other details identifying the contract"}<textarea name="contract" value={submittedContract} onChange={event=>setContract(event.target.value)} required maxLength={1200} rows={3}/></label>
+    <label>{cs ? "E-mail pro zaslání potvrzení" : "Email for acknowledgement"}<input name="email" type="email" value={submittedEmail} onChange={event=>setEmail(event.target.value)} required maxLength={254} autoComplete="email"/></label>
     <p>{cs ? "Oznamuji, že odstupuji od uvedené smlouvy." : "I hereby give notice that I withdraw from the stated contract."}</p>
     {state.status !== "idle" && <p role="alert">{state.status === "invalid" ? (cs ? "Zkontrolujte vyplněné údaje." : "Check your details.") : (cs ? "Přijetí nelze potvrdit. Zkuste znovu stejné údaje nebo nám napište e-mailem." : "Receipt could not be confirmed. Retry with the same details or contact us by email.")}</p>}
     <button className="artales-info-action" type="submit" disabled={pending}>{cs ? "Potvrdit odstoupení od smlouvy" : "Confirm withdrawal"}</button>

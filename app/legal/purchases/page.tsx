@@ -28,8 +28,7 @@ export default async function PurchaseHelpPage() {
           </p>
           <h2>Doklad k nákupu</h2>
           <p>
-            Na požádání vám vystavíme doklad k uskutečněnému nákupu. Napište nám
-            s údaji, podle kterých nákup dohledáme. QR platební pokyn není
+            Vydané doklady a potvrzení najdete u příslušné objednávky v části <Link href="/account/credits">AT kredity</Link>. Pokud potřebný doklad chybí, napište nám s údaji, podle kterých nákup dohledáme. Na požádání vám vystavíme doklad k uskutečněnému nákupu. QR platební pokyn není
             dokladem o přijetí platby ani potvrzením uzavřené smlouvy.
           </p>
           <h2>Reklamace a vady digitálního obsahu</h2>
@@ -85,8 +84,7 @@ export default async function PurchaseHelpPage() {
           </p>
           <h2>Purchase receipts</h2>
           <p>
-            On request, we will issue a receipt for a completed purchase.
-            Contact us with enough information to identify it. A QR payment
+            Issued receipts and confirmations are available with the relevant order in <Link href="/account/credits">AT Credits</Link>. If the document you need is missing, contact us with enough information to identify the purchase. On request, we will issue a receipt for a completed purchase. A QR payment
             instruction is not proof of receipt of money or confirmation that a
             contract was concluded.
           </p>

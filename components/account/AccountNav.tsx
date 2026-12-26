@@ -1,4 +1,5 @@
 import Link from "next/link";
+import AccountNavLink from "./AccountNavLink";
 import { canAccessMemberZone, type PermissionProfile } from "@/lib/permissions";
 import { getPublicDictionary } from "@/lib/i18n/public";
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
@@ -19,13 +20,13 @@ export default async function AccountNav({
   const accountLinks = [
     { href: "/account", label: dictionary.overview },
     { href: "/account/library", label: dictionary.library },
-    { href: "/account/inbox", label: locale === "cs" ? "Zprávy · Inbox" : "Inbox" },
+    { href: "/account/inbox", label: locale === "cs" ? "Zprávy" : "Inbox" },
     { href: "/account/credits", label: dictionary.credits },
+    { href: "/account/membership", label: dictionary.membership },
     { href: "/account/profile", label: dictionary.profile },
     { href: "/account/security", label: dictionary.security },
     { href: "/account/settings", label: dictionary.settings },
     { href: "/account/community", label: dictionary.community },
-    { href: "/account/membership", label: dictionary.membership },
   ];
 
   return (
@@ -34,14 +35,10 @@ export default async function AccountNav({
       <p className="artales-account-sidebar__hint">{dictionary.hint}</p>
       <nav className="artales-account-nav" aria-label={dictionary.ariaLabel}>
         {accountLinks.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            className="artales-account-nav__link"
-          >
+          <AccountNavLink key={link.href} href={link.href}>
             {link.label}
             {link.href === "/account/inbox" ? <InboxUnreadCount count={unread} locale={locale}/> : null}
-          </Link>
+          </AccountNavLink>
         ))}
 
         <div className="artales-account-nav__group">
@@ -53,6 +50,7 @@ export default async function AccountNav({
               {dictionary.memberZone}
             </Link>
           ) : null}
+          <Link href="/legal/contact" className="artales-account-nav__link">{locale === "cs" ? "Pomoc a kontakt" : "Help and contact"}</Link>
           <Link href="/gallery" className="artales-account-nav__link">
             {dictionary.gallery}
           </Link>

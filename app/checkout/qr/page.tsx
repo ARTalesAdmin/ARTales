@@ -40,8 +40,8 @@ const copy = {
     qrAlt: "Dynamický QR kód pro platbu ARTales",
     qrReady: "QR je vytvořený pro tuto konkrétní platbu. Přesto prosím v bance zkontroluj částku a variabilní symbol.",
     qrMissingTitle: "QR zatím nelze vygenerovat",
-    qrMissingText: "Pro dynamické QR je potřeba nastavit IBAN. Do té doby použij údaje výše ručně.",
-    configMissing: "Chybí platební konfigurace. Pro produkci nastav alespoň ARTALES_QR_IBAN.",
+    qrMissingText: "QR kód nyní není dostupný. Pokud si nejsi jistý/á platebními údaji, kontaktuj nás před platbou.",
+    configMissing: "Platební údaje nyní nejsou úplné. Nic neplať a kontaktuj ARTales.",
     manualCheck: "Ruční kontrola",
     cancelled: "Platební pokyn byl zrušený. Pokud jsi už zaplatil/a, napiš nám prosím přes podporu.",
     alreadyClosed: "Tento platební pokyn už není aktivní.",
@@ -78,8 +78,8 @@ const copy = {
     qrAlt: "Dynamic ARTales payment QR code",
     qrReady: "This QR code is generated for this specific payment. Please still check the amount and variable symbol in your banking app.",
     qrMissingTitle: "QR cannot be generated yet",
-    qrMissingText: "Dynamic QR requires IBAN configuration. Until then, use the manual payment details above.",
-    configMissing: "Payment configuration is missing. For production, set at least ARTALES_QR_IBAN.",
+    qrMissingText: "The QR code is unavailable. If you are unsure about the payment details, contact us before paying.",
+    configMissing: "Payment details are incomplete. Do not pay; contact ARTales.",
     manualCheck: "Manual check",
     cancelled: "This payment instruction has been cancelled. If you already paid, please contact support.",
     alreadyClosed: "This payment instruction is no longer active.",
@@ -145,15 +145,15 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
 
   return (
     <div className="artales-public-shell">
-      <PublicHeader active="gallery" />
-      <main className="artales-checkout-coming-soon artales-checkout-qr">
+      <PublicHeader active="credits" />
+      <main className="artales-checkout-coming-soon artales-checkout-qr" lang={locale}>
         <p className="artales-product-panel__eyebrow">{t.eyebrow}</p>
         <h1>{isClosed ? t.alreadyClosed : canPay ? t.title : (locale === "cs" ? "QR platby jsou dočasně pozastavené" : "QR payments are temporarily paused")}</h1>
-        {canPay ? <p>{t.intro}</p> : null}
+        {canPay ? <p>{t.intro}</p> : !isClosed ? <p role="status">{locale === "cs" ? "Novou platbu nyní neposílej. Údaje objednávky zůstávají dostupné pro kontrolu a případný dotaz." : "Do not send a new payment right now. Order details remain available for your records and any enquiry."}</p> : null}
 
         {successNotice ? <div className="artales-account-notice artales-account-notice--success">{successNotice}</div> : null}
         {errorNotice ? <div className="artales-account-notice artales-account-notice--error">{errorNotice}</div> : null}
-        {isCancelled ? <div className="artales-account-notice artales-account-notice--error">{t.alreadyClosed}</div> : null}
+        {isCancelled ? <div className="artales-account-notice artales-account-notice--error">{t.cancelled}</div> : null}
         <section className="artales-qr-payment-grid">
           <article className="artales-qr-payment-card artales-qr-payment-card--highlight">
             <p className="artales-account-card__label">{t.type}</p>
@@ -221,9 +221,9 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
           ) : null}
           <a className="artales-button" href={purchaseContactHref(order.id, locale)}>{t.contactSupport}</a>
           <Link className="artales-button-secondary" href="/legal/purchases">{locale === "cs" ? "Nákupy a reklamace" : "Purchases and complaints"}</Link>
-          <Link className="artales-button-secondary" href="/checkout/credits">{t.backToCredit}</Link>
+          <Link className="artales-button-secondary" href="/account/credits">{locale === "cs" ? "Moje platby a kredit" : "My payments and credit"}</Link>
           <Link className="artales-button-secondary" href="/account/library">{t.library}</Link>
-          <Link className="artales-button-secondary" href="/checkout/support">{t.support}</Link>
+          {MANUAL_QR_PURCHASES_OPEN && <Link className="artales-button-secondary" href="/checkout/support">{t.support}</Link>}
         </div>
       </main>
     </div>

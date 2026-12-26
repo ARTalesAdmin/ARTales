@@ -1,0 +1,70 @@
+/* Customer-facing commerce uses the existing ARTales theme tokens. */
+.artales-commerce { max-width: 1120px; display: grid; gap: clamp(18px, 3vw, 30px); }
+.artales-commerce-heading {
+  display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: clamp(20px, 5vw, 48px); align-items: center;
+  padding: clamp(22px, 4vw, 42px); border: 1px solid var(--artales-border);
+  border-radius: 22px; background: var(--artales-surface-strong); color: var(--artales-ink);
+}
+.artales-commerce-heading h1 {
+  font: 500 clamp(2.6rem, 6vw, 4.5rem)/1.07 Georgia, "Times New Roman", serif;
+  letter-spacing: -.035em; margin: 0 0 .45em;
+}
+.artales-commerce-heading p { max-width: 60ch; color: var(--artales-muted); line-height: 1.6; margin: 0; }
+.artales-commerce-price { border-inline-start: 1px solid var(--artales-border); padding-inline-start: clamp(16px, 4vw, 36px); }
+.artales-commerce-price span { display: block; font-size: .95rem; color: var(--artales-muted); }
+.artales-commerce-price strong { display: block; font: 500 clamp(3rem, 7vw, 5rem)/1.1 Georgia, serif; margin: .15em 0; }
+.artales-commerce-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.artales-commerce-grid--two { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.artales-commerce-card {
+  min-width: 0; display: flex; flex-direction: column; gap: .8rem;
+  padding: clamp(18px, 3vw, 28px); border: 1px solid var(--artales-border);
+  border-radius: 18px; background: var(--artales-surface-strong); color: var(--artales-ink);
+}
+.artales-commerce-card h2 { font: 500 1.65rem/1.2 Georgia, serif; margin: 0; }
+.artales-commerce-card p { color: var(--artales-muted); line-height: 1.6; margin: 0; }
+.artales-commerce-card > a { margin-top: auto; }
+.artales-commerce-actions, .artales-commerce-footer { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.artales-commerce-actions { margin-top: 20px; }
+.artales-commerce-footer { border-top: 1px solid var(--artales-border); padding-top: 18px; }
+.artales-commerce-notice {
+  border: 1px solid var(--artales-border); border-inline-start: 3px solid var(--artales-gold);
+  border-radius: 14px; padding: 16px 20px; background: var(--artales-surface-strong);
+  color: var(--artales-ink); overflow-wrap: anywhere;
+}
+.artales-commerce-notice p { margin: .4rem 0; line-height: 1.5; color: var(--artales-muted); }
+.artales-commerce :is(a:not(.artales-button):not(.artales-button-secondary)), .artales-commerce-notice a { text-decoration: underline; text-underline-offset: .2em; color: var(--artales-link, var(--artales-ink)); }
+.artales-commerce-data { margin: 0; display: grid; gap: 10px; }
+.artales-commerce-data div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--artales-border); padding-bottom: 8px; }
+.artales-commerce-data dt { color: var(--artales-muted); }
+.artales-commerce-data dd { margin: 0; font-weight: 650; }
+.artales-account-nav__link[aria-current="page"] { color: var(--artales-internal-nav-active-text); background: var(--artales-internal-nav-active-bg); border-color: var(--artales-internal-nav-border); font-weight: 700; }
+.artales-account-content .artales-inbox-message--unread { border-inline-start: 3px solid var(--artales-gold) !important; }
+.artales-account-content .artales-inbox-help { display: grid; gap: .6rem; }
+.artales-account-content .artales-inbox-help p { margin: 0; }
+.artales-credit-payment-card .artales-credit-document-links { display: flex; flex-wrap: wrap; gap: .5rem; }
+.artales-credit-document-links a { white-space: normal; text-align: center; }
+.artales-checkout-qr .artales-commerce-data { margin-block: 1rem; }
+.artales-withdrawal-form { display: grid; gap: 1rem; }
+.artales-withdrawal-form label { display: grid; gap: .35rem; }
+.artales-withdrawal-form :is(input,textarea) {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--artales-border-strong);
+  border-radius: 10px; background: var(--artales-surface-strong); color: var(--artales-ink); font: inherit;
+}
+.artales-withdrawal-form :is(input,textarea):focus-visible, .artales-commerce :is(a,button):focus-visible { outline: 2px solid var(--artales-gold); outline-offset: 3px; }
+@media (max-width: 760px) {
+  .artales-commerce-heading, .artales-commerce-grid, .artales-commerce-grid--two { grid-template-columns: minmax(0,1fr); }
+  .artales-commerce-price { border-inline-start: 0; border-top: 1px solid var(--artales-border); padding: 20px 0 0; }
+}
+
+
+/* Preserve readable labels and buttons at narrow widths and long translations. */
+.artales-commerce-actions > a,
+.artales-commerce-footer > a { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.artales-commerce-data dd { overflow-wrap: anywhere; min-width: 0; }
+.artales-commerce-notice a { display: inline-block; margin-top: .35rem; }
+@media (max-width: 480px) {
+  .artales-commerce-actions { align-items: stretch; flex-direction: column; }
+  .artales-commerce-actions > a { text-align: center; }
+  .artales-commerce-data div { flex-direction: column; gap: .15rem; }
+}

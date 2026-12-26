@@ -130,7 +130,7 @@
   background: currentColor;
 }
 .artales-care .care-state[data-state="active"]::before {
-  background: #548961;
+  background: var(--artales-internal-success-border);
 }
 .artales-care .care-tools {
   display: grid;
@@ -259,6 +259,7 @@
   padding: 0.8rem 0;
   border-bottom: 1px solid var(--care-line);
 }
+.artales-care details:last-child { border-bottom: 0; }
 .artales-care article.artales-member-panel {
   margin: 0.6rem 0;
   padding: 0.6rem 1rem;
@@ -277,7 +278,9 @@
   border-radius: 0.65rem;
 }
 .artales-care [role="alert"] {
-  border-left: 4px solid #bc6446;
+  border-inline-start: 4px solid var(--artales-internal-danger-border);
+  background: var(--artales-internal-danger-bg);
+  color: var(--artales-internal-danger-text);
 }
 @media (max-width: 850px) {
   .artales-care.care-directory :is(table, tbody, tr, td) {
@@ -322,3 +325,61 @@
     width: 100%;
   }
 }
+
+.artales-care.care-payments .artales-admin-payment-list {
+  display: grid;
+  gap: 1.15rem;
+}
+.artales-care.care-payments .artales-admin-payment-card {
+  border: 1px solid var(--care-line);
+  border-radius: 0.9rem;
+  padding: clamp(0.9rem, 2vw, 1.5rem);
+}
+.artales-care.care-payments .artales-admin-payment-card__main,
+.artales-care.care-payments .artales-admin-payment-card__actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+}
+.artales-care.care-payments .artales-admin-payment-card__actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  margin-top: 1rem;
+}
+.artales-care :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--care-gold);
+  outline-offset: 3px;
+}
+.artales-care .care-message-drafts summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--care-link);
+}
+.artales-care .care-draft-body {
+  white-space: pre-wrap;
+  padding: 1rem;
+  background: var(--care-tint);
+  border-radius: 0.6rem;
+  user-select: text;
+}
+
+
+/* Keep each administrative action visibly separate, including narrow layouts. */
+.artales-care.care-payments .artales-admin-payment-card__actions > form {
+  margin: 0;
+  padding: clamp(0.8rem, 2vw, 1.15rem);
+  border: 1px solid var(--care-line);
+  border-radius: 0.8rem;
+  background: var(--artales-internal-surface);
+  align-content: start;
+}
+.artales-care.care-payments .artales-admin-payment-card__actions:empty {
+  display: none;
+}
+.artales-care .artales-admin-payment-card--cancelled { opacity: 1; }
+.artales-care .artales-admin-payment-card__flag {
+  background: var(--artales-internal-warning-bg);
+  color: var(--artales-internal-warning-text);
+  border: 1px solid var(--artales-internal-warning-border);
+}
+.artales-care .artales-admin-pagination span { color: var(--artales-internal-text-muted); }
+.artales-care .care-message-drafts > summary { padding-inline: 1rem; }
