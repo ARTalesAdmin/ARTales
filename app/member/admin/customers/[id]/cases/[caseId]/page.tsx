@@ -1,4 +1,5 @@
 import "../../../care.css";
+import WithdrawalEconomicsPanel from "../../../withdrawal/WithdrawalEconomics";
 import WithdrawalNotices from "../../../withdrawal/WithdrawalNotices";
 import { senders, recommendedSender, caseEmail } from "@/lib/customerMail";
 import Link from "next/link";
@@ -19,6 +20,7 @@ export const dynamic = "force-dynamic";
 const errors: Record<string, string> = {
   stale_case: "Případ mezitím někdo změnil. Před dalším krokem zkontrolujte aktuální historii.",
   case_closed: "Případ je uzavřený. Nejdříve ho znovu otevřete.",
+  withdrawal_hold_pending: "Před uzavřením je třeba vypořádat rezervované AT.",
   economic_review_pending: "Navázaná ekonomická korekce stále vyžaduje posouzení. Případ zůstává otevřený.",
   recipient_unavailable: "Inbox příjemce není dostupný.",
   inbox_duplicate:
@@ -84,7 +86,7 @@ export default async function CustomerCasePage({
   searchParams,
 }: {
   params: Promise<{ id: string; caseId: string }>;
-  searchParams: Promise<{ error?: string; saved?: string; page?: string; noticepage?: string }>;
+  searchParams: Promise<{ error?: string; saved?: string; page?: string; noticepage?: string; economic?: string }>;
 }) {
   await requireAdmin();
   const { id, caseId } = await params;
@@ -133,6 +135,7 @@ export default async function CustomerCasePage({
           </>
         )}
       </nav>
+      {c.category === "refund" && <WithdrawalEconomicsPanel user={id} caseId={c.id} revision={c.revision} closed={closed||!canWrite} feedback={query.economic}/> }
       {c.category === "refund" && <WithdrawalNotices caseId={c.id} page={safePage(query.noticepage)} path={path+"/cases/"+c.id}/>}
       <section className="artales-member-panel">
         <h2>Situace</h2>

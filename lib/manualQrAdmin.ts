@@ -277,6 +277,7 @@ export async function cancelManualQrOrderAsAdmin(params:{orderId:string;adminUse
 export async function openManualQrCorrection(params:{orderId:string;adminUserId:string;reason:unknown}) {
   if (!isQrOrderId(params.orderId)) return {ok:false as const,reason:"order_not_found"};
   if (!isCorrectionReason(params.reason)) return {ok:false as const,reason:"invalid_correction_reason"};
+  if (params.reason==="customer_withdrawal") return {ok:false as const,reason:"withdrawal_case_required"};
   try {
     const client=createAdminClient();
     const {data:order,error:loadError}=await client.from("orders").select("id").eq("id",params.orderId).eq("provider","manual_qr").maybeSingle();

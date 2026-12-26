@@ -292,6 +292,7 @@ export default async function AccountCreditsPage({ searchParams }: PageProps) {
           <p className="artales-account-card__label">{dictionary.balanceLabel}</p>
           <h2>{commerce.creditBalance} {dictionary.creditUnit}</h2>
           <p>{dictionary.balanceText}</p>
+          {commerce.creditHeld > 0 && <p role="status">{locale === "cs" ? `Celkem ${commerce.creditTotal} AT; ${commerce.creditHeld} AT dočasně rezervováno k vyřízení případu. Zobrazený zůstatek je použitelný.` : `Total ${commerce.creditTotal} AT; ${commerce.creditHeld} AT temporarily reserved while a case is reviewed. The displayed balance is available to spend.`}</p>}
         </div>
         <div className="artales-credit-hero__actions">
           <Link className="artales-button" href="/checkout/credits">{dictionary.topUpCta}</Link>
