@@ -1,6 +1,8 @@
 import { randomUUID } from "crypto";
 import { qrRetrySelection } from "@/lib/manualQrEconomicContract";
 import Link from "next/link";
+import { packagePresentation } from "@/components/checkout/packagePresentation";
+import { PurchaseAvailability } from "@/components/checkout/PurchaseAvailability";
 import PublicHeader from "@/components/public/PublicHeader";
 import { requireCompletedAccountProfile } from "@/lib/account";
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
@@ -23,11 +25,11 @@ const copy = {
     eyebrow: "Čtenářský kredit",
     title: "Dobít kredit ARTales",
     intro:
-      "Dobij si AT kredity do čtenářské peněženky a používej je postupně pro online čtení, ediční soubory, členství i podporu ARTales. Produkty a členství se pak platí přehledně ze zůstatku účtu.",
+      "Dobij si AT kredity pro online čtení, členství nebo podporu ARTales. Vyber balíček a zkontroluj přesnou částku před objednáním.",
     launchLabel: "Platební cesta",
-    launchTitle: "QR převod jako dostupná alternativa",
+    launchTitle: "Platba bankovním převodem",
     launchText:
-      "Dobití teď probíhá přes QR / bankovní převod. Platební bránu připravíme později jako pohodlnější způsob dobíjení, ale princip zůstane stejný: nejdřív AT peněženka, potom čtení a edice.",
+      "Po potvrzení objednávky obdržíš údaje pro převod. Kredit připíšeme po ručním ověření platby; není třeba nám oznamovat, že jsi zaplatil/a.",
     country: "Země zákazníka",
     submit: "Zkontrolovat nabídku",
     submitPending: "Připravuji rekapitulaci…",
@@ -45,11 +47,11 @@ const copy = {
     eyebrow: "Reader credit",
     title: "Top up ARTales credit",
     intro:
-      "Top up AT Credits into the reader wallet and use them gradually for online reading, editions, membership and ARTales support. Products and membership are then paid clearly from the account balance.",
+      "Top up AT Credits for online reading, membership or supporting ARTales. Choose a package and review the exact amount before placing an order.",
     launchLabel: "Payment path",
-    launchTitle: "QR transfer as an available alternative",
+    launchTitle: "Payment by bank transfer",
     launchText:
-      "Top-up currently uses QR / bank transfer. A payment gateway can later become the more convenient top-up method, but the principle remains the same: AT wallet first, then reading and editions.",
+      "After placing your order, you will receive the transfer details. Credit is added after manual payment verification; you do not need to tell us you have paid.",
     country: "Customer country",
     submit: "Review offer",
     submitPending: "Preparing review…",
@@ -100,11 +102,11 @@ export default async function CreditTopupPage({ searchParams }: PageProps) {
   if (!MANUAL_QR_PURCHASES_OPEN) {
     return (
       <div className="artales-public-shell">
-        <PublicHeader active="gallery" />
-        <main className="artales-checkout-coming-soon artales-checkout-qr artales-credit-checkout">
+        <PublicHeader active="credits" />
+        <main className="artales-checkout-coming-soon artales-checkout-qr artales-credit-checkout" lang={locale}>
           <p className="artales-product-panel__eyebrow">{t.eyebrow}</p>
           <h1>{t.title}</h1>
-          <p role="status">{locale === "cs" ? "Nové QR platby jsou dočasně pozastavené. Stávající kredit a knihovna zůstávají dostupné." : "New QR payments are temporarily paused. Your existing credit and library remain available."}</p>
+          <PurchaseAvailability locale={locale} open={MANUAL_QR_PURCHASES_OPEN} />
           <div className="artales-account-actions">
             <Link className="artales-button-secondary" href="/account/credits">{locale === "cs" ? "Můj kredit" : "My credit"}</Link>
             <Link className="artales-button-secondary" href="/account/library">{t.library}</Link>
@@ -123,8 +125,8 @@ export default async function CreditTopupPage({ searchParams }: PageProps) {
 
   return (
     <div className="artales-public-shell">
-      <PublicHeader active="gallery" />
-      <main className="artales-checkout-coming-soon artales-checkout-qr artales-credit-checkout">
+      <PublicHeader active="credits" />
+      <main className="artales-checkout-coming-soon artales-checkout-qr artales-credit-checkout" lang={locale}>
         <p className="artales-product-panel__eyebrow">{t.eyebrow}</p>
         <h1>{t.title}</h1>
         <p>{t.intro}</p>
@@ -144,10 +146,10 @@ export default async function CreditTopupPage({ searchParams }: PageProps) {
         <section className="artales-credit-package-grid" aria-label={t.eyebrow}>
           {availablePackages.map((item) => (
             <article key={item.code} className="artales-credit-package-card">
-              {item.badge ? <p className="artales-credit-package-card__badge">{item.badge}</p> : null}
+              
               <p className="artales-account-card__label">{item.creditAmount} {t.credits}</p>
-              <h2>{item.title}</h2>
-              <p>{item.description}</p>
+              <h2>{packagePresentation(item, locale).title}</h2>
+              <p>{packagePresentation(item, locale).description}</p>
               <strong>{item.creditAmount} {t.credits}</strong>
               <p className="artales-member-muted">{t.priceNote}</p>
               <form action={createCreditTopupOrder} className="artales-credit-package-card__form">

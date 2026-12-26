@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./commerce.css";
 import PwaRegister from "@/components/pwa/PwaRegister";
 import ThemeScript from "@/components/theme/ThemeScript";
 import { cookies } from "next/headers";

@@ -1,12 +1,12 @@
 export const enAccount = {
   nav: {
     eyebrow: "Personal account",
-    hint: "Identity, security, reader preferences and future purchases live here.",
+    hint: "Your library, credit, messages and account preferences.",
     overview: "Overview",
     library: "My library",
     profile: "Profile",
     security: "Security",
-    settings: "Reader settings",
+    settings: "Settings",
     community: "Community",
     membership: "Membership",
     credits: "AT Credits",
@@ -41,7 +41,7 @@ export const enAccount = {
     libraryCta: "Open library",
     profileLabel: "Profile",
     securityLabel: "Security",
-    settingsLabel: "Reader settings",
+    settingsLabel: "Settings",
     communityLabel: "Community",
     membershipLabel: "Membership",
     profileText:
@@ -150,7 +150,7 @@ export const enAccount = {
     openCredits: "Manage credit",
     topUpCredits: "Top up credit",
     supportArtales: "Support ARTales",
-    readerSettings: "Reader settings",
+    readerSettings: "Settings",
     readerSettingsText:
       "Adjust interface language, reader theme, text width, density and collapsed controls.",
     openSettings: "Open settings",
@@ -283,7 +283,7 @@ export const enAccount = {
     creditModelText:
       "Early members help ARTales grow from the beginning. Their price reflects that trust while the catalogue, editions and community layer continue to expand.",
     paymentNotice:
-      "ARTales keeps a simple credit model: top up AT first, then use it for membership, titles, editions or support. Automatic renewal and a payment gateway can later become a more convenient layer above the same wallet.",
+      "Membership is paid from available AT Credit for 30 days. It does not renew automatically.",
     period: "30 days",
     standardPrice: "standard",
     noStandardPrice: "Free account layer.",
@@ -296,7 +296,7 @@ export const enAccount = {
     activationError: "Membership could not be activated. Please try again or contact support.",
     activateCta: "Activate with AT Credits",
     activationHint: "Activates for 30 days and adds the matching member unlocks or Library access.",
-    notEnoughCreditHint: "Top up AT Credits first. Once the balance is sufficient, membership is activated from the wallet.",
+    notEnoughCreditHint: "To activate, you need sufficient available AT Credit.",
     topUpAndActivateCta: "Top up AT Credits",
     currentMembershipLabel: "Active membership",
     activeUntilPrefix: "Active until",
@@ -320,7 +320,7 @@ export const enAccount = {
           "A calm start for regular reading. Two unlocks are included directly in the membership value.",
         unlocks: "2 member permanent online unlocks per period",
         credits: "Paid from the AT wallet; unlocks remain a reader benefit",
-        prices: "Owned-title discount for PDF/EPUB editions",
+        prices: "Reduced prices for upcoming PDF/EPUB editions of unlocked titles",
       },
       plus: {
         name: "Plus",
@@ -329,7 +329,7 @@ export const enAccount = {
         badge: "Best value",
         unlocks: "5 member permanent online unlocks per period",
         credits: "Paid from the AT wallet; the main value is directly in reading",
-        prices: "Owned-title discount for PDF/EPUB editions",
+        prices: "Reduced prices for upcoming PDF/EPUB editions of unlocked titles",
       },
       library: {
         name: "Library",
@@ -350,7 +350,7 @@ export const enAccount = {
       },
       {
         title: "The AT wallet is the foundation",
-        text: "Topped-up AT Credits stay universal: use them for membership, title unlocks, editions or ARTales support. Membership is valued directly through reading value — unlocks, access and a stronger relationship with works.",
+        text: "Use available AT Credits for membership, permanent online unlocks or ARTales support.",
       },
       {
         title: "Library is time-based access",
@@ -358,7 +358,7 @@ export const enAccount = {
       },
     ],
     pricebookLabel: "Edition prices",
-    pricebookTitle: "When you own online access, another format costs less",
+    pricebookTitle: "Upcoming PDF and EPUB editions",
     pricebookPoints: [
       {
         title: "Online unlock",
@@ -366,11 +366,11 @@ export const enAccount = {
       },
       {
         title: "PDF or EPUB after unlock",
-        text: "After a permanent online unlock, the PDF or EPUB edition of the same work costs 1 AT instead of 2 AT.",
+        text: "Once available, an edition will cost 1 AT instead of 2 AT after a permanent online unlock.",
       },
       {
         title: "PDF + EPUB bundle",
-        text: "The bundle costs 3 AT by default and 2 AT after the online unlock. You do not pay twice for the same text, only for another form of the work.",
+        text: "The planned bundle price is 3 AT, or 2 AT after a permanent online unlock.",
       },
     ],
     patronageLabel: "Support ARTales",
@@ -393,11 +393,11 @@ export const enAccount = {
   },
   credits: {
     kicker: "AT Credits",
-    title: "Credit, reading and ARTales support",
-    lede: "AT Credits keep your reader choices in one place. Top up your account, spend them on titles and editions, or gift part of them to help build the library.",
-    balanceLabel: "Current balance",
+    title: "AT Credits and payments",
+    lede: "Check your available credit, payment history and receipts. Use credit for reading, membership or supporting the library.",
+    balanceLabel: "Available credit",
     balanceText:
-      "Credit stays with your account and can be used at your own pace: permanent online unlocks, editions, membership, or ARTales support.",
+      "Use this credit for permanent online unlocks, membership or ARTales support.",
     creditUnit: "AT",
     topUpCta: "Top up AT Credits",
     supportCta: "Support ARTales",
@@ -405,12 +405,12 @@ export const enAccount = {
       {
         label: "Reading",
         title: "Choose your own path",
-        text: "AT Credit is not a single purchase. You top it up once and later decide whether to read online, add an edition, activate membership, or wait for another title.",
+        text: "Use credit gradually as you choose what interests you. Read online, activate membership or wait for another title.",
       },
       {
         label: "Editions",
         title: "Unlocked titles get better edition prices",
-        text: "When a work is permanently unlocked online, the related PDF or EPUB edition receives an owner price. You are not paying twice for the same text, only for another form of the work.",
+        text: "PDF and EPUB editions are in preparation. Once available, a permanent online unlock of the same title will give you a reduced edition price.",
       },
       {
         label: "Library",
@@ -443,7 +443,7 @@ export const enAccount = {
     openHall: "Open ARTales Hall",
     giftLabel: "Gift from credit",
     giftTitle: "Gift AT Credit to ARTales",
-    giftText: "If you have available credit, you can gift part of it toward editorial work, covers, reader development, and new ARTales layers. This is the cleanest support path from your account.",
+    giftText: "You can voluntarily gift available credit toward editorial work, covers and reader development. This is not a book or membership purchase.",
     giftAmountLabel: "Custom amount in AT",
     giftPresetPrefix: "Gift",
     giftCta: "Gift credit",
@@ -621,11 +621,11 @@ export const enAccount = {
     sendReset: "Send reset e-mail",
   },
   settings: {
-    kicker: "Reader settings",
+    kicker: "Settings",
     title: "Your reading defaults",
     lede: "Choose a calm Reader default. Open the details only when you need them.",
-    saveError: "Reader settings could not be saved. Try again.",
-    saveSuccess: "Reader settings saved.",
+    saveError: "Settings could not be saved. Try again.",
+    saveSuccess: "Settings saved.",
     interfaceLanguage: "Interface language",
     interfaceLanguageHelp:
       "Used by localized public/account surfaces. Localization is gradual, so some pages may still keep their current language.",

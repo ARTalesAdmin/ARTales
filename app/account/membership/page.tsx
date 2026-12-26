@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MANUAL_QR_PURCHASES_OPEN } from "@/lib/manualQrPayments";
 import { randomUUID } from "node:crypto";
 import { requireCompletedAccountProfile } from "@/lib/account";
 import { getPublicDictionary } from "@/lib/i18n/public";
@@ -123,9 +124,9 @@ export default async function AccountMembershipPage({ searchParams }: PageProps)
               {tierCode === "free_reader" ? null : (
                 <div className="artales-membership-activation-form">
                   {membershipStatus.creditBalance < tier.foundingAt ? (
-                    <Link className="artales-button" href="/checkout/credits">
+                    MANUAL_QR_PURCHASES_OPEN ? <Link className="artales-button" href="/checkout/credits">
                       {dictionary.topUpAndActivateCta}
-                    </Link>
+                    </Link> : <p className="artales-account-muted">{isCs ? "Dobití je dočasně pozastavené." : "Top-ups are temporarily paused."}</p>
                   ) : (
                     <form action={activateMembership}>
                       <input type="hidden" name="tier" value={tierCode} />
@@ -215,7 +216,7 @@ export default async function AccountMembershipPage({ searchParams }: PageProps)
       </section>
 
       <div className="artales-account-actions">
-        <Link className="artales-button" href="/checkout/credits">{dictionary.topUpCredits}</Link>
+        {MANUAL_QR_PURCHASES_OPEN ? <Link className="artales-button" href="/checkout/credits">{dictionary.topUpCredits}</Link> : <Link className="artales-button" href="/account/credits">{isCs ? "Můj kredit" : "My credit"}</Link>}
         <Link className="artales-button-secondary" href="/credits">{dictionary.creditInfo}</Link>
         <Link className="artales-button-secondary" href="/hall">{dictionary.openHall}</Link>
         <Link className="artales-button-secondary" href="/account/library">{dictionary.openLibrary}</Link>

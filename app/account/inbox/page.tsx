@@ -55,14 +55,14 @@ export default async function InboxPage({searchParams}:{searchParams?:Promise<Re
     ?(await getWelcomeUnlockStatus(profile.id)).available:false;
   return <section className="artales-account-page">
     <p className="artales-account-kicker">{cs?"Můj účet":"My account"}</p>
-    <h1>Inbox</h1>
+    <h1>{cs ? "Zprávy" : "Inbox"}</h1>
     <p className="artales-account-lede">{cs?"Zprávy od ARTales, informace o vašem účtu a důležitá upozornění.":"Messages from ARTales, account information and important notices."}</p>
-    <p>{cs?"Na zprávy zatím nelze přímo odpovědět v Inboxu. Pro odpověď použijte ":"Replies are not yet available directly in the Inbox. To reply, use the "}<Link href="/legal/contact">{cs?"kontaktní údaje ARTales":"ARTales contact details"}</Link>{cs?". Uveďte předmět zprávy a případné ID případu.":". Include the message subject and case ID if present."}</p>
+    <aside className="artales-account-card artales-inbox-help"><h2>{cs ? "Potřebuješ odpovědět?" : "Need to reply?"}</h2><p>{cs ? "Z tohoto přehledu zatím nelze odpovědět přímo. Napiš nám e-mailem a uveď předmět zprávy nebo ID případu, pokud je uvedené." : "Direct replies are not available here yet. Email us with the message subject or case ID, if shown."}</p><div className="artales-account-actions artales-account-actions--inline"><Link className="artales-button-secondary" href="/legal/contact">{cs ? "Kontakt ARTales" : "Contact ARTales"}</Link><Link className="artales-button-secondary" href="/account/settings">{cs ? "Nastavení komunikace" : "Contact preferences"}</Link></div></aside>
     {unread===null?<p className="artales-account-muted">{cs?"Počet nepřečtených zpráv není dostupný.":"Unread count is unavailable."}</p>:<p>{cs?`Nepřečtené zprávy: ${unread}`:`Unread messages: ${unread}`}</p>}
     {params.error?<p role="alert">{cs?"Přečtení se nepodařilo potvrdit. Zkontrolujte aktuální stav.":"Reading could not be confirmed. Please check the current status."}</p>:null}
     {!page?<p role="alert">{cs?"Zprávy nyní nelze načíst. Zkuste to prosím znovu.":"Messages could not be loaded. Please try again."}</p>:
       <div className="artales-inbox-list">
-        {page.messages.length===0?<p>{cs?"Na této stránce nejsou žádné zprávy.":"There are no messages on this page."}</p>:page.messages.map(message=><Message key={message.id} message={message} locale={locale} welcomeAvailable={welcomeAvailable}/>)}
+        {page.messages.length===0?<p>{cs?"Zatím tu nejsou žádné zprávy.":"There are no messages here yet."}</p>:page.messages.map(message=><Message key={message.id} message={message} locale={locale} welcomeAvailable={welcomeAvailable}/>)}
         <div className="artales-account-actions artales-account-actions--inline">
           {cursor?<Link className="artales-button-secondary" href="/account/inbox">{cs?"Nejnovější zprávy":"Latest messages"}</Link>:null}
           {page.next?<Link className="artales-button-secondary" href={`/account/inbox?${new URLSearchParams({before:page.next.createdAt,id:page.next.id})}`}>{cs?"Starší zprávy":"Older messages"}</Link>:null}
