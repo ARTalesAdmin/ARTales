@@ -322,3 +322,39 @@
     width: 100%;
   }
 }
+
+.artales-care.care-payments .artales-admin-payment-list {
+  display: grid;
+  gap: 1.15rem;
+}
+.artales-care.care-payments .artales-admin-payment-card {
+  border: 1px solid var(--care-line);
+  border-radius: 0.9rem;
+  padding: clamp(0.9rem, 2vw, 1.5rem);
+}
+.artales-care.care-payments .artales-admin-payment-card__main,
+.artales-care.care-payments .artales-admin-payment-card__actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+}
+.artales-care.care-payments .artales-admin-payment-card__actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  margin-top: 1rem;
+}
+.artales-care :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--care-gold);
+  outline-offset: 3px;
+}
+.artales-care .care-message-drafts summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--care-link);
+}
+.artales-care .care-draft-body {
+  white-space: pre-wrap;
+  padding: 1rem;
+  background: var(--care-tint);
+  border-radius: 0.6rem;
+  user-select: text;
+}

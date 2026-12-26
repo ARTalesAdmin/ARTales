@@ -1,3 +1,4 @@
+import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
 import type { ReactNode } from "react";
 import PublicHeader from "@/components/public/PublicHeader";
 import MemberZoneNav from "@/components/member/MemberZoneNav";
@@ -33,7 +34,7 @@ export default async function MemberLayout({
       <PublicHeader />
       <div className="artales-member-shell artales-member-shell--embedded">
         <div className="artales-member-layout">
-          <MemberZoneNav role={profile.role} assignedOpenCount={assignedOpenCount} pendingQrCount={pendingQrCount}/>
+          <MemberZoneNav locale={resolveProfileLocale(profile, await getCookieLocale())} role={profile.role} assignedOpenCount={assignedOpenCount} pendingQrCount={pendingQrCount}/>
           <div className="artales-member-content"><MemberHelpButton/>{children}</div>
         </div>
       </div>

@@ -37,3 +37,18 @@ export function caseEmail(id: string, recipient: string | null) {
       : null;
   return { subject, href };
 }
+
+/** Editable reference copy only: never sent or persisted by this helper. */
+export function caseReplyDrafts(locale: "cs" | "en") {
+  return locale === "cs"
+    ? [
+        { title: "Přijetí dotazu", body: "Dobrý den,\n\nděkujeme za zprávu. Váš dotaz jsme obdrželi a prověříme jej. Jakmile budeme mít další informace, ozveme se.\n\nTým ARTales" },
+        { title: "Prověření platby", body: "Dobrý den,\n\nprověřujeme Vaši platbu. O potvrzení platby a dalším postupu Vás budeme informovat, jakmile budeme mít ověřené údaje.\n\nTým ARTales" },
+        { title: "Doplnění informací", body: "Dobrý den,\n\nabychom mohli pokračovat v řešení, prosíme o doplnění: [doplňte nezbytné informace]. Neposílejte nám hesla ani údaje k platební kartě.\n\nDěkujeme, tým ARTales" },
+      ]
+    : [
+        { title: "Enquiry received", body: "Hello,\n\nthank you for your message. We have received your enquiry and will look into it. We will be in touch when we have further information.\n\nThe ARTales team" },
+        { title: "Payment check", body: "Hello,\n\nwe are checking your payment. We will let you know about payment confirmation and the next steps once we have verified the details.\n\nThe ARTales team" },
+        { title: "More information needed", body: "Hello,\n\nto continue assisting you, please provide: [add the necessary information]. Please do not send passwords or card details.\n\nThank you, the ARTales team" },
+      ];
+}

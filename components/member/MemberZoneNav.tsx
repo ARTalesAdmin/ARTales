@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { LEGAL_SCREEN_V1_ENABLED } from "@/lib/legal/featureFlag";
 import { CANDIDATES_AB_ENABLED } from "@/lib/candidates/featureFlag";
 import {SEMANTIC_PIPELINE_ENABLED} from "@/lib/semantic/featureFlag";
-import { getInternalDictionary } from "@/lib/i18n/internal";
+import type { SupportedLocale } from "@/lib/i18n/config";
 import styles from "./MemberZoneNav.module.css";
 
 type NavItem = { href: string; label: string };
@@ -16,9 +16,9 @@ function isActivePath(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/");
 }
 
-export default function MemberZoneNav({ role, assignedOpenCount=0, pendingQrCount }: { role: string | null; assignedOpenCount?:number; pendingQrCount?:number|null }) {
+export default function MemberZoneNav({ role, assignedOpenCount=0, pendingQrCount, locale = "cs" }: { locale?: SupportedLocale; role: string | null; assignedOpenCount?:number; pendingQrCount?:number|null }) {
   const pathname = usePathname();
-  const { member } = getInternalDictionary();
+  const cs = locale === "cs";
   const editor = role === "admin" || role === "editor";
   const admin = role === "admin";
 
@@ -27,56 +27,56 @@ export default function MemberZoneNav({ role, assignedOpenCount=0, pendingQrCoun
   const groups: NavGroup[] = [
     {
       id: "discovery",
-      title: "VÝBĚR TITULŮ",
-      hint: "Náměty a posouzení",
+      title: (cs ? "VÝBĚR TITULŮ" : "TITLE SELECTION"),
+      hint: (cs ? "Náměty a posouzení" : "Ideas and assessment"),
       links: [
-        ...(admin ? [{ href: "/member/admin/prescreen/shadow", label: "Prescreen" }] : []),
+        ...(admin ? [{ href: "/member/admin/prescreen/shadow", label: (cs ? "Prescreen" : "Preliminary review") }] : []),
         ...(editor && CANDIDATES_AB_ENABLED
-          ? [{ href: "/member/candidates", label: "Kandidáti" }]
+          ? [{ href: "/member/candidates", label: (cs ? "Kandidáti" : "Candidates") }]
           : []),
         ...(editor && LEGAL_SCREEN_V1_ENABLED
-          ? [{ href: "/member/legal", label: "Právní screen" }]
+          ? [{ href: "/member/legal", label: (cs ? "Právní screen" : "Legal review") }]
           : []),
       ],
     },
     {
       id: "editorial",
-      title: "REDAKCE A KATALOG",
-      hint: "Obsah a jeho uspořádání",
+      title: (cs ? "REDAKCE A KATALOG" : "EDITORIAL & CATALOGUE"),
+      hint: (cs ? "Obsah a jeho uspořádání" : "Content and organisation"),
       links: editor
         ? [
-            ...(SEMANTIC_PIPELINE_ENABLED ? [{href:"/member/editorial-pipeline",label:"Redakční úkoly"}] : []),
-            { href: "/member/works", label: member.works },
-            { href: "/member/block-formats", label: "Formáty bloků" },
-            { href: "/member/authors", label: member.authors },
-            { href: "/member/collections", label: member.collections },
-            { href: "/member/tags", label: "Tagy" },
-            { href: "/member/resources", label: "Materiály a nástroje" },
+            ...(SEMANTIC_PIPELINE_ENABLED ? [{href:"/member/editorial-pipeline",label:(cs ? "Redakční úkoly" : "Editorial tasks")}] : []),
+            { href: "/member/works", label: (cs ? "Díla" : "Works") },
+            { href: "/member/block-formats", label: (cs ? "Formáty bloků" : "Block formats") },
+            { href: "/member/authors", label: (cs ? "Autoři" : "Authors") },
+            { href: "/member/collections", label: (cs ? "Kolekce" : "Collections") },
+            { href: "/member/tags", label: (cs ? "Tagy" : "Tags") },
+            { href: "/member/resources", label: (cs ? "Materiály a nástroje" : "Resources and tools") },
           ]
         : [],
     },
     {
       id: "community",
-      title: "KOMUNITA A ČTENÁŘI",
-      hint: "Podněty a přístupy",
+      title: (cs ? "KOMUNITA A ČTENÁŘI" : "COMMUNITY & READERS"),
+      hint: (cs ? "Podněty a přístupy" : "Submissions and access"),
       links: [
-        { href: "/member/submissions", label: "Příspěvky" },
-        { href: "/member/community", label: "Komunitní procesor" },
-        { href: "/member/entitlements", label: "Nároky čtenářů" },
-        ...(editor ? [{ href: "/member/invites", label: "Pozvánky" }] : []),
+        { href: "/member/submissions", label: (cs ? "Příspěvky" : "Submissions") },
+        { href: "/member/community", label: (cs ? "Komunitní procesor" : "Community workflow") },
+        { href: "/member/entitlements", label: (cs ? "Nároky čtenářů" : "Reader access") },
+        ...(editor ? [{ href: "/member/invites", label: (cs ? "Pozvánky" : "Invitations") }] : []),
       ],
     },
     {
       id: "administration",
-      title: "SPRÁVA ARTales",
-      hint: "Analytika a provoz",
+      title: (cs ? "SPRÁVA ARTales" : "ARTales ADMINISTRATION"),
+      hint: (cs ? "Analytika a provoz" : "Analytics and operations"),
       links: admin
         ? [
-            { href: "/member/admin/dashboard", label: "Admin přehled" },
-            { href: "/member/admin/editorial-performance", label: "Redakční výkon" },
-            { href: "/member/admin/ai-usage", label: "Spotřeba AI" },
-            { href: "/member/admin/payments", label: "QR platby" },
-            { href: "/member/admin/customers", label: "Zákazníci" },
+            { href: "/member/admin/dashboard", label: (cs ? "Admin přehled" : "Overview") },
+            { href: "/member/admin/editorial-performance", label: (cs ? "Redakční výkon" : "Editorial performance") },
+            { href: "/member/admin/ai-usage", label: (cs ? "Spotřeba AI" : "AI usage") },
+            { href: "/member/admin/payments", label: (cs ? "QR platby" : "QR payments") },
+            { href: "/member/admin/customers", label: (cs ? "Zákazníci" : "Customers") },
           ]
         : [],
     },
@@ -96,20 +96,20 @@ export default function MemberZoneNav({ role, assignedOpenCount=0, pendingQrCoun
       >
         {item.label}
         {item.href==="/member/admin/payments" && pendingQrCount!==undefined && (pendingQrCount===null || pendingQrCount>0)
-          ? <span className="artales-member-nav__task-badge" aria-label={pendingQrCount===null?"Počet nepotvrzených QR objednávek nedostupný":`${pendingQrCount} QR objednávek bez potvrzené platby`}>{pendingQrCount===null?"?":pendingQrCount}</span> : null}
+          ? <span className="artales-member-nav__task-badge" aria-label={pendingQrCount===null?(cs?"Počet nepotvrzených QR objednávek nedostupný":"Pending QR payment count unavailable"):(cs?`${pendingQrCount} QR objednávek bez potvrzené platby`:`${pendingQrCount} QR orders awaiting payment confirmation`)}>{pendingQrCount===null?"?":pendingQrCount}</span> : null}
         {item.href==="/member/editorial-pipeline"&&assignedOpenCount>0
-          ?<span className="artales-member-nav__task-badge" aria-label={`${assignedOpenCount} přiřazených nedokončených úkolů`}>{assignedOpenCount}</span>:null}
+          ?<span className="artales-member-nav__task-badge" aria-label={cs?`${assignedOpenCount} přiřazených nedokončených úkolů`:`${assignedOpenCount} assigned unfinished tasks`}>{assignedOpenCount}</span>:null}
       </Link>
     );
   }
 
   return (
     <aside className="artales-member-sidebar">
-      <p className="artales-member-sidebar__title">{member.zoneTitle}</p>
-      <p className="artales-member-sidebar__subtitle">{member.zoneSubtitle}</p>
+      <p className="artales-member-sidebar__title">{(cs ? "Interní zóna" : "Workspace")}</p>
+      <p className="artales-member-sidebar__subtitle">{(cs ? "Redakce a správa ARTales" : "ARTales editorial and administration")}</p>
 
-      <nav className="artales-member-nav" aria-label="Navigace interní zóny">
-        {navLink({ href: "/member", label: member.overview })}
+      <nav className="artales-member-nav" aria-label={cs ? "Navigace interní zóny" : "Workspace navigation"}>
+        {navLink({ href: "/member", label: (cs ? "Přehled" : "Overview") })}
 
         {groups.filter((group) => group.links.length > 0).map((group) => (
           <section
@@ -126,8 +126,8 @@ export default function MemberZoneNav({ role, assignedOpenCount=0, pendingQrCoun
         ))}
 
         <div className={"artales-member-nav__group " + styles.footer}>
-          {navLink({ href: "/account", label: "Můj účet" })}
-          {navLink({ href: "/gallery", label: member.publicGallery })}
+          {navLink({ href: "/account", label: (cs ? "Můj účet" : "My account") })}
+          {navLink({ href: "/gallery", label: (cs ? "Galerie" : "Gallery") })}
         </div>
       </nav>
     </aside>
