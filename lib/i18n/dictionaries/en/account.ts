@@ -471,6 +471,7 @@ export const enAccount = {
       cancelled: "Cancelled",
     },
     paymentStateTexts: {
+      paused: "The order is awaiting payment confirmation. Payments are currently paused; do not send a new payment. If you have already paid, contact us only if you need help.",
       pending:
         "This instruction is waiting for payment. Open the QR detail, check the details, and complete payment in your banking app.",
       reported:
@@ -482,7 +483,7 @@ export const enAccount = {
       cancelled:
         "This payment instruction was cancelled and no longer needs action.",
       refunded:
-        "This record was cancelled after completion. If credit had been added, it was balanced by a correction in the history.",
+        "A cancellation or correction is recorded for this order. See your credit history for AT movements. This status alone does not confirm a bank refund.",
     },
     variableSymbol: "Variable symbol",
     country: "Country",

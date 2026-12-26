@@ -17,3 +17,11 @@ Based on production main d2b2eca40feae6aa1ac6222e4db4ad66dfd6fa8c (PR #412); pre
 ## Verification and release
 
 Risk medium, target production safe only after preview review, DB no, Env no. Revert this isolated PR to roll back app presentation; no DB rollback is required. Review both public languages/themes and narrow viewport; confirm account navigation, wallet and membership, order records, downloadable document links, communication preferences and inbox using authorized test accounts. Closed checkout/withdrawal gates must remain closed. No live payment, withdrawal or communication side effects are required for testing.
+
+
+## Final review — presentation follow-up
+
+- Avoid conflicting guidance for old unpaid orders while the purchase gate is closed; historic order detail remains reachable. Cancellation/correction wording does not certify a bank refund.
+- Localize known staff status and entitlement display codes without changing their stored values or unknown-state fallback. Remove a duplicate empty message.
+- Improve narrow-width payment recap wrapping, theme-aware status colors, and separate manual-operation panels. Do not change any form action, required evidence, role or economic transition.
+- Previous exact preview 95be5e9: Vercel READY, both isolated economic PostgreSQL 17 and editorial integration workflows passed. Browser authentication blocked access to the protected preview; production reference inspected only. Full authenticated browser review still requires an authorized test session; do not treat source/HTTP smoke as visual proof.

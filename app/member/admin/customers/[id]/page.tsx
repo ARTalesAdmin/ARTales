@@ -1,5 +1,5 @@
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
-import { careTranslator, careDate, type CareTranslate } from "@/lib/i18n/customerCare";
+import { careTranslator, careDate, careCode, type CareTranslate } from "@/lib/i18n/customerCare";
 import "../care.css";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -109,7 +109,7 @@ export default async function CustomerPage({
   const p = d.profile;
   const preferred =
     p.preferred_contact_channel === "inbox"
-      ? "Inbox"
+      ? careCode("inbox", uiLocale)
       : p.preferred_contact_channel === "email"
         ? "E-mail"
         : t("E-mail (výchozí)");
@@ -143,7 +143,7 @@ export default async function CustomerPage({
           </p>
           <h1>{p.display_name || p.handle || p.email || p.id}</h1>
           <p>
-            {p.email} · {p.is_active ? t("Aktivní") : t("Neaktivní")} · {p.role}
+            {p.email} · {p.is_active ? t("Aktivní") : t("Neaktivní")} · {careCode(p.role, uiLocale)}
           </p>
         </div>
         <Link className="artales-button-secondary" href="/member/admin/customers/cases">{t("Případy zákazníků")}{" "}</Link>
@@ -160,7 +160,7 @@ export default async function CustomerPage({
         <a href="#orders">{t("Platby")}</a>
         <a href="#ledger">{t("Historie AT")}</a>
         <a href="#entitlements">{t("Knihy")}</a>
-        <a href="#messages">Inbox</a>
+        <a href="#messages">{careCode("inbox", uiLocale)}</a>
       </nav>
       <Section title={t("Profil")}>
         <dl className="artales-admin-metric-list">
@@ -246,7 +246,7 @@ export default async function CustomerPage({
                   {d.ledger.data.map((r) => (
                     <tr key={r.id}>
                       <td>{displayDate(r.created_at)}</td>
-                      <td>{r.credit_type}</td>
+                      <td>{careCode(r.credit_type, uiLocale)}</td>
                       <td>
                         {r.amount > 0 ? "+" : ""}
                         {r.amount}
@@ -292,7 +292,7 @@ export default async function CustomerPage({
                         <tr key={r.id}>
                           <td>{work?.title || r.work_id || "—"}</td>
                           <td>
-                            {r.entitlement_type} · {r.source}
+                            {careCode(r.entitlement_type, uiLocale)} · {r.source}
                           </td>
                           <td>
                             {current
@@ -355,7 +355,7 @@ export default async function CustomerPage({
                       return (
                         <tr key={r.id}>
                           <td>
-                            {displayDate(r.created_at)} · {r.provider}
+                            {displayDate(r.created_at)} · {careCode(r.provider, uiLocale)}
                             <br />
                             <small>{r.id}</small>
                           </td>
@@ -364,7 +364,7 @@ export default async function CustomerPage({
                             {r.currency}
                           </td>
                           <td>
-                            {r.status} · {r.payment_status}
+                            {careCode(r.status, uiLocale)} · {careCode(r.payment_status, uiLocale)}
                             <br />{t("Zaplaceno:")}{" "}{displayDate(r.paid_at)}
                           </td>
                           <td>
@@ -375,7 +375,7 @@ export default async function CustomerPage({
                                 {!d.qr.available
                                   ? t("Korekční evidence nedostupná")
                                   : qr?.correction
-                                    ? `${qr.correction.caseId} · ${qr.correction.outcome}`
+                                    ? `${qr.correction.caseId} · ${careCode(qr.correction.outcome, uiLocale)}`
                                     : qr
                                       ? `VS ${qr.variableSymbol || "—"}`
                                       : t("Detail mimo načtený rozsah")}

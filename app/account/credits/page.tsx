@@ -21,6 +21,7 @@ function formatDate(value: string, locale: string) {
     day: "2-digit",
     month: "short",
     year: "numeric",
+    timeZone: "Europe/Prague",
   }).format(new Date(value));
 }
 
@@ -29,7 +30,7 @@ function getPaymentState(payment: ReaderManualQrPaymentItem, dictionary: ReturnT
     return {
       label: dictionary.paymentStates.cancelled,
       className: "artales-credit-status artales-credit-status--muted",
-      text: payment.status === "refunded" ? dictionary.paymentStateTexts.refunded : dictionary.paymentStateTexts.cancelled,
+      text: payment.status === "refunded" || payment.paymentStatus === "refunded" ? dictionary.paymentStateTexts.refunded : dictionary.paymentStateTexts.cancelled,
     };
   }
 
@@ -54,7 +55,7 @@ function getPaymentState(payment: ReaderManualQrPaymentItem, dictionary: ReturnT
   return {
     label: dictionary.paymentStates.pending,
     className: "artales-credit-status artales-credit-status--pending",
-    text: dictionary.paymentStateTexts.pending,
+    text: MANUAL_QR_PURCHASES_OPEN ? dictionary.paymentStateTexts.pending : dictionary.paymentStateTexts.paused,
   };
 }
 
@@ -158,7 +159,7 @@ function PaymentCard({
 
       {isActive ? (
         <Link className="artales-button-secondary" href={`/checkout/qr?order=${encodeURIComponent(payment.id)}`}>
-          {dictionary.openPaymentInstruction}
+          {MANUAL_QR_PURCHASES_OPEN ? dictionary.openPaymentInstruction : (locale === "cs" ? "Zobrazit objednávku" : "View order")}
         </Link>
       ) : null}
       <QrIssuedDocumentLinks orderId={payment.id} kinds={documentKinds} locale={locale}/>

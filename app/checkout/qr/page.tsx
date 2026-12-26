@@ -149,11 +149,11 @@ export default async function ManualQrCheckoutPage({ searchParams }: PageProps) 
       <main className="artales-checkout-coming-soon artales-checkout-qr" lang={locale}>
         <p className="artales-product-panel__eyebrow">{t.eyebrow}</p>
         <h1>{isClosed ? t.alreadyClosed : canPay ? t.title : (locale === "cs" ? "QR platby jsou dočasně pozastavené" : "QR payments are temporarily paused")}</h1>
-        {canPay ? <p>{t.intro}</p> : null}
+        {canPay ? <p>{t.intro}</p> : !isClosed ? <p role="status">{locale === "cs" ? "Novou platbu nyní neposílej. Údaje objednávky zůstávají dostupné pro kontrolu a případný dotaz." : "Do not send a new payment right now. Order details remain available for your records and any enquiry."}</p> : null}
 
         {successNotice ? <div className="artales-account-notice artales-account-notice--success">{successNotice}</div> : null}
         {errorNotice ? <div className="artales-account-notice artales-account-notice--error">{errorNotice}</div> : null}
-        {isCancelled ? <div className="artales-account-notice artales-account-notice--error">{t.alreadyClosed}</div> : null}
+        {isCancelled ? <div className="artales-account-notice artales-account-notice--error">{t.cancelled}</div> : null}
         <section className="artales-qr-payment-grid">
           <article className="artales-qr-payment-card artales-qr-payment-card--highlight">
             <p className="artales-account-card__label">{t.type}</p>

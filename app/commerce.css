@@ -56,3 +56,15 @@
   .artales-commerce-heading, .artales-commerce-grid, .artales-commerce-grid--two { grid-template-columns: minmax(0,1fr); }
   .artales-commerce-price { border-inline-start: 0; border-top: 1px solid var(--artales-border); padding: 20px 0 0; }
 }
+
+
+/* Preserve readable labels and buttons at narrow widths and long translations. */
+.artales-commerce-actions > a,
+.artales-commerce-footer > a { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.artales-commerce-data dd { overflow-wrap: anywhere; min-width: 0; }
+.artales-commerce-notice a { display: inline-block; margin-top: .35rem; }
+@media (max-width: 480px) {
+  .artales-commerce-actions { align-items: stretch; flex-direction: column; }
+  .artales-commerce-actions > a { text-align: center; }
+  .artales-commerce-data div { flex-direction: column; gap: .15rem; }
+}

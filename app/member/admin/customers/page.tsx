@@ -1,5 +1,5 @@
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
-import { careTranslator, careDate } from "@/lib/i18n/customerCare";
+import { careTranslator, careDate, careCode } from "@/lib/i18n/customerCare";
 import "./care.css";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
@@ -79,11 +79,11 @@ export default async function CustomersPage({
                           <span className="care-state" data-state={row.is_active ? "active" : "inactive"}>
                             {row.is_active ? t("Aktivní") : t("Neaktivní")}
                           </span>{" "}
-                          · {row.role}
+                          · {careCode(row.role, uiLocale)}
                         </td>
                         <td data-label={t("Kontakt")}>
                           {row.preferred_contact_channel === "inbox"
-                            ? "Inbox"
+                            ? careCode("inbox", uiLocale)
                             : row.preferred_contact_channel === "email"
                               ? "E-mail"
                               : t("E-mail (výchozí)")}
@@ -95,7 +95,6 @@ export default async function CustomersPage({
                 </table>
               </div>
             )}
-            {result.data?.length === 0 && <p>{t("Žádný účet na této stránce.")}</p>}
             <nav className="artales-admin-pagination">
               {page > 1 ? <Link href={href(page - 1)}>{t("Předchozí")}</Link> : <span />}
               <span>{t("Strana")}{" "}{page}</span>

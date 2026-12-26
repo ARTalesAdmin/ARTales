@@ -462,6 +462,7 @@ export const csAccount = {
       cancelled: "Stornováno",
     },
     paymentStateTexts: {
+      paused: "Objednávka čeká na potvrzení platby. Platby jsou nyní pozastavené; neposílej novou platbu. Pokud už jsi zaplatil/a, kontaktuj nás pouze v případě potřeby pomoci.",
       pending:
         "Pokyn čeká na platbu. Otevři QR detail, zkontroluj údaje a dokonči platbu v bankovní aplikaci.",
       reported:
@@ -472,7 +473,7 @@ export const csAccount = {
       supportAccepted: "Podpora byla přijata. Děkujeme.",
       cancelled: "Tento platební pokyn byl zrušen a nečeká na další akci.",
       refunded:
-        "Tento záznam byl stornován po vyřízení. Pokud byl připsán kredit, byl vyrovnán korekcí v historii.",
+        "U objednávky je evidováno storno nebo korekce. Pohyby AT najdeš v historii kreditu. Tento stav sám nepotvrzuje vrácení peněz na bankovní účet.",
     },
     variableSymbol: "Variabilní symbol",
     country: "Země",

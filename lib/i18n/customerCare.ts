@@ -358,6 +358,9 @@ export const careEnglish: Readonly<Record<string, string>> = {
 
 const careCzech: Readonly<Record<string, string>> = {
   "Čeká fulfillment": "Čeká na dokončení",
+  "Zaplaceno · čeká fulfillment": "Zaplaceno · čeká na dokončení",
+  "Platby a fulfillment": "Platby a dokončení objednávek",
+  "Autoritativní wallet RPC není určen pro neaktivní účty.": "U neaktivních účtů nelze ověřit aktuální zůstatek.",
   "Odeslat do Inboxu": "Odeslat do zpráv zákazníka",
   "Inbox": "Zprávy",
   "Refundace – ruční doklad": "Vrácení peněz – ruční záznam",
@@ -374,4 +377,33 @@ export function careTranslator(locale: SupportedLocale): CareTranslate {
 }
 export function careDate(value: string | null | undefined, locale: SupportedLocale) {
   return value ? new Date(value).toLocaleString(locale === "cs" ? "cs-CZ" : "en-GB", { timeZone: "Europe/Prague" }) : "—";
+}
+
+// Labels for known stored values; never change the actual state or stored evidence.
+// Unknown values remain visible rather than being presented as a verified status.
+const careCodes = {
+  admin: ["Administrátor", "Administrator"], editor: ["Editor", "Editor"],
+  member: ["Člen týmu", "Team member"], reader: ["Čtenář", "Reader"],
+  draft: ["Koncept", "Draft"], pending_payment: ["Čeká na platbu", "Awaiting payment"],
+  not_started: ["Nezahájeno", "Not started"], pending: ["Čeká na potvrzení", "Awaiting confirmation"],
+  paid: ["Zaplaceno", "Paid"], failed: ["Neúspěšné", "Failed"],
+  cancelled: ["Stornováno", "Cancelled"], fulfilled: ["Vyřízeno", "Completed"],
+  refunded: ["Storno / evidence refundace", "Cancellation / refund record"],
+  partially_refunded: ["Evidence částečné refundace", "Partial refund record"],
+  internal_corrected: ["Interní korekce AT", "Internal AT correction"],
+  review_required: ["Vyžaduje posouzení", "Review required"],
+  manual_qr: ["Ruční QR", "Manual QR"],
+  at_credit: ["AT kredit", "AT credit"],
+  member_unlock: ["Členské odemčení", "Member unlock"],
+  online_read: ["Online čtení", "Online reading"],
+  membership_access: ["Členství", "Membership"],
+  pdf_download: ["PDF", "PDF"], epub_download: ["EPUB", "EPUB"],
+  print_discount: ["Zvýhodnění tisku", "Print discount"],
+  inbox: ["Zprávy", "Inbox"], email: ["E-mail", "Email"],
+} satisfies Record<string, [string, string]>;
+export function careCode(value: string | null | undefined, locale: SupportedLocale) {
+  if (!value) return "—";
+  return Object.hasOwn(careCodes, value)
+    ? careCodes[value as keyof typeof careCodes][locale === "cs" ? 0 : 1]
+    : value;
 }

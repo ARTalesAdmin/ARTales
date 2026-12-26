@@ -1,5 +1,5 @@
 import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
-import { careTranslator, careDate, type CareTranslate } from "@/lib/i18n/customerCare";
+import { careTranslator, careDate, careCode, type CareTranslate } from "@/lib/i18n/customerCare";
 import "../../../care.css";
 import WithdrawalEconomicsPanel from "../../../withdrawal/WithdrawalEconomics";
 import WithdrawalNotices from "../../../withdrawal/WithdrawalNotices";
@@ -146,7 +146,7 @@ export default async function CustomerCasePage({
           ID: {c.id}{" "}{t("· založil")}{" "}{c.created_by} · {displayDate(c.created_at)}
         </small>
         <p>
-          {t("Kontakt:")} {p.preferred_contact_channel === "inbox" ? "Inbox" : "E-mail"} · {p.email} · {t("jazyk")}{" "}
+          {t("Kontakt:")} {p.preferred_contact_channel === "inbox" ? careCode("inbox", uiLocale) : "E-mail"} · {p.email} · {t("jazyk")}{" "}
           {p.preferred_locale || t("neuveden")}
         </p>
         {c.order_id ? (
@@ -160,9 +160,9 @@ export default async function CustomerCasePage({
             ) : null}
             {qr?.available && qr.orders[0] ? (
               <p>
-                {qr.orders[0].formattedAmount} · {qr.orders[0].status} · {qr.orders[0].paymentStatus}
+                {qr.orders[0].formattedAmount} · {careCode(qr.orders[0].status, uiLocale)} · {careCode(qr.orders[0].paymentStatus, uiLocale)}
                 {qr.orders[0].correction
-                  ? ` · ${t("Ekonomická korekce")} ${qr.orders[0].correction.caseId} (${qr.orders[0].correction.outcome})`
+                  ? ` · ${t("Ekonomická korekce")} ${qr.orders[0].correction.caseId} (${careCode(qr.orders[0].correction.outcome, uiLocale)})`
                   : ""}
               </p>
             ) : (
