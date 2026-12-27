@@ -1,5 +1,6 @@
 "use server";
 
+import { sendIssuedDocument } from "@/lib/transactionalMailServer";
 import { redirect } from "next/navigation";
 import { parseQrConfirmationFields, readQrSelectionField } from "@/lib/qrContractCheckout";
 import { isQrOrderId } from "@/lib/manualQrEconomicContract";
@@ -13,7 +14,10 @@ export async function confirmReviewedQrOrder(formData: FormData): Promise<void> 
   if (!input) redirect(reviewPath+"&error=invalid_confirmation");
   const result=await confirmQrContractReview(input);
   if (!result.ok && result.reason==="purchases_closed") redirect("/checkout/credits");
-  if (result.ok) redirect(`/checkout/qr?order=${encodeURIComponent(result.orderId)}`);
+  if (result.ok) {
+    await sendIssuedDocument(result.orderId,"contract_confirmation");
+    redirect(`/checkout/qr?order=${encodeURIComponent(result.orderId)}`);
+  }
   if (result.reason==="not_authenticated") redirect(`/login?error=register_required&next=${encodeURIComponent(reviewPath)}`);
   // Unknown confirmation results MUST preserve the review ID, never create
   // a fresh request key or encourage a second order before recovery.
