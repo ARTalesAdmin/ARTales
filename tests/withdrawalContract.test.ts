@@ -11,6 +11,9 @@ test("parse a declaration even with freeform contract information, no required r
 });
 test("production gate remains closed until durable acknowledgement delivery and abuse controls",()=>{
  assert.equal(WITHDRAWAL_WEB_OPEN,false);
- const source=readFileSync("app/legal/withdrawal/actions.ts","utf8");assert.ok(source.indexOf("if (!WITHDRAWAL_WEB_OPEN)")<source.indexOf("return fields ? receiveWithdrawal"));
+ const source=readFileSync("app/legal/withdrawal/actions.ts","utf8");
+ const gate=source.indexOf("if (!WITHDRAWAL_WEB_OPEN)"),intake=source.indexOf("const result=await receiveWithdrawal(fields)");
+ const mail=source.indexOf('if(result.status==="received")await sendIssuedDocument(result.receipt.id,"withdrawal_acknowledgement")');
+ assert.ok(gate>=0 && intake>gate && mail>intake,"intake and mail must remain behind the closed gate; send only after receipt");
  assert.match(readFileSync("app/legal/withdrawal/WithdrawalForm.tsx","utf8"),/Potvrdit odstoupení od smlouvy/);
 });
