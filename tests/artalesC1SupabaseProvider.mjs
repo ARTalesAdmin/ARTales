@@ -640,6 +640,7 @@ try {
  const adminMail=await rpc("artales_admin_document_mail",[actor,1,...contractArgs]);
  assert.equal(adminMail.body[0].events.length,1);
  assert.equal(adminMail.body[0].events[0].type,"email.delivered");
+ assert.equal(adminMail.body[0].can_reserve,false);
  assert.equal((await rpc("artales_admin_document_mail",[first.id,1,null,null])).body,null);
  assert.ok((await own(first,"rpc/artales_admin_document_mail","POST",{p_actor:actor,p_page:1,p_reference:null,p_kind:null})).status>=400);
  const noticeArgs=[withdrawalArgs[0],"withdrawal_acknowledgement"];
@@ -649,6 +650,10 @@ try {
  assert.equal(noticeClaim.body.sha256,accepted.body.sha256);
  assert.equal((await rpc("artales_record_document_mail",[noticeClaim.body.attempt_id,"unknown",null])).body,true);
  assert.deepEqual((await rpc("artales_claim_document_mail",noticeArgs)).body,{claimed:false});
+ assert.equal((await rpc("artales_reserve_manual_document_mail",[actor,...noticeArgs,"info@artales.net",true])).body,false);
+ query("update artales_legal_private.transactional_mail_attempts set started_at=clock_timestamp()-interval '6 minutes' where id='"+noticeClaim.body.attempt_id+"'");
+ assert.equal((await rpc("artales_admin_document_mail",[actor,1,...noticeArgs])).body[0].can_reserve,true);
+ assert.equal((await rpc("artales_reserve_manual_document_mail",[actor,...noticeArgs,"info@artales.net",true])).body,true);
  const manualArgs=["c3500000-0000-4000-8000-000000000004","withdrawal_acknowledgement"];
  assert.equal((await rpc("artales_reserve_manual_document_mail",[first.id,...manualArgs,"info@artales.net",true])).body,false);
  assert.equal((await rpc("artales_reserve_manual_document_mail",[actor,...manualArgs,"info@artales.net",true])).body,true);
@@ -659,7 +664,23 @@ try {
  const recordedManual=await rpc("artales_admin_document_mail",[actor,1,...manualArgs]);
  assert.equal(recordedManual.body[0].external_reference,"zoho-ci-id");
  assert.equal(recordedManual.body[0].events.length,0);
+ const raceMailArgs=["c3500000-0000-4000-8000-000000000002","withdrawal_acknowledgement"];
+ const [automaticRace,manualRace]=await Promise.all([
+  rpc("artales_claim_document_mail",raceMailArgs),
+  rpc("artales_reserve_manual_document_mail",[actor,...raceMailArgs,"info@artales.net",true])
+ ]);
+ assert.equal(Number(automaticRace.body.claimed===true)+Number(manualRace.body===true),1);
  assert.equal(c3Snapshot(),mailSnapshot,"mail effects mutated economic data");
+ const verifiedMailPayment=await rpc("artales_fulfill_verified_payment",[orderRef,"manual_qr","c4c-ci-bank",mailReview.offer.amount_cents,mailReview.offer.currency,actor]);
+ assert.equal(verifiedMailPayment.body.code,"fulfilled",JSON.stringify(verifiedMailPayment.body));
+ const paymentMailSnapshot=c3Snapshot();
+ const paidArgs=[orderRef,"payment_receipt"];
+ const paidClaim=await rpc("artales_claim_document_mail",paidArgs);
+ assert.equal(paidClaim.body.claimed,true);
+ const paidDoc=await rpc("artales_read_own_qr_issued_document",[first.id,...paidArgs]);
+ assert.equal(paidClaim.body.content,paidDoc.body.content);
+ assert.equal(paidClaim.body.sha256,paidDoc.body.sha256);
+ assert.equal(c3Snapshot(),paymentMailSnapshot,"receipt mail changed payment/AT evidence");
  console.log("PASS: atomic C4c, exact provider ledger, real Auth contact, concurrent one-shot claim, exact attachment, role denial, event replay and manual fallback");
 
 }finally{rmSync(root,{recursive:true,force:true});}

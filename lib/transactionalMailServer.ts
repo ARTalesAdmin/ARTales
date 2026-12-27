@@ -11,7 +11,7 @@ function config() {
 }
 export async function sendIssuedDocument(reference: string, kind: MailKind) {
   try {
-    return await dispatchMail(reference,kind,config(),{
+    return await dispatchMail(reference.toLowerCase(),kind,config(),{
       claim: async (id,k) => {
         const {data,error}=await createAdminClient().rpc("artales_claim_document_mail",{p_reference:id,p_kind:k});
         if(error) throw Error("claim unavailable");
@@ -33,7 +33,7 @@ export type AdminMailRow = {
   subject:string; content:string|null; outcome:string|null; started_at:string|null; provider_id:string|null;
   recorded_at:string|null; events:{type:string;at:string}[]; manual_sender:string|null;
   reserved_at:string|null; reserved_by:string|null; sent_at:string|null; sent_by:string|null;
-  external_reference:string|null; can_attempt:boolean;
+  external_reference:string|null; can_attempt:boolean; can_reserve:boolean;
 };
 export async function adminMailRows(page:number, reference?:string, kind?:MailKind):Promise<AdminMailRow[]|null> {
   const admin=await requireAdmin();

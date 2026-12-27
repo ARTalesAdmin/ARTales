@@ -177,7 +177,11 @@ begin
  coalesce((select jsonb_agg(jsonb_build_object('type',e.event_type,'at',e.event_at) order by e.event_at,e.event_id)
    from artales_legal_private.transactional_mail_events e where e.attempt_id=a.id),'[]'::jsonb) as events,
  m.sender as manual_sender,m.reserved_at,m.reserved_by,m.sent_at,m.sent_by,m.external_reference,
- (a.id is null and m.reference is null and artales_legal_private.transactional_mail_valid_address(s.recipient)) as can_attempt
+ (a.id is null and m.reference is null and artales_legal_private.transactional_mail_valid_address(s.recipient)) as can_attempt,
+ (m.reference is null and artales_legal_private.transactional_mail_valid_address(s.recipient) and
+  (a.id is null or (lower(a.recipient)=lower(s.recipient) and a.started_at<=statement_timestamp()-interval '5 minutes'
+  and not exists(select 1 from artales_legal_private.transactional_mail_events where attempt_id=a.id and event_type in ('email.delivered','email.complained'))
+  and (a.outcome<>'provider_accepted' or exists(select 1 from artales_legal_private.transactional_mail_events where attempt_id=a.id and event_type in ('email.bounced','email.failed','email.suppressed')))))) as can_reserve
  from artales_legal_private.transactional_mail_sources s
  left join artales_legal_private.transactional_mail_attempts a on a.reference=s.reference and a.kind=s.kind
  left join artales_legal_private.transactional_mail_manual m on m.reference=s.reference and m.kind=s.kind
@@ -191,11 +195,11 @@ revoke execute on function artales_legal_private.transactional_mail_subject(text
  public.artales_claim_document_mail(uuid,text),public.artales_record_document_mail(uuid,text,uuid),
  public.artales_record_document_mail_event(text,uuid,text,timestamptz,text,text,text,text),
  public.artales_reserve_manual_document_mail(uuid,uuid,text,text,boolean),
- public.artales_confirm_manual_document_mail(uuid,uuid,text),public.artales_admin_document_mail(uuid,integer,uuid,text)
+ public.artales_confirm_manual_document_mail(uuid,uuid,text,text),public.artales_admin_document_mail(uuid,integer,uuid,text)
  from public,anon,authenticated,service_role;
 grant execute on function public.artales_claim_document_mail(uuid,text),public.artales_record_document_mail(uuid,text,uuid),
  public.artales_record_document_mail_event(text,uuid,text,timestamptz,text,text,text,text),
- public.artales_reserve_manual_document_mail(uuid,uuid,text,text,boolean),public.artales_confirm_manual_document_mail(uuid,uuid,text),
+ public.artales_reserve_manual_document_mail(uuid,uuid,text,text,boolean),public.artales_confirm_manual_document_mail(uuid,uuid,text,text),
  public.artales_admin_document_mail(uuid,integer,uuid,text) to service_role;
 END;
 $artales_transactional_mail_atomic$;

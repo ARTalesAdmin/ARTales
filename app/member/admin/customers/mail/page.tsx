@@ -44,9 +44,7 @@ export default async function DocumentMailPage({searchParams}:{searchParams:Prom
       const draft=r.content&&r.recipient?prepareMail({...r,attempt_id:r.reference,subject},r.reference,r.kind):null;
       const hidden=<><input type="hidden" name="reference" value={r.reference}/><input type="hidden" name="kind" value={r.kind}/></>;
       const delivered=r.events.some(e=>e.type==="email.delivered"||e.type==="email.complained");
-      const failed=r.events.some(e=>["email.bounced","email.failed","email.suppressed"].includes(e.type));
-      const canReserve=manual&&!r.reserved_at&&!!draft&&!delivered&&(!r.outcome||
-        (!!r.started_at&&Date.now()-Date.parse(r.started_at)>300000&&(r.outcome!=="provider_accepted"||failed)));
+      const canReserve=manual&&r.can_reserve&&!!draft;
       return <section className="artales-member-panel" key={r.reference+":"+r.kind}>
         <h2>{detail?subject:<Link href={href(r.reference,r.kind)}>{subject}</Link>}</h2>
         <p>{r.issued_at} · {r.recipient??t("Kontakt vyžaduje kontrolu","Contact needs review")}</p>
