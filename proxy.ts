@@ -4,7 +4,7 @@ import { updateSession } from "@/lib/supabase/middleware"
 export async function proxy(request: NextRequest) {
   // Public catalogue delivery is intentionally session-independent and cacheable.
   // Do not refresh cookies or attach a user-dependent Set-Cookie response.
-  if (request.nextUrl.pathname==="/api/media/catalogue") return NextResponse.next()
+  if (request.nextUrl.pathname==="/api/media/catalogue" || request.nextUrl.pathname==="/api/webhooks/resend") return NextResponse.next()
   return await updateSession(request)
 }
 

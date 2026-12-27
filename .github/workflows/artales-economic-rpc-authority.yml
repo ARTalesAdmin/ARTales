@@ -48,6 +48,10 @@ on:
       - 'app/member/admin/payments/**'
       - 'app/member/admin/customers/**'
       - 'lib/adminCustomerCare.ts'
+      - 'lib/transactionalMail*.ts'
+      - 'tests/transactionalMail.test.ts'
+      - 'app/api/webhooks/resend/**'
+      - 'proxy.ts'
       - 'lib/customerMail.ts'
       - 'tests/customerMail.test.ts'
       - 'lib/purchaseContact.ts'
@@ -186,6 +190,10 @@ jobs:
         run: npx eslint lib/readerCommerce.ts lib/walletEconomicContract.ts lib/walletEconomicServer.ts app/member/entitlements/actions.ts app/member/entitlements/page.tsx tests/walletEconomicContract.test.ts
       - name: Inbox and contact preference lint
         run: npx eslint app/account/inbox app/account/settings components/account/AccountNav.tsx components/account/InboxUnreadCount.tsx components/account/ContactPreferencePanel.tsx components/public/PublicHeader.tsx lib/inboxContract.ts lib/inboxServer.ts lib/contactPreference.ts lib/contactPreferenceServer.ts tests/inboxContract.test.ts tests/contactPreference.test.ts
+      - name: Transactional mail unit tests (mock provider only)
+        run: |
+          npx eslint lib/transactionalMail*.ts tests/transactionalMail.test.ts app/api/webhooks/resend app/member/admin/customers/mail
+          npx tsx --test tests/transactionalMail.test.ts
       - run: npx tsx --test tests/economicRequest.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts tests/inboxContract.test.ts tests/contactPreference.test.ts tests/customerMail.test.ts tests/purchaseContact.test.ts tests/qrIssuedDocuments.test.ts
       - name: Manual customer care lint
         run: npx eslint app/member/admin/customers lib/adminCustomerCare.ts components/member/MemberZoneNav.tsx lib/customerMail.ts tests/customerMail.test.ts lib/purchaseContact.ts tests/purchaseContact.test.ts app/legal/purchases/page.tsx app/legal/page.tsx
@@ -302,7 +310,7 @@ jobs:
 
   c1-supabase-provider:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:

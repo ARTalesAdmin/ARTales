@@ -1,5 +1,6 @@
 "use server";
 
+import { sendIssuedDocument } from "@/lib/transactionalMailServer";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/guards";
 import { cancelManualQrOrderAsAdmin, fulfillManualQrOrder, openManualQrCorrection } from "@/lib/manualQrAdmin";
@@ -20,6 +21,7 @@ export async function fulfillManualQrPaymentAction(formData: FormData): Promise<
   });
   // Next redirect throws; keep it outside catch blocks. Never log raw evidence.
   if (!result.ok) redirect("/member/admin/payments?error="+encodeURIComponent(result.reason));
+  await sendIssuedDocument(orderId.toLowerCase(),"payment_receipt");
   redirect("/member/admin/payments?success=fulfilled");
 }
 

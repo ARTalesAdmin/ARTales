@@ -30,7 +30,8 @@ export default async function CustomersPage({
           <h1>{t("Zákazníci")}</h1>
           <p>{t("Účty, přístupy, platby a ruční zákaznická péče.")}</p>
         </div>
-        <Link className="artales-button-secondary" href="/member/admin/customers/cases">{t("Případy zákazníků")}{" "}</Link>
+        <div><Link className="artales-button-secondary" href="/member/admin/customers/cases">{t("Případy zákazníků")}{" "}</Link>{" "}
+        <Link className="artales-button-secondary" href="/member/admin/customers/mail">{uiLocale==="cs"?"Obchodní e-maily":"Transactional email"}</Link></div>
       </div>
       <section className="artales-member-panel">
         <div className="care-tools">
