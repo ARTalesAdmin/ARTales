@@ -1,3 +1,4 @@
+import { publicMetadata, seoContext } from "@/lib/seo/metadata.server";
 import Link from "next/link";
 import PublicHeader from "@/components/public/PublicHeader";
 import { getCookieLocale } from "@/lib/i18n/server";
@@ -6,9 +7,12 @@ import { MANUAL_QR_PURCHASES_OPEN } from "@/lib/manualQrPayments";
 import { PurchaseAvailability } from "@/components/checkout/PurchaseAvailability";
 
 export const dynamic = "force-dynamic";
+
+
 export async function generateMetadata() {
-  const cs = (await getCookieLocale()) === "cs";
-  return { title: cs ? "AT kredity" : "AT Credits", description: cs ? "Čtení, členství a podpora knihovny ARTales." : "Reading, membership and support for the ARTales library." };
+  const context = await seoContext();
+  const cs = context.locale==="cs";
+  return publicMetadata({...context,path:"/credits",title:cs?"AT kredity":"AT Credits",description:cs?"Čtení, členství a podpora knihovny ARTales.":"Reading, membership and support for the ARTales library."});
 }
 
 export default async function CreditsInfoPage() {

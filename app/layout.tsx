@@ -14,6 +14,8 @@ export const metadata: Metadata = {
   },
   description:
     "ARTales is an online library for calm reading, curated collections and a reader community around literature.",
+  // Fail closed; reviewed public routes explicitly opt in to indexing.
+  robots: { index: false, follow: false },
   applicationName: "ARTales",
   manifest: "/manifest.webmanifest",
   appleWebApp: {

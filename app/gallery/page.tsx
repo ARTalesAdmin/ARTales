@@ -1,3 +1,5 @@
+import { localCatalogueHref } from "@/lib/seo/catalogue";
+import { publicMetadata, seoContext } from "@/lib/seo/metadata.server";
 import Link from "next/link"
 import { getWorksForGallery } from "@/lib/dbWorks"
 import { getLocalizedLanguageLabel } from "@/lib/dictionaries/language"
@@ -22,6 +24,13 @@ function getWorkLabel(originType: string, labels: ReturnType<typeof getPublicDic
     default:
       return labels.literaryWork
   }
+}
+
+
+export async function generateMetadata() {
+  const context = await seoContext();
+  const cs = context.locale==="cs";
+  return publicMetadata({...context,path:"/gallery",title:cs?"Galerie děl":"Library gallery",description:cs?"Objevujte publikovaná literární díla a ukázky v knihovně ARTales.":"Discover published literary works and reading previews in the ARTales library."});
 }
 
 export default async function GalleryPage() {
@@ -66,7 +75,7 @@ export default async function GalleryPage() {
                 }) ?? work.summary
                 return (
                   <article key={work.id} className="artales-gallery-card">
-                    <Link href={`/work/${work.slug}`} aria-label={`${t.openDetail}: ${title}`}>
+                    <Link href={localCatalogueHref(`/work/${work.slug}`,locale)} aria-label={`${t.openDetail}: ${title}`}>
                       <WorkCoverImage
                         title={title}
                         imagePath={work.cover_image_path}
@@ -82,13 +91,13 @@ export default async function GalleryPage() {
                       </p>
 
                       <h2>
-                        <Link href={`/work/${work.slug}`}>{title}</Link>
+                        <Link href={localCatalogueHref(`/work/${work.slug}`,locale)}>{title}</Link>
                       </h2>
 
                       <div className="artales-gallery-card__meta">
                         <span>
                           {common.author}: {work.author ? (
-                            <Link className="artales-gallery-card__author-link" href={`/author/${work.author.slug}`}>{work.author.name}</Link>
+                            <Link className="artales-gallery-card__author-link" href={localCatalogueHref(`/author/${work.author.slug}`,locale)}>{work.author.name}</Link>
                           ) : (
                             t.unknownAuthor
                           )}
@@ -106,7 +115,7 @@ export default async function GalleryPage() {
                       <Link className="artales-button" href={`/reader/${work.slug}`}>
                         {t.readPreview}
                       </Link>
-                      <Link className="artales-button-secondary" href={`/work/${work.slug}`}>
+                      <Link className="artales-button-secondary" href={localCatalogueHref(`/work/${work.slug}`,locale)}>
                         {t.openDetail}
                       </Link>
                     </div>

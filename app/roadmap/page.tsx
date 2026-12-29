@@ -1,12 +1,17 @@
+import { publicMetadata, seoContext } from "@/lib/seo/metadata.server";
 import Link from "next/link";
 import PublicHeader from "@/components/public/PublicHeader";
 import { getCookieLocale } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "Co se chystá · ARTales",
-};
+
+
+export async function generateMetadata() {
+  const context = await seoContext();
+  const cs = context.locale==="cs";
+  return publicMetadata({...context,path:"/roadmap",title:cs?"Co se chystá":"What’s next",description:cs?"Plány a směr dalšího rozvoje knihovny ARTales.":"Plans and future directions for the ARTales library."});
+}
 
 export default async function RoadmapPage() {
   const locale = await getCookieLocale();

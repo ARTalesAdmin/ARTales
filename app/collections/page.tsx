@@ -1,3 +1,5 @@
+import { localCatalogueHref } from "@/lib/seo/catalogue";
+import { publicMetadata, seoContext } from "@/lib/seo/metadata.server";
 import Link from "next/link";
 import PublicHeader from "@/components/public/PublicHeader";
 import { getCollectionsForPublicGallery } from "@/lib/dbCollections";
@@ -6,6 +8,13 @@ import { getPublicDictionary } from "@/lib/i18n/public";
 import { pickLocalizedText } from "@/lib/localizedContent";
 import { getCatalogueStorageImageUrl } from "@/lib/storageImages";
 import { getLocalizedCollectionTypeLabel } from "@/lib/collectionTypes";
+
+
+export async function generateMetadata() {
+  const context = await seoContext();
+  const cs = context.locale==="cs";
+  return publicMetadata({...context,path:"/collections",title:cs?"Kolekce":"Collections",description:cs?"Procházejte tematické a kurátorské kolekce literárních děl ARTales.":"Explore thematic and curated collections of literary works in ARTales."});
+}
 
 export default async function CollectionsPage() {
   const [collections, locale] = await Promise.all([
@@ -50,7 +59,7 @@ export default async function CollectionsPage() {
               return (
                 <article key={collection.id} className="artales-gallery-card">
                   <Link
-                    href={`/collections/${collection.slug}`}
+                    href={localCatalogueHref(`/collections/${collection.slug}`,locale)}
                     aria-label={`${t.openCollection}: ${title}`}
                     style={{ display: "block", textDecoration: "none" }}
                   >
@@ -85,7 +94,7 @@ export default async function CollectionsPage() {
                     </p>
 
                     <h2>
-                      <Link href={`/collections/${collection.slug}`}>
+                      <Link href={localCatalogueHref(`/collections/${collection.slug}`,locale)}>
                         {title}
                       </Link>
                     </h2>
@@ -99,7 +108,7 @@ export default async function CollectionsPage() {
                     </p>
 
                     <div className="artales-gallery-card__actions">
-                      <Link className="artales-button-secondary" href={`/collections/${collection.slug}`}>
+                      <Link className="artales-button-secondary" href={localCatalogueHref(`/collections/${collection.slug}`,locale)}>
                         {t.openCollection}
                       </Link>
                     </div>

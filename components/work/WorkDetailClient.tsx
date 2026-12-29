@@ -1,3 +1,4 @@
+import { localCatalogueHref } from "@/lib/seo/catalogue";
 import Link from "next/link";
 import type { WorkDetailItem } from "@/lib/dbWorks";
 import WorkCoverImage from "@/components/work/WorkCoverImage";
@@ -497,7 +498,7 @@ export default function WorkDetailClient({
 
       <main className="artales-public-main artales-work-detail-main">
         <p style={{ margin: "0 0 22px" }}>
-          <Link href="/gallery" style={{ color: "#5f5247" }}>
+          <Link href={localCatalogueHref("/gallery",locale)} style={{ color: "#5f5247" }}>
             {"<- "}
             {t.backToGallery}
           </Link>
@@ -529,7 +530,7 @@ export default function WorkDetailClient({
                   <dt>{common.author}</dt>
                   <dd>
                     {work.author ? (
-                      <Link href={`/author/${work.author.slug}`}>{authorName}</Link>
+                      <Link href={localCatalogueHref(`/author/${work.author.slug}`,locale)}>{authorName}</Link>
                     ) : (
                       t.unknownAuthor
                     )}
@@ -542,7 +543,7 @@ export default function WorkDetailClient({
                       {localizedCollections.map((collection, index) => (
                         <span key={collection.id}>
                           {index > 0 ? ", " : ""}
-                          <Link href={`/collections/${collection.slug}`}>{collection.displayTitle}</Link>
+                          <Link href={localCatalogueHref(`/collections/${collection.slug}`,locale)}>{collection.displayTitle}</Link>
                         </span>
                       ))}
                     </dd>
@@ -613,7 +614,7 @@ export default function WorkDetailClient({
               {t.byAuthor}{" "}
               {work.author ? (
                 <Link
-                  href={`/author/${work.author.slug}`}
+                  href={localCatalogueHref(`/author/${work.author.slug}`,locale)}
                   style={{ color: "var(--artales-ink)", fontWeight: 800 }}
                 >
                   {authorName}
@@ -648,7 +649,7 @@ export default function WorkDetailClient({
                   {localizedCollections.map((collection, index) => (
                     <span key={collection.id}>
                       {index > 0 ? ", " : ""}
-                      <Link href={`/collections/${collection.slug}`} style={{ color: "var(--artales-ink)", fontWeight: 800 }}>
+                      <Link href={localCatalogueHref(`/collections/${collection.slug}`,locale)} style={{ color: "var(--artales-ink)", fontWeight: 800 }}>
                         {collection.displayTitle}
                       </Link>
                     </span>
