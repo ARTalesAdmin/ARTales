@@ -1,0 +1,20 @@
+# ARTales C6 — financial report v1
+
+Issue #414 / C6. Selectively adapts the reporting foundation in #394; no dependency on that branch, C4c/D1 or Nexus.
+
+## Operation
+Active admins only: member zone → Finance, select month or full year (Europe/Prague), download UTF-8 BOM semicolon CSV. It is an aggregate, refreshed at request time, not a sealed accounting record. CSV includes period, cutoff, evidence, raw integer minor units, AT units, per-currency subtotals, and explicit unavailable values; machine codes are stable across UI locales. No order IDs, customer details, bank references or notes in the response. No conversion or mixed-currency totals.
+
+- Recorded receipts: only manual QR fulfillment and payment snapshots matching canonical order/payment facts with admin attestation. Period is **confirmation timestamp**, not actual bank settlement. Refunded status does not erase the original recorded confirmation.
+- Legacy assertions: paid/refunded status without canonical proof, using recorded paid_at; known historical test may be among these. No inferred payment or alteration/backfill. Missing date, invalid amount or malformed currency tracked separately; excluded from monetary sums. Unknown dimensions classified as unknown.
+- Refunds: customer care events of kind refund with unique reference, declared occurred_on date and positive amount/currency. Reports use declared transfer date and current recorded evidence, including late/backdated attestations. No automatic transfer or independent bank reconciliation; events may not be linked to a confirmed order. No inferred netting.
+- Internal corrections: correction cases grouped by reason/outcome and record time, reversed AT already in the ledger. Not evidence of bank refunds. Withdrawal holds are not cash or ledger movements; C3c access revocations/settlement are handled by existing tools.
+- AT: opening and closing aggregate ledger totals include legacy and exclude holds as separate concepts; positive and negative movements by source, not a currency and not necessarily new emission.
+- Quality counters are current all-time order states, except negative wallets at cutoff; not additive or period-flow measures. Seller/test-live remain unclassified for canonical confirmations. Current pending QR count is not receipts.
+- Actual bank-reconciled receipts/refunds, commercial revenue, costs, payment fees, payouts, net cash, tax are not supported by these records; unavailable, never zero. AI usage telemetry remains in the existing separate AI usage view, not actual cash expense.
+- Existing analytics dashboard and its CSV no longer present a mixed-currency number labeled EUR; status counts are explicitly not a payment measure.
+
+## Release and verification
+One additive stable security-invoker RPC, service-role only with active-admin recheck. No rows touched; no new writer, scheduled task, email, endpoint for customers, Env change or sale enablement. Migration requires C3c already applied. CI must use disposable PG17 / native Supabase CLI and the real service/browser role boundaries; verify exact migration ledger, canonical vs legacy, dated refund replay, DST, wallet reconciliation and no read effects. Unit tests cover exact integer sums, parsing, CSV quoting/formula protection, distinct currencies/evidence, unknown values and failure.
+
+Before release: confirm main and migration history, review exact head and approved DB PLAN separately. C4c/D1 PR #415 has an earlier migration timestamp; if releasing both, prefer that migration before C6 or explicitly review migration ordering. No production APPLY or deployment without approval. Without C6 RPC the UI fails closed and export returns unavailable. Roll back application via revert (no automatic removal of the additive read RPC; any future DB change needs its own review). After authorized release, check admin desktop/mobile CS/EN, dates, CSV import, ordinary reader/editor denial and compare aggregates with independently checked records; do not generate live transactions just to test.

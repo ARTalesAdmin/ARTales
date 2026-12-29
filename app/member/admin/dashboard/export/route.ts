@@ -12,6 +12,7 @@ export async function GET(request: Request) {
 
   return new NextResponse(csv, {
     headers: {
+      "Cache-Control": "private, no-store",
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}"`,
     },

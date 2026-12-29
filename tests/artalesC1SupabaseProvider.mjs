@@ -582,5 +582,77 @@ try {
  console.log("PASS: atomic C3c settlement, exact provider ledger, isolated reservation and revocations, browser denial, and wallet contention");
 
 
+
+ // C6: exact additive report, no economic writes, actual service/anon/auth ACLs.
+ const reportName="20261229090000_artales_financial_reporting_v1.sql",reportVersion=reportName.slice(0,14);
+ const reportBody=readFileSync(join(sourceDir,reportName),"utf8"),reportPrior=c3Snapshot();
+ copyFileSync(join(sourceDir,reportName),join(stageDir,reportName));
+ query("create function public.artales_economic_report(uuid,integer,integer) returns jsonb language sql as 'select null::jsonb'");
+ assert.throws(()=>cli(rejectArgs),/artales_economic_report/);
+ assert.equal(query("select not exists(select 1 from supabase_migrations.schema_migrations where version='"+reportVersion+"')"),"t");
+ query("drop function public.artales_economic_report(uuid,integer,integer)");
+ cli(pushArgs);
+ assert.equal(c3Snapshot(),reportPrior);
+ const reportLedger=JSON.parse(query("select json_build_object('statementCount',cardinality(statements),'ledgerSha256',encode(sha256(convert_to(to_json(statements)::text,'UTF8')),'hex'),'statements',to_json(statements)) from supabase_migrations.schema_migrations where version='"+reportVersion+"'"));
+ assert.equal(reportLedger.statementCount,1);
+ assertLedgerSourceMatch(reportLedger,reportBody);
+
+ // Use the canonical care RPC, not direct inserts or fake order refund statuses.
+ const refundCase="c6000000-0000-4000-8000-000000000001";
+ const refundCreated=await rpc("artales_create_customer_case",[careActor,refundCase,first.id,null,"refund","Synthetic C6 refund proof"]);
+ assert.equal(refundCreated.status,200,JSON.stringify(refundCreated.body));
+ assert.equal(refundCreated.body,refundCase);
+ const refundFixtures=[
+  ["c6000000-0000-4000-8000-000000000002","C6-synthetic-ref-CZK",1250,"CZK","2020-03-31"],
+  ["c6000000-0000-4000-8000-000000000003","C6-synthetic-ref-EUR",250,"EUR","2020-03-01"],
+  ["c6000000-0000-4000-8000-000000000004","C6-synthetic-ref-next",400,"EUR","2020-04-01"]
+ ];
+ for(const [revision,[id,ref,amount,currency,date]] of refundFixtures.entries()){
+  const args=[careActor,id,first.id,refundCase,revision,"refund","Synthetic transfer attestation",ref,null,null,amount,currency,date,true,null];
+  const result=await rpc("artales_append_customer_case_event",args);
+  assert.equal(result.status,200,JSON.stringify(result.body));
+  assert.equal(result.body,id);
+  assert.deepEqual(await rpc("artales_append_customer_case_event",args),result);
+ }
+ const evidenceSnapshot=()=>query("select md5(coalesce(jsonb_agg(to_jsonb(e) order by id)::text,'[]')) from public.artales_customer_case_events e");
+ const readPrior=c3Snapshot(), evidencePrior=evidenceSnapshot();
+ query("notify pgrst, 'reload schema'");
+ const reportYear=Number(query("select extract(year from now() at time zone 'Europe/Prague')::integer"));
+ let reportResult;
+ for(let i=0;i<10;i++){
+  reportResult=await rpc("artales_economic_report",[actor,reportYear,null]);
+  if(reportResult.status<300||reportResult.body.code!=="PGRST202")break;
+  await new Promise(r=>setTimeout(r,500));
+ }
+ assert.equal(reportResult.status,200,JSON.stringify(reportResult.body));
+ const report=reportResult.body;
+ assert.equal(report.ok,true,JSON.stringify(report));
+ assert.equal(report.version,1);
+ assert.equal(report.timezone,"Europe/Prague");
+ assert.ok(report.money.some(r=>r.evidence==="recorded_confirmation"&&r.currency==="EUR"&&BigInt(r.amount_minor)>BigInt(0)));
+ assert.ok(report.money.some(r=>r.evidence==="legacy_assertion"&&r.currency==="EUR"&&BigInt(r.amount_minor)>=BigInt(500)));
+ assert.ok(BigInt(report.quality.pending_qr_all_time)>BigInt(0));
+ assert.ok(report.corrections.some(r=>r.outcome==="internal_corrected"&&BigInt(r.reversed_at)>BigInt(0)));
+ assert.equal(report.wallet.closing_at,query("select coalesce(sum(amount::numeric),0)::text from public.reader_credit_ledger where credit_type='at_credit'"));
+ assert.equal(BigInt(report.wallet.opening_at)+BigInt(report.wallet.positive_at)-BigInt(report.wallet.negative_at),BigInt(report.wallet.closing_at));
+ assert.equal(report.financial_values_unavailable.net_cash,null);
+ const march=(await rpc("artales_economic_report",[actor,2020,3])).body;
+ assert.equal(march.ok,true,JSON.stringify(march));
+ assert.deepEqual(march.refunds,[{currency:"CZK",amount_minor:"1250",events:"1"},{currency:"EUR",amount_minor:"250",events:"1"}]);
+ assert.equal(Date.parse(march.period_start),Date.parse("2020-02-29T23:00:00Z"));
+ assert.equal(Date.parse(march.period_end_exclusive),Date.parse("2020-03-31T22:00:00Z"));
+ assert.deepEqual((await rpc("artales_economic_report",[actor,2020,4])).body.refunds,[{currency:"EUR",amount_minor:"400",events:"1"}]);
+ assert.deepEqual(march.money,[]);
+ assert.deepEqual(march.corrections,[]);
+ assert.ok(!JSON.stringify(march).includes("C6-synthetic-ref"));
+ assert.equal((await rpc("artales_economic_report",[actor,2020,13])).body.code,"invalid_period");
+ assert.equal((await rpc("artales_economic_report",[actor,2100,1])).body.code,"period_not_started");
+ assert.equal((await rpc("artales_economic_report",[first.id,reportYear,null])).body.code,"invalid_actor");
+ assert.ok((await rpc("artales_economic_report",[actor,reportYear,null],status.ANON_KEY)).status>=400);
+ assert.ok((await own(first,"rpc/artales_economic_report","POST",{p_actor_id:actor,p_year:reportYear,p_month:null})).status>=400);
+ assert.equal(c3Snapshot(),readPrior);
+ assert.equal(evidenceSnapshot(),evidencePrior);
+ console.log("PASS: C6 exact migration ledger, service/reader boundary, dated refund replay/currency/Prague DST, legacy vs canonical, internal corrections, wallet reconciliation and no read effects");
+
 }finally{rmSync(root,{recursive:true,force:true});}
 
