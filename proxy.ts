@@ -6,17 +6,10 @@ export async function proxy(request: NextRequest) {
   const path=request.nextUrl.pathname;
   const production=productionIndexing(request.headers.get("host"),process.env.VERCEL_ENV);
   if (production && request.nextUrl.pathname==="/api/media/catalogue") return NextResponse.next()
-  // Public sitemap files stay at the root URL level, even though the handler is grouped.
-  const shard=/^\/sitemap-(pages|works|authors|collections)-([1-9]\d{0,6})\.xml$/.exec(path);
-  if (shard) {
-    const target=request.nextUrl.clone();
-    target.pathname="/sitemaps/"+shard[1]+"/"+shard[2]+".xml";
-    const response=NextResponse.rewrite(target);
-    if (!production) response.headers.set("X-Robots-Tag","noindex, nofollow");
-    return response;
-  }
+  // Next's internal rewrite handles root sitemap files without changing the request host.
+  const shard=/^\/sitemap-(pages|works|authors|collections)-([1-9]\d{0,6})\.xml$/.test(path);
   // Public SEO/media endpoints are session-independent; never refresh auth cookies.
-  if (path==="/robots.txt" || path==="/sitemap.xml" || path.startsWith("/sitemaps/") || path==="/api/media/catalogue") {
+  if (shard || path==="/robots.txt" || path==="/sitemap.xml" || path.startsWith("/sitemaps/") || path==="/api/media/catalogue") {
     const response=NextResponse.next();
     if (!production) response.headers.set("X-Robots-Tag","noindex, nofollow");
     return response;
