@@ -7,7 +7,7 @@ import { getCookieLocale } from "@/lib/i18n/server";
 export async function seoContext() {
   const request = await headers();
   const raw = request.get(CATALOGUE_LOCALE_HEADER);
-  const explicit = raw === "en" || raw === "cs" ? raw : null;
+  const explicit: SupportedLocale | null = raw === "en" || raw === "cs" ? raw : null;
   return { locale:explicit ?? await getCookieLocale(), explicit, index:productionIndexing(request.get("host"),process.env.VERCEL_ENV) };
 }
 export function cleanMetadataText(value: string | null | undefined, max = 180) {

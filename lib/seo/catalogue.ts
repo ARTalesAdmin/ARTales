@@ -1,5 +1,5 @@
 // D5: single source of truth for crawlable catalogue routes and language URLs.
-import type { SupportedLocale } from "./i18n/config";
+import type { SupportedLocale } from "../i18n/config";
 
 export const SITE_ORIGIN = "https://artales.net";
 export const CATALOGUE_LOCALE_HEADER = "x-artales-catalogue-locale";

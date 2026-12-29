@@ -41,7 +41,7 @@ jobs:
       - run: npx tsc --noEmit
       - name: SEO lint
         run: npx eslint lib/seo components/seo tests/seoCatalogue.test.ts tests/seoHttpSmoke.mjs proxy.ts lib/i18n/server.ts lib/i18n/actions.ts components/public/PublicHeader.tsx components/work/WorkDetailClient.tsx app/layout.tsx app/page.tsx app/gallery/page.tsx app/authors/page.tsx app/collections/page.tsx 'app/work/[slug]/page.tsx' 'app/author/[slug]/page.tsx' 'app/collections/[slug]/page.tsx' app/robots.txt/route.ts app/sitemap.xml/route.ts 'app/sitemaps/[section]/[page]/route.ts' app/credits/page.tsx app/hall/page.tsx app/roadmap/page.tsx app/legal/info.tsx
-      - run: npx tsx --test tests/seoCatalogue.test.ts
+      - run: npx tsx --test tests/seoCatalogue.test.ts tests/mediaAccessBoundary.test.ts
       - name: Production-mode isolated build
         run: npm run build
       - name: Real HTTP with synthetic local catalogue only
