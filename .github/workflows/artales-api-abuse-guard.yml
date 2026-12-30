@@ -1,0 +1,54 @@
+name: ARTales A4 API abuse guard
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'proxy.ts'
+      - 'lib/abuseGuard.ts'
+      - 'lib/boundedJson.ts'
+      - 'lib/analyticsInput.ts'
+      - 'lib/readerNoteInput.ts'
+      - 'lib/authAbuse*.ts'
+      - 'lib/actions/invites.ts'
+      - 'app/api/analytics/page-view/**'
+      - 'app/api/reader/notes/**'
+      - 'app/login/**'
+      - 'app/register/**'
+      - 'app/forgot-password/**'
+      - 'app/reset-password/**'
+      - 'app/invite/**'
+      - 'tests/abuseGuard.test.ts'
+      - 'tests/abuseHttpSmoke.mjs'
+      - '.github/workflows/artales-api-abuse-guard.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-abuse-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:47471
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: a4-isolated-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: a4-isolated-service-key
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx tsx --test tests/abuseGuard.test.ts tests/mediaAccessBoundary.test.ts
+      - run: npx tsc --noEmit
+      - name: Lint changed application and test files
+        run: >-
+          npx eslint proxy.ts lib/abuseGuard.ts lib/boundedJson.ts lib/analyticsInput.ts lib/readerNoteInput.ts
+          lib/authAbuse.ts lib/authAbuseServer.ts lib/actions/invites.ts
+          app/api/analytics/page-view/route.ts app/api/reader/notes/route.ts
+          app/login/actions.ts app/login/page.tsx app/register/actions.ts app/register/page.tsx
+          app/forgot-password/actions.ts app/forgot-password/page.tsx app/reset-password/actions.ts app/reset-password/page.tsx
+          'app/invite/[token]/page.tsx' tests/abuseGuard.test.ts
+      - run: npm run build
+      - run: node tests/abuseHttpSmoke.mjs

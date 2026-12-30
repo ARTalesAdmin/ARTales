@@ -1,11 +1,14 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { readAuthField, authFailure } from "@/lib/authAbuse";
+import { admitAuthAction } from "@/lib/authAbuseServer";
 import { createClient } from "@/lib/supabase/server";
 
 export async function resetPassword(formData: FormData): Promise<void> {
-  const password = String(formData.get("password") ?? "");
-  const passwordConfirm = String(formData.get("password_confirm") ?? "");
+  const password=readAuthField(formData,"password");
+  const passwordConfirm=readAuthField(formData,"password_confirm");
+  if(password===null||passwordConfirm===null)redirect(authFailure("/reset-password","invalid_input"));
 
   if (!password || !passwordConfirm) {
     redirect("/reset-password?error=missing");
@@ -19,6 +22,7 @@ export async function resetPassword(formData: FormData): Promise<void> {
     redirect("/reset-password?error=short");
   }
 
+  if(!await admitAuthAction("resetPassword"))redirect(authFailure("/reset-password","rate_limited"));
   const supabase = await createClient();
   const {
     data: { user },
