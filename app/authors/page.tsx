@@ -1,3 +1,5 @@
+import { localCatalogueHref } from "@/lib/seo/catalogue";
+import { publicMetadata, seoContext } from "@/lib/seo/metadata.server";
 import Link from "next/link";
 import PublicHeader from "@/components/public/PublicHeader";
 import StorageImageDisplay from "@/components/media/StorageImageDisplay";
@@ -25,6 +27,13 @@ function getAuthorTypeLabel(type: string, t: ReturnType<typeof getPublicDictiona
 function formatYears(birthYear: number | null, deathYear: number | null) {
   if (!birthYear && !deathYear) return null;
   return `${birthYear ?? "?"}–${deathYear ?? ""}`;
+}
+
+
+export async function generateMetadata() {
+  const context = await seoContext();
+  const cs = context.locale==="cs";
+  return publicMetadata({...context,path:"/authors",title:cs?"Autoři":"Authors",description:cs?"Poznejte autory literárních děl dostupných v ARTales.":"Discover the authors of literary works in ARTales."});
 }
 
 export default async function AuthorsPage() {
@@ -101,7 +110,7 @@ export default async function AuthorsPage() {
                     }}
                   >
                     <Link
-                      href={`/author/${author.slug}`}
+                      href={localCatalogueHref(`/author/${author.slug}`,locale)}
                       style={{ color: "var(--artales-ink)", textDecoration: "none" }}
                     >
                       {authorName}
@@ -133,7 +142,7 @@ export default async function AuthorsPage() {
                   ) : null}
 
                   <div style={{ marginTop: "auto", paddingTop: "10px" }}>
-                    <Link className="artales-button-secondary" href={`/author/${author.slug}`}>
+                    <Link className="artales-button-secondary" href={localCatalogueHref(`/author/${author.slug}`,locale)}>
                       {t.openAuthor}
                     </Link>
                   </div>

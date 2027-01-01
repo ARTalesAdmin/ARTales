@@ -1,3 +1,8 @@
+import { cache } from "react";
+import { publicMetadata, noIndex, seoContext } from "@/lib/seo/metadata.server";
+import { catalogueDetailPath, languageUrl, localCatalogueHref, validSlug } from "@/lib/seo/catalogue";
+import { breadcrumb, catalogueSchema, publicImageUrl } from "@/lib/seo/structured";
+import CatalogueJsonLd from "@/components/seo/CatalogueJsonLd";
 import Link from "next/link";
 import PublicHeader from "@/components/public/PublicHeader";
 import { notFound } from "next/navigation";
@@ -11,14 +16,31 @@ type PageProps = {
   params: Promise<{ slug: string }>;
 };
 
+const loadCollection = cache(getCollectionBySlug);
+function seoFields(collection: NonNullable<Awaited<ReturnType<typeof getCollectionBySlug>>>, locale: "cs"|"en") {
+  return {
+    path: catalogueDetailPath("collections",collection.slug),
+    title: pickLocalizedText(locale,{cs:collection.title_cs,en:collection.title_en,fallback:collection.title}) ?? collection.title,
+    description: pickLocalizedText(locale,{cs:collection.description_cs,en:collection.description_en,fallback:collection.description}) ?? "",
+    image: getCatalogueStorageImageUrl(collection.cover_image_path),
+  };
+}
+
+export async function generateMetadata({params}:PageProps) {
+  const {slug} = await params;
+  if (!validSlug(slug)) return noIndex;
+  const [collection,context] = await Promise.all([loadCollection(slug),seoContext()]);
+  return collection ? publicMetadata({...context,...seoFields(collection,context.locale)}) : noIndex;
+}
+
 export default async function CollectionDetailPage({ params }: PageProps) {
   const { slug } = await params;
   const [collection, locale] = await Promise.all([
-    getCollectionBySlug(slug),
+    loadCollection(slug),
     getCookieLocale(),
   ]);
 
-  if (!collection) {
+  if (!collection || !validSlug(collection.slug)) {
     notFound();
   }
 
@@ -44,13 +66,19 @@ export default async function CollectionDetailPage({ params }: PageProps) {
   });
   const coverImageUrl = getCatalogueStorageImageUrl(collection.cover_image_path);
 
+  const seo = seoFields(collection,locale);
+  const schema = catalogueSchema({
+    "@type":"CollectionPage",name:seo.title,description:seo.description||undefined,url:languageUrl(seo.path,locale),
+    image:publicImageUrl(seo.image),
+  },breadcrumb(seo.path,seo.title,"/collections",locale==="cs"?"Kolekce":"Collections",locale));
   return (
     <div className="artales-public-shell">
+      <CatalogueJsonLd value={schema}/>
       <PublicHeader active="collection" />
       <main className="artales-public-main">
         <section style={{ display: "grid", gap: "32px" }}>
         <p style={{ margin: 0 }}>
-          <Link href="/collections">{`${common.back} · ${t.collections}`}</Link>
+          <Link href={localCatalogueHref("/collections",locale)}>{`${common.back} · ${t.collections}`}</Link>
         </p>
 
         <header
@@ -160,7 +188,7 @@ export default async function CollectionDetailPage({ params }: PageProps) {
                 <article key={work.id} className="artales-gallery-card">
                   {workCoverImageUrl ? (
                     <Link
-                      href={`/work/${work.slug}`}
+                      href={localCatalogueHref(`/work/${work.slug}`,locale)}
                       style={{
                         display: "block",
                         aspectRatio: "2 / 3",
@@ -173,7 +201,7 @@ export default async function CollectionDetailPage({ params }: PageProps) {
                     />
                   ) : (
                     <Link
-                      href={`/work/${work.slug}`}
+                      href={localCatalogueHref(`/work/${work.slug}`,locale)}
                       style={{
                         display: "grid",
                         placeItems: "center",
@@ -193,7 +221,7 @@ export default async function CollectionDetailPage({ params }: PageProps) {
 
                   <div className="artales-gallery-card__body">
                     <h2>
-                      <Link href={`/work/${work.slug}`}>
+                      <Link href={localCatalogueHref(`/work/${work.slug}`,locale)}>
                         {workTitle}
                       </Link>
                     </h2>
@@ -207,7 +235,7 @@ export default async function CollectionDetailPage({ params }: PageProps) {
                     </p>
 
                     <div className="artales-gallery-card__actions">
-                      <Link className="artales-button-secondary" href={`/work/${work.slug}`}>
+                      <Link className="artales-button-secondary" href={localCatalogueHref(`/work/${work.slug}`,locale)}>
                         {t.openDetail}
                       </Link>
                     </div>

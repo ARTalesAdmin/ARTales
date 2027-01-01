@@ -1,12 +1,17 @@
+import { publicMetadata, seoContext } from "@/lib/seo/metadata.server";
 import PublicHeader from "@/components/public/PublicHeader";
 import { getCookieLocale } from "@/lib/i18n/server";
 import { MEMBERSHIP_PRICEBOOK } from "@/lib/memberPricebook";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "Síň ARTales · ARTales",
-};
+
+
+export async function generateMetadata() {
+  const context = await seoContext();
+  const cs = context.locale==="cs";
+  return publicMetadata({...context,path:"/hall",title:cs?"Síň ARTales":"ARTales Hall",description:cs?"Poděkování lidem, kteří podporují knihovnu ARTales.":"Acknowledgements for people who support the ARTales library."});
+}
 
 export default async function ArtalesHallPage() {
   const locale = await getCookieLocale();

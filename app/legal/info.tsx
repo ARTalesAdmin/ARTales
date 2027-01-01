@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import PublicHeader from "@/components/public/PublicHeader";
-import { getCookieLocale } from "@/lib/i18n/server";
+import { publicMetadata, seoContext } from "@/lib/seo/metadata.server";
 import type { SupportedLocale } from "@/lib/i18n/config";
 import { PURCHASE_SUPPORT_EMAIL } from "@/lib/purchaseContact";
 
@@ -57,9 +57,9 @@ export type InfoKey = keyof typeof infoPages;
 const keys = Object.keys(infoPages) as InfoKey[];
 
 export async function infoMetadata(key: InfoKey) {
-  const locale = await getCookieLocale();
-  const [title, description] = infoPages[key][locale];
-  return { title, description };
+  const context = await seoContext();
+  const [title, description] = infoPages[key][context.locale];
+  return publicMetadata({...context,path:infoPages[key].href,title,description});
 }
 
 export function InfoEmail() {

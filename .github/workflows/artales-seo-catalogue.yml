@@ -1,0 +1,48 @@
+name: ARTales D5 SEO catalogue and isolated HTTP
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - 'components/public/**'
+      - 'components/work/**'
+      - 'components/seo/**'
+      - 'lib/seo/**'
+      - 'lib/i18n/**'
+      - 'lib/dbWorks.ts'
+      - 'lib/dbAuthors.ts'
+      - 'lib/dbCollections.ts'
+      - 'proxy.ts'
+      - 'next.config.ts'
+      - 'tests/seo*'
+      - 'package*.json'
+      - '.github/workflows/artales-seo-catalogue.yml'
+permissions:
+  contents: read
+jobs:
+  seo-catalogue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:47451
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: d5-isolated-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: d5-isolated-unused-service
+      VERCEL_ENV: production
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - name: SEO lint
+        run: npx eslint lib/seo components/seo tests/seoCatalogue.test.ts tests/seoHttpSmoke.mjs proxy.ts next.config.ts lib/i18n/server.ts lib/i18n/actions.ts components/public/PublicHeader.tsx components/work/WorkDetailClient.tsx app/layout.tsx app/page.tsx app/gallery/page.tsx app/authors/page.tsx app/collections/page.tsx 'app/work/[slug]/page.tsx' 'app/author/[slug]/page.tsx' 'app/collections/[slug]/page.tsx' app/robots.txt/route.ts app/sitemap.xml/route.ts 'app/sitemaps/[section]/[page]/route.ts' app/credits/page.tsx app/hall/page.tsx app/roadmap/page.tsx app/legal/info.tsx
+      - run: npx tsx --test tests/seoCatalogue.test.ts tests/mediaAccessBoundary.test.ts
+      - name: Production-mode isolated build
+        run: npm run build
+      - name: Real HTTP with synthetic local catalogue only
+        run: node tests/seoHttpSmoke.mjs

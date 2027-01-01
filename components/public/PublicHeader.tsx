@@ -2,7 +2,8 @@ import Link from "next/link";
 import ArtalesBrand from "@/components/brand/ArtalesBrand";
 import { getCurrentProfile } from "@/lib/auth";
 import { getPublicDictionary } from "@/lib/i18n/public";
-import { getCookieLocale, resolveProfileLocale } from "@/lib/i18n/server";
+import { getCookieLocale, getExplicitCatalogueLocale, resolveProfileLocale } from "@/lib/i18n/server";
+import { localCatalogueHref } from "@/lib/seo/catalogue";
 import LocaleSwitcher from "@/components/i18n/LocaleSwitcher";
 import { canAccessMemberZone } from "@/lib/permissions";
 import PageViewTracker from "@/components/analytics/PageViewTracker";
@@ -32,7 +33,7 @@ type PublicHeaderProps = {
 export default async function PublicHeader({ active }: PublicHeaderProps) {
   const cookieLocale = await getCookieLocale();
   const profile = await getCurrentProfile();
-  const currentLocale = resolveProfileLocale(profile, cookieLocale);
+  const currentLocale = await getExplicitCatalogueLocale() ?? resolveProfileLocale(profile, cookieLocale);
   const { public: t } = getPublicDictionary(currentLocale);
   const hasInternalAccess = canAccessMemberZone(profile);
   const isSignedIn = Boolean(profile);
@@ -44,28 +45,28 @@ export default async function PublicHeader({ active }: PublicHeaderProps) {
     <>
     <PageViewTracker />
     <header className="artales-public-header">
-      <ArtalesBrand href="/" variant="adaptive" size="md" mode="lockup" />
+      <ArtalesBrand href={localCatalogueHref("/",currentLocale)} variant="adaptive" size="md" mode="lockup" />
       <nav
         className="artales-public-header__nav"
         aria-label="Public navigation"
       >
         <Link
           className="artales-public-link"
-          href="/gallery"
+          href={localCatalogueHref("/gallery",currentLocale)}
           aria-current={active === "gallery" ? "page" : undefined}
         >
           {t.gallery}
         </Link>
         <Link
           className="artales-public-link"
-          href="/collections"
+          href={localCatalogueHref("/collections",currentLocale)}
           aria-current={active === "collection" ? "page" : undefined}
         >
           {t.collections}
         </Link>
         <Link
           className="artales-public-link"
-          href="/authors"
+          href={localCatalogueHref("/authors",currentLocale)}
           aria-current={
             active === "authors" || active === "author" ? "page" : undefined
           }

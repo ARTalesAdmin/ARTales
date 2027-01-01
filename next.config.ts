@@ -1,4 +1,10 @@
 const nextConfig = {
+  async rewrites() {
+    return [{
+      source: "/sitemap-:section(pages|works|authors|collections)-:page(\\d+).xml",
+      destination: "/sitemaps/:section/:page.xml",
+    }];
+  },
   experimental: {
     serverActions: {
       // Large literary works can exceed the default 1 MB Server Action payload

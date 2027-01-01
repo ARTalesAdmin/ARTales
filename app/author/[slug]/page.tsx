@@ -1,3 +1,10 @@
+import { cache } from "react";
+import { publicMetadata, noIndex, seoContext } from "@/lib/seo/metadata.server";
+import { catalogueDetailPath, languageUrl, localCatalogueHref, validSlug } from "@/lib/seo/catalogue";
+import { breadcrumb, catalogueSchema, publicImageUrl } from "@/lib/seo/structured";
+import CatalogueJsonLd from "@/components/seo/CatalogueJsonLd";
+import { notFound } from "next/navigation";
+import { getCatalogueStorageImageUrl } from "@/lib/storageImages";
 import Link from "next/link"
 import { getAuthorBySlug } from "@/lib/dbAuthors"
 import { getLocalizedLanguageLabel, getLocalizedLanguageLabels } from "@/lib/dictionaries/language"
@@ -17,6 +24,23 @@ type PageProps = {
   searchParams?: Promise<{ follow?: string }>
 }
 
+const loadAuthor = cache(getAuthorBySlug);
+function seoFields(author: NonNullable<Awaited<ReturnType<typeof getAuthorBySlug>>>, locale: "cs"|"en") {
+  return {
+    path: catalogueDetailPath("authors",author.slug),
+    title: pickLocalizedText(locale,{cs:author.name_cs,en:author.name_en,fallback:author.name}) ?? author.name,
+    description: pickLocalizedText(locale,{cs:author.bio_cs,en:author.bio_en,fallback:author.bio}) ?? "",
+    image: getCatalogueStorageImageUrl(author.portrait_image_path),
+  };
+}
+
+export async function generateMetadata({params}:PageProps) {
+  const {slug} = await params;
+  if (!validSlug(slug)) return noIndex;
+  const [author,context] = await Promise.all([loadAuthor(slug),seoContext()]);
+  return author ? publicMetadata({...context,...seoFields(author,context.locale)}) : noIndex;
+}
+
 function getAuthorTypeLabel(authorType: string, t: ReturnType<typeof getPublicDictionary>["public"]) {
 
   switch (authorType) {
@@ -34,45 +58,11 @@ function getAuthorTypeLabel(authorType: string, t: ReturnType<typeof getPublicDi
 export default async function AuthorDetail({ params, searchParams }: PageProps) {
   const { slug } = await params
   const { follow } = searchParams ? await searchParams : {}
-  const author = await getAuthorBySlug(slug)
+  const author = await loadAuthor(slug)
   const [profile, locale] = await Promise.all([getCurrentProfile(), getCookieLocale()])
   const { common, public: t } = getPublicDictionary(locale)
 
-  if (!author) {
-    return (
-      <div className="artales-public-shell">
-        <PublicHeader active="author" />
-        <main className="artales-public-main artales-author-detail-main artales-public-main--narrow">
-          <p style={{ margin: "0 0 22px" }}>
-            <Link href="/gallery" style={{ color: "#5f5247" }}>
-              {"<- "}{t.backToGallery}
-            </Link>
-          </p>
-          <section
-            style={{
-              background: "rgba(255, 255, 255, 0.55)",
-              border: "1px solid rgba(13, 21, 40, 0.12)",
-              borderRadius: "28px",
-              boxShadow: "0 22px 60px rgba(13, 21, 40, 0.08)",
-              padding: "32px",
-            }}
-          >
-            <h1
-              style={{
-                fontFamily: "Georgia, 'Times New Roman', serif",
-                fontSize: "clamp(36px, 6vw, 64px)",
-                lineHeight: 1.04,
-                margin: "0 0 14px",
-              }}
-            >
-              {t.authorNotFoundTitle}
-            </h1>
-            <p style={{ color: "#3f362f", margin: 0 }}>{t.authorNotFoundText}</p>
-          </section>
-        </main>
-      </div>
-    )
-  }
+  if (!author || !validSlug(author.slug)) notFound();
 
   const isFollowing = await isAuthorFollowedByUser(profile?.id, author.id)
 
@@ -95,13 +85,19 @@ export default async function AuthorDetail({ params, searchParams }: PageProps) 
       ? `${author.birth_year ?? "?"}–${author.death_year ?? "?"}`
       : null
 
+  const seo = seoFields(author,locale);
+  const schema = catalogueSchema({
+    "@type":author.author_type==="person"?"Person":"Thing",name:seo.title,description:seo.description||undefined,
+    url:languageUrl(seo.path,locale),image:publicImageUrl(seo.image),
+  },breadcrumb(seo.path,seo.title,"/authors",locale==="cs"?"Autoři":"Authors",locale));
   return (
     <div className="artales-public-shell">
+      <CatalogueJsonLd value={schema}/>
       <PublicHeader active="author" />
 
       <main className="artales-public-main artales-author-detail-main">
         <p style={{ margin: "0 0 22px" }}>
-          <Link href="/gallery" style={{ color: "#5f5247" }}>
+          <Link href={localCatalogueHref("/gallery",locale)} style={{ color: "#5f5247" }}>
             {"<- "}{t.backToGallery}
           </Link>
         </p>
@@ -265,7 +261,7 @@ export default async function AuthorDetail({ params, searchParams }: PageProps) 
 
                 return (
                 <article key={work.id} className="artales-gallery-card artales-author-work-card">
-                  <Link className="artales-author-work-card__cover" href={`/work/${work.slug}`} aria-label={`${t.openDetail}: ${title}`}>
+                  <Link className="artales-author-work-card__cover" href={localCatalogueHref(`/work/${work.slug}`,locale)} aria-label={`${t.openDetail}: ${title}`}>
                     <WorkCoverImage
                       title={title}
                       imagePath={work.cover_image_path}
@@ -277,7 +273,7 @@ export default async function AuthorDetail({ params, searchParams }: PageProps) 
 
                   <div className="artales-gallery-card__body artales-author-work-card__body">
                     <h2>
-                      <Link href={`/work/${work.slug}`}>
+                      <Link href={localCatalogueHref(`/work/${work.slug}`,locale)}>
                         {title}
                       </Link>
                     </h2>
@@ -302,7 +298,7 @@ export default async function AuthorDetail({ params, searchParams }: PageProps) 
                           return (
                             <span key={collection.id}>
                               {index > 0 ? ", " : ""}
-                              <Link href={`/collections/${collection.slug}`}>
+                              <Link href={localCatalogueHref(`/collections/${collection.slug}`,locale)}>
                                 {collectionTitle}
                               </Link>
                             </span>
@@ -316,7 +312,7 @@ export default async function AuthorDetail({ params, searchParams }: PageProps) 
                     </p>
 
                     <div className="artales-gallery-card__actions artales-author-work-card__actions">
-                      <Link className="artales-button-secondary" href={`/work/${work.slug}`}>
+                      <Link className="artales-button-secondary" href={localCatalogueHref(`/work/${work.slug}`,locale)}>
                         {t.openDetail}
                       </Link>
                     </div>

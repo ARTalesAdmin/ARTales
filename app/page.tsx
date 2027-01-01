@@ -1,9 +1,18 @@
+import { localCatalogueHref } from "@/lib/seo/catalogue";
+import { publicMetadata, seoContext } from "@/lib/seo/metadata.server";
 import Link from "next/link"
 import ArtalesBrand from "@/components/brand/ArtalesBrand"
 import PublicHeader from "@/components/public/PublicHeader"
 import ThemeToggle from "@/components/theme/ThemeToggle"
 import { getPublicDictionary } from "@/lib/i18n/public"
 import { getCookieLocale } from "@/lib/i18n/server"
+
+
+export async function generateMetadata() {
+  const context = await seoContext();
+  const cs = context.locale==="cs";
+  return publicMetadata({...context,path:"/",title:cs?"ARTales – online knihovna":"ARTales – online library",description:cs?"Čtěte literární díla, objevujte autory a tematické kolekce v knihovně ARTales.":"Explore literary works, authors and curated collections in the ARTales online library."});
+}
 
 export default async function Home() {
   const locale = await getCookieLocale()
@@ -63,7 +72,7 @@ export default async function Home() {
             <p className="artales-home-intro">{t.homeIntro}</p>
 
             <div className="artales-home-actions">
-              <Link className="artales-button" href="/gallery">
+              <Link className="artales-button" href={localCatalogueHref("/gallery",locale)}>
                 {t.homePrimaryCta}
               </Link>
               <Link className="artales-button-secondary" href="/reader/the-phantom-of-the-opera?mode=preview">
@@ -115,7 +124,7 @@ export default async function Home() {
               <p className="artales-home-card-eyebrow">{item.eyebrow}</p>
               <h2>{item.title}</h2>
               <p>{item.text}</p>
-              <Link href={item.href}>{item.cta}</Link>
+              <Link href={localCatalogueHref(item.href,locale)}>{item.cta}</Link>
             </article>
           ))}
         </section>
@@ -128,7 +137,7 @@ export default async function Home() {
             <Link className="artales-button" href="/register">
               {t.homeFinalPrimaryCta}
             </Link>
-            <Link className="artales-button-secondary" href="/gallery">
+            <Link className="artales-button-secondary" href={localCatalogueHref("/gallery",locale)}>
               {t.homeFinalSecondaryCta}
             </Link>
             <Link className="artales-button-secondary" href="mailto:info@artales.net">

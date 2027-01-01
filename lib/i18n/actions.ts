@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentProfile } from "@/lib/auth";
 import { isActiveProfile } from "@/lib/permissions";
+import { isCataloguePath } from "@/lib/seo/catalogue";
 import { normalizeLocale } from "@/lib/i18n/config";
 import { createClient } from "@/lib/supabase/server";
 
@@ -35,8 +36,13 @@ export async function setInterfaceLocale(formData: FormData): Promise<void> {
   }
 
   const next = String(formData.get("next") ?? "");
-  if (next.startsWith("/")) {
-    redirect(next);
+  if (next.startsWith("/") && !next.startsWith("//") && !next.includes("\\")) {
+    const url = new URL(next, "https://artales.net");
+    if (url.origin === "https://artales.net") {
+      // Keep explicit catalogue language URLs in sync when the existing switcher changes locale.
+      if (isCataloguePath(url.pathname) && url.searchParams.has("lang")) url.searchParams.set("lang",locale);
+      redirect(url.pathname + url.search);
+    }
   }
 
   const headerStore = await headers();
