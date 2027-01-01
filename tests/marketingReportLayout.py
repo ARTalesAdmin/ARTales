@@ -14,15 +14,18 @@ with sync_playwright() as pw:
         name, value = os.environ["MARKETING_FIXTURE_" + locale].split("=", 1)
         for theme in ("light", "dark"):
             for width in (1440, 390, 320):
-                ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=theme)
+                ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=theme, service_workers="block")
                 ctx.add_cookies([{"name": name, "value": value, "url": BASE}])
                 ctx.add_init_script(f'localStorage.setItem("artales-theme", "{theme}")')
                 # No external traffic or credentials: only the local built app.
                 ctx.route("**/*", lambda route: route.continue_() if route.request.url.startswith("http://127.0.0.1:47462/") else route.abort())
                 page = ctx.new_page()
-                response = page.goto(BASE + QUERY, wait_until="networkidle")
+                response = page.goto(BASE + QUERY, wait_until="domcontentloaded", timeout=45000)
                 assert response and response.status == 200, page.url
                 root = page.locator("[data-marketing-report]")
+                root.wait_for(state="visible", timeout=15000)
+                page.wait_for_function("getComputedStyle(document.querySelector('[data-marketing-report]')).display === 'grid'", timeout=15000)
+                page.screenshot(path=str(OUT / f"{locale}-{theme}-{width}.png"), full_page=True, timeout=15000)
                 assert root.locator("h1").inner_text() == title
                 assert page.locator("html").get_attribute("data-artales-theme") == theme
                 assert root.locator("[data-marketing-metrics] article").count() == 9
@@ -58,7 +61,6 @@ with sync_playwright() as pw:
                 source = root.locator('[data-marketing-table="sources"]')
                 source.focus()
                 assert source.evaluate("(el) => el === document.activeElement")
-                page.screenshot(path=str(OUT / f"{locale}-{theme}-{width}.png"), full_page=True)
                 print(f"PASS Chromium {locale} {theme} {width}px: {checks}")
                 ctx.close()
     browser.close()
