@@ -15,7 +15,8 @@ with sync_playwright() as pw:
         for theme in ("light", "dark"):
             for width in (1440, 390, 320):
                 ctx = browser.new_context(viewport={"width": width, "height": 900}, color_scheme=theme, service_workers="block")
-                ctx.add_cookies([{"name": name, "value": value, "url": BASE}])
+                ctx.add_cookies([{"name": name, "value": value, "domain": "127.0.0.1", "path": "/"},
+                                 {"name": "artales_theme", "value": theme, "domain": "127.0.0.1", "path": "/"}])
                 ctx.add_init_script(f'localStorage.setItem("artales-theme", "{theme}")')
                 # No external traffic or credentials: only the local built app.
                 ctx.route("**/*", lambda route: route.continue_() if route.request.url.startswith("http://127.0.0.1:47462/") else route.abort())
@@ -25,9 +26,10 @@ with sync_playwright() as pw:
                 root = page.locator("[data-marketing-report]")
                 root.wait_for(state="visible", timeout=15000)
                 page.wait_for_function("getComputedStyle(document.querySelector('[data-marketing-report]')).display === 'grid'", timeout=15000)
+                page.wait_for_function("(theme) => document.documentElement.dataset.artalesTheme === theme", arg=theme, timeout=15000)
                 page.screenshot(path=str(OUT / f"{locale}-{theme}-{width}.png"), full_page=True, timeout=15000)
                 assert root.locator("h1").inner_text() == title
-                assert page.locator("html").get_attribute("data-artales-theme") == theme
+                assert page.locator("html").get_attribute("data-artales-theme") == theme, (locale, theme, width, page.locator("html").get_attribute("data-artales-theme"))
                 assert root.locator("[data-marketing-metrics] article").count() == 9
                 assert root.locator("[data-marketing-table]").count() == 3
                 assert root.locator('input[name="from"]').input_value() == "2026-12-01"
@@ -61,6 +63,6 @@ with sync_playwright() as pw:
                 source = root.locator('[data-marketing-table="sources"]')
                 source.focus()
                 assert source.evaluate("(el) => el === document.activeElement")
-                print(f"PASS Chromium {locale} {theme} {width}px: {checks}")
+                print(f"PASS Chromium {locale} {theme} {width}px: {checks}", flush=True)
                 ctx.close()
     browser.close()
