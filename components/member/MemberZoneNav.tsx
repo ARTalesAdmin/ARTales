@@ -76,6 +76,7 @@ export default function MemberZoneNav({ role, assignedOpenCount=0, pendingQrCoun
             { href: "/member/admin/marketing", label: (cs ? "Marketingová analytika" : "Marketing analytics") },
             { href: "/member/admin/editorial-performance", label: (cs ? "Redakční výkon" : "Editorial performance") },
             { href: "/member/admin/ai-usage", label: (cs ? "Spotřeba AI" : "AI usage") },
+            { href: "/member/admin/economics", label: "Finance" },
             { href: "/member/admin/payments", label: (cs ? "QR platby" : "QR payments") },
             { href: "/member/admin/customers", label: (cs ? "Zákazníci" : "Customers") },
           ]

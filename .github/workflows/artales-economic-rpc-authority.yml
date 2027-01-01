@@ -5,6 +5,11 @@ on:
     paths:
       - 'tests/db/artalesEconomicRpc*'
       - 'tests/artalesC1SupabaseProvider.mjs'
+      - 'lib/economicReporting*.ts'
+      - 'tests/economicReporting.test.ts'
+      - 'app/member/admin/economics/**'
+      - 'app/member/admin/dashboard/**'
+      - 'lib/purchases.ts'
       - 'lib/entitlements.ts'
       - 'lib/readerMembership.ts'
       - 'lib/readerCommerce.ts'
@@ -189,6 +194,10 @@ jobs:
       - run: npx tsx --test tests/economicRequest.test.ts tests/manualQrEconomicContract.test.ts tests/walletEconomicContract.test.ts tests/inboxContract.test.ts tests/contactPreference.test.ts tests/customerMail.test.ts tests/purchaseContact.test.ts tests/qrIssuedDocuments.test.ts
       - name: Manual customer care lint
         run: npx eslint app/member/admin/customers lib/adminCustomerCare.ts components/member/MemberZoneNav.tsx lib/customerMail.ts tests/customerMail.test.ts lib/purchaseContact.ts tests/purchaseContact.test.ts app/legal/purchases/page.tsx app/legal/page.tsx
+      - name: C6 reporting lint and contract
+        run: |
+          npx eslint lib/economicReporting.ts lib/economicReportingServer.ts app/member/admin/economics app/member/admin/dashboard lib/purchases.ts tests/economicReporting.test.ts
+          npx tsx --test tests/economicReporting.test.ts
       - name: Check C2c caller bindings
         run: git grep -n -E 'getAtCreditBalance|getReaderLibrarySummary|getReaderMembershipStatus|getReaderCommerceSummary|grantOnlineReadEntitlement|readWalletTotals' -- app lib
       - name: QR writer boundary
