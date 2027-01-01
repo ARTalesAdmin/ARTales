@@ -1,0 +1,52 @@
+name: ARTales D4 marketing report
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/member/admin/marketing/**'
+      - 'lib/marketingReporting*.ts'
+      - 'components/member/MemberZoneNav.tsx'
+      - 'lib/guards.ts'
+      - 'lib/auth.ts'
+      - 'tests/marketingReport*.ts'
+      - 'tests/marketingReportHttp.mjs'
+      - 'tests/marketingReportLayout.py'
+      - '.github/workflows/artales-marketing-reporting.yml'
+permissions:
+  contents: read
+jobs:
+  isolated-report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:47461
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: d4-isolated-anon-key
+      SUPABASE_SERVICE_ROLE_KEY: d4-isolated-service-key
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx tsx --test tests/marketingReporting.test.ts
+      - run: npx tsc --noEmit
+      - run: npx eslint lib/marketingReporting.ts lib/marketingReportingServer.ts app/member/admin/marketing/page.tsx app/member/admin/marketing/export/route.ts components/member/MemberZoneNav.tsx tests/marketingReporting.test.ts
+      - run: npm run build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned Chromium test browser
+        run: |
+          python -m pip install playwright==1.56.0
+          python -m playwright install --with-deps chromium
+      - run: node tests/marketingReportHttp.mjs
+        env:
+          ARTALES_MARKETING_BROWSER: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: marketing-responsive-layout
+          path: marketing-layout-artifacts/
+          if-no-files-found: ignore

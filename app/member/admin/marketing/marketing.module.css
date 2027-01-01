@@ -1,0 +1,229 @@
+/* Marketing shares the member workspace's existing light/dark theme tokens. */
+.marketing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  width: 100%;
+  padding: clamp(14px, 3.5vw, 48px);
+  container-type: inline-size;
+}
+.marketing, .marketing * { box-sizing: border-box; min-width: 0; }
+.marketing .header {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--artales-internal-border-strong);
+}
+.header > div:first-child { flex: 1 1 18rem; }
+.marketing h1 {
+  margin: 0 0 .45rem;
+  font: normal clamp(2rem, 3.5vw, 3.25rem)/1.12 Georgia, serif;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.marketing h2 {
+  margin: 0 0 .75rem;
+  font: normal 1.65rem/1.2 Georgia, serif;
+  letter-spacing: -.02em;
+}
+.marketing p {
+  margin: .4rem 0;
+  font-size: .94rem;
+  line-height: 1.55;
+  color: var(--artales-internal-text-muted);
+  overflow-wrap: anywhere;
+}
+.marketing .panel {
+  margin: 0;
+  padding: clamp(16px, 2.4vw, 30px);
+  border-radius: 1.15rem;
+}
+.marketing .panel > :last-child { margin-bottom: 0; }
+.marketing .actions, .filterActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+  align-items: center;
+  justify-content: flex-start;
+  margin: 0;
+}
+.marketing :is(:global(.artales-button-primary), :global(.artales-button-secondary)) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  max-width: 100%;
+  padding: .65rem 1.1rem;
+  border: 1px solid var(--artales-internal-border-strong);
+  border-radius: 2rem;
+  font-size: .9rem;
+  font-weight: 700;
+  text-align: center;
+  white-space: normal;
+  text-decoration: none;
+  cursor: pointer;
+}
+.filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: .8rem;
+}
+.filters > label {
+  flex: 1 1 10rem;
+  display: grid;
+  gap: .4rem;
+  max-width: 18rem;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.filters input {
+  width: 100%;
+  max-width: 100%;
+  min-height: 46px;
+  padding: .65rem .8rem;
+  border: 1px solid var(--artales-internal-form-border);
+  border-radius: .7rem;
+  font: 400 1rem/1.4 var(--font-artales-sans);
+  background: var(--artales-internal-form-bg);
+  color: var(--artales-internal-form-text);
+  box-shadow: none;
+}
+.marketing :focus-visible {
+  outline: 2px solid var(--artales-internal-focus-ring);
+  outline-offset: 3px;
+}
+.marketing .note { margin-top: .9rem; font-size: .86rem; }
+.marketing .coverage {
+  border-inline-start: 3px solid var(--artales-internal-accent-strong);
+  background: var(--artales-internal-accent-soft);
+  border-radius: .45rem;
+  padding: .75rem 1rem;
+  margin-bottom: 1rem;
+}
+.marketing .alert, .marketing .empty {
+  margin-top: 1rem;
+  padding: .9rem 1rem;
+  border-radius: .65rem;
+  background: var(--artales-internal-surface-muted);
+}
+.marketing .alert {
+  border-inline-start: 3px solid var(--artales-internal-danger-border);
+  background: var(--artales-internal-danger-bg);
+  color: var(--artales-internal-danger-text) !important;
+}
+.marketing .metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+  margin: 1rem 0 0;
+}
+.metrics :global(.artales-admin-stat-card) {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: .5rem;
+  min-height: 8rem;
+  padding: clamp(.85rem, 1.6vw, 1.15rem);
+  border-radius: .8rem;
+  box-shadow: none;
+}
+.metrics :global(.artales-admin-stat-card) p {
+  margin: 0;
+  font-size: .8rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.35;
+}
+.metrics :global(.artales-admin-stat-card) strong {
+  font-size: clamp(1.65rem, 3vw, 2.15rem);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.metrics :global(.artales-admin-stat-card) span {
+  margin: 0;
+  font-size: .8rem;
+  line-height: 1.4;
+  color: var(--artales-internal-text-muted);
+  overflow-wrap: anywhere;
+}
+.tableArea { margin-top: 1rem; }
+.marketing .scrollHint { display: none; font-size: .8rem; }
+.marketing .tableScroll {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--artales-internal-table-border);
+  border-radius: .75rem;
+  box-shadow: none;
+}
+.marketing .dailyScroll { max-height: 29rem; }
+.marketing .table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  min-width: 39rem;
+  font-size: .88rem;
+  font-variant-numeric: tabular-nums;
+}
+.marketing .workTable { min-width: 28rem; }
+.table :is(th, td) {
+  padding: .7rem .75rem;
+  line-height: 1.4;
+  vertical-align: middle;
+}
+.table thead th {
+  font-size: .76rem;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 700;
+}
+.dailyScroll thead th { position: sticky; top: 0; z-index: 1; }
+.table tbody th {
+  background: var(--artales-internal-table-row-bg) !important;
+  color: var(--artales-internal-text) !important;
+  letter-spacing: 0;
+  font-size: .88rem;
+  font-weight: 600;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.table :is(th, td):not(:first-child) { text-align: end; }
+.table tbody tr:hover :is(th, td) { background: var(--artales-internal-table-row-hover-bg) !important; }
+.table tbody tr:last-child :is(th, td) { border-bottom: 0; }
+.table a { text-underline-offset: .17em; }
+.quality {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 .85rem;
+  margin: 0;
+}
+.quality > div {
+  padding: .85rem 0;
+  border-bottom: 1px solid var(--artales-internal-border);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.quality dt { font-size: .86rem; color: var(--artales-internal-text-muted); overflow-wrap: anywhere; }
+.quality dd { margin: 0; font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+@container (max-width: 44rem) {
+  .marketing .scrollHint { display: block; }
+}
+@container (max-width: 35rem) {
+  .marketing .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .quality { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 25rem) {
+  .filters > label { flex-basis: 100%; max-width: none; }
+  .filterActions, .marketing .actions { width: 100%; }
+  .filterActions > *, .actions > * { flex: 1 1 100%; }
+}
+@container (max-width: 20rem) {
+  .marketing .metrics { grid-template-columns: minmax(0, 1fr); }
+  .metrics :global(.artales-admin-stat-card) { min-height: 0; }
+}

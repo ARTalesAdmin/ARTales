@@ -1,24 +1,27 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { readAuthField, authFailure, safeAuthNext } from "@/lib/authAbuse";
+import { admitAuthAction } from "@/lib/authAbuseServer";
 import { createClient } from "@/lib/supabase/server";
 import { normalizeRole } from "@/lib/permissions";
 import { ensureProfileForUser } from "@/lib/profileSync";
 import { isProfileComplete } from "@/lib/profileValidation";
 
-function safeNext(value: string) {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : "";
-}
 
 export async function login(formData: FormData): Promise<void> {
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const password = String(formData.get("password") ?? "");
-  const next = safeNext(String(formData.get("next") ?? "").trim());
+  const rawEmail=readAuthField(formData,"email");
+  const password=readAuthField(formData,"password");
+  const rawNext=readAuthField(formData,"next");
+  if(rawEmail===null||password===null||rawNext===null)redirect(authFailure("/login","invalid_input"));
+  const email=rawEmail.trim().toLowerCase();
+  const next=safeAuthNext(rawNext.trim());
 
   if (!email || !password) {
     redirect("/login?error=missing");
   }
 
+  if(!await admitAuthAction("login"))redirect(authFailure("/login","rate_limited",next));
   const supabase = await createClient();
 
   const { data, error } = await supabase.auth.signInWithPassword({

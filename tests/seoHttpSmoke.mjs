@@ -12,7 +12,9 @@ const base={id:"w000000",slug:"synthetic-book",status:"published",title:"Synthet
 const tables={works:[base,{...base,id:"w999999",slug:"hidden-draft",status:"draft",title:"PRIVATE_DRAFT_SENTINEL"}],authors:[author,{...author,id:"a2",slug:"hidden-author",is_public_visible:false}],collections:[collection,{...collection,id:"c2",slug:"hidden-collection",is_public_visible:false}]};
 let fail=false;
 const observed=[];
+let upstreamCalls=0;
 const db=http.createServer((req,res)=>{
+  upstreamCalls++;
   const url=new URL(req.url,"http://127.0.0.1:"+dbPort), table=url.pathname.split("/").at(-1);
   res.setHeader("Content-Type","application/json");
   if(!url.pathname.startsWith("/rest/v1/")){res.writeHead(401);res.end(JSON.stringify({message:"no session"}));return}
@@ -37,11 +39,11 @@ const db=http.createServer((req,res)=>{
 db.listen(dbPort,"127.0.0.1");await once(db,"listening");
 const next=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port",String(appPort)],{env,stdio:["ignore","pipe","pipe"]});
 let logs="";next.stdout.on("data",b=>logs+=b);next.stderr.on("data",b=>logs+=b);
-function get(path,host="artales.net",extra={}){
+function get(path,host="artales.net",extra={},method="GET",payload){
   return new Promise((resolve,reject)=>{
-    const req=http.request({hostname:"127.0.0.1",port:appPort,path,headers:{Host:host,"User-Agent":"Googlebot",...extra},timeout:30000},res=>{
+    const req=http.request({hostname:"127.0.0.1",port:appPort,path,method,headers:{Host:host,"User-Agent":"Googlebot",...extra},timeout:30000},res=>{
       let body="";res.setEncoding("utf8");res.on("data",b=>body+=b);res.on("end",()=>resolve({status:res.statusCode,headers:res.headers,body}));
-    });req.on("timeout",()=>req.destroy(new Error("HTTP timeout")));req.on("error",reject);req.end();
+    });req.on("timeout",()=>req.destroy(new Error("HTTP timeout")));req.on("error",reject);req.end(payload);
   });
 }
 function xml(body){
@@ -83,6 +85,27 @@ try{
   const account=await get("/account");assert.match(account.headers["x-robots-tag"],/noindex/);
   const login=await get("/login");assert.match(login.headers["x-robots-tag"],/noindex/);
   assert.ok(observed.every(x=>!x.select.includes("content_blocks") && x.role!=="Bearer d5-isolated-unused-service"));
+  // A4 + D5 integration: early returns remain session-independent, bounded and noindex.
+  const beforeAdmission=upstreamCalls;
+  const analytics="/api/analytics/page-view", notes="/api/reader/notes";
+  const consent={Cookie:"artales_analytics=allowed_v1","Content-Type":"application/json"};
+  const oversized=" ".repeat(8193);
+  const probes=[
+    [await get(analytics,"artales.net",{"Content-Type":"text/plain"},"POST","invalid"),200,"ok",true],
+    [await get(analytics,"artales.net",{...consent,"Content-Type":"text/plain"},"POST","invalid"),415,"error","json_required"],
+    [await get(analytics,"artales.net",{...consent,"Content-Length":Buffer.byteLength(oversized)},"POST",oversized),413,"error","body_too_large"],
+    [await get(analytics,"artales.net",consent,"POST","{bad"),400,"error","invalid_json"],
+    [await get(notes,"artales.net",{"Content-Type":"text/plain"},"POST","invalid"),415,"error","json_required"],
+    [await get(analytics,"preview.example.test",{"Content-Type":"text/plain"},"POST","invalid"),200,"ok",true],
+  ];
+  for(const [response,status,key,value] of probes){
+    assert.equal(response.status,status,response.body);
+    assert.equal(JSON.parse(response.body)[key],value);
+    assert.match(response.headers["cache-control"],/no-store/);
+    assert.match(response.headers["x-robots-tag"],/noindex, nofollow/);
+  }
+  assert.equal(upstreamCalls,beforeAdmission,"early rejection/opt-out reached upstream");
+  console.log("PASS: A4 early admission and noindex coexist without upstream calls");
   // New publication appears at runtime with no rebuild/redeploy, including beyond a shard boundary.
   tables.works.push(...Array.from({length:2000},(_,i)=>({...base,id:"wk"+String(i).padStart(6,"0"),slug:"new-book-"+String(i).padStart(4,"0")})));
   const grown=await get("/sitemap.xml");assert.equal(grown.status,200);xml(grown.body);assert.match(grown.body,/sitemap-works-2.xml/);

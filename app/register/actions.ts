@@ -1,21 +1,20 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { readAuthField, authFailure, safeAuthNext } from "@/lib/authAbuse";
+import { admitAuthAction } from "@/lib/authAbuseServer";
 import { createClient } from "@/lib/supabase/server";
 import { ensureProfileForUser } from "@/lib/profileSync";
 
-function normalizeEmail(value: string) {
-  return value.trim().toLowerCase();
-}
 
-function safeNext(value: string) {
-  return value && value.startsWith("/") && !value.startsWith("//") ? value : "";
-}
 
 export async function registerReader(formData: FormData): Promise<void> {
-  const email = normalizeEmail(String(formData.get("email") ?? ""));
-  const password = String(formData.get("password") ?? "");
-  const next = safeNext(String(formData.get("next") ?? ""));
+  const rawEmail=readAuthField(formData,"email");
+  const password=readAuthField(formData,"password");
+  const rawNext=readAuthField(formData,"next");
+  if(rawEmail===null||password===null||rawNext===null)redirect(authFailure("/register","invalid_input"));
+  const email=rawEmail.trim().toLowerCase();
+  const next=safeAuthNext(rawNext.trim());
 
   if (!email || !password) {
     redirect("/register?error=missing");
@@ -25,6 +24,7 @@ export async function registerReader(formData: FormData): Promise<void> {
     redirect("/register?error=password_short");
   }
 
+  if(!await admitAuthAction("registration"))redirect(authFailure("/register","rate_limited",next));
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
     email,
