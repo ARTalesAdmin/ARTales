@@ -1,6 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { readAuthField, authFailure } from "@/lib/authAbuse";
+import { admitAuthAction } from "@/lib/authAbuseServer";
 import { createClient } from "@/lib/supabase/server";
 import { recordActivity } from "@/lib/activityLog";
 import {
@@ -106,6 +108,12 @@ export async function registerFromInvite(
   token: string,
   formData: FormData,
 ): Promise<void> {
+  if(typeof token!=="string"||!token||token.length>256)redirect("/login?error=invalid_input");
+  const path="/invite/"+encodeURIComponent(token);
+  const rawEmail=readAuthField(formData,"email"),password=readAuthField(formData,"password");
+  if(rawEmail===null||password===null)redirect(authFailure(path,"invalid_input"));
+  const email=normalizeEmail(rawEmail);
+  if(!await admitAuthAction("inviteRegistration"))redirect(authFailure(path,"rate_limited"));
   const invite = await getInviteByToken(token);
 
   if (!invite || invite.status !== "pending") {
@@ -115,9 +123,6 @@ export async function registerFromInvite(
   if (invite.expires_at && new Date(invite.expires_at).getTime() < Date.now()) {
     redirect(`/invite/${token}?error=expired`);
   }
-
-  const email = normalizeEmail(String(formData.get("email") ?? ""));
-  const password = String(formData.get("password") ?? "");
 
   if (!email || email !== invite.email || !password) {
     redirect(`/invite/${token}?error=missing`);

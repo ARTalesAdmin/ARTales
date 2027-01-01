@@ -8,6 +8,10 @@ type PageProps = {
 
 function getErrorMessage(error?: string) {
   switch (error) {
+    case "rate_limited":
+      return "Too many requests. Please wait a minute and try again.";
+    case "invalid_input":
+      return "The submitted form is invalid or too large. Check the fields and try again.";
     case "missing":
       return "Enter your e-mail address.";
     case "send":
