@@ -101,7 +101,18 @@ try{
     assert.doesNotMatch(page.body,/PRIVATE_DRAFT_SENTINEL|private-sentinel/);
   }
   console.log("PASS actual CZ/EN admin page");
+  if(process.env.ARTALES_MARKETING_BROWSER==="1"){
+    // Reuse the running synthetic Auth/PostgREST fixture; no real user or data.
+    const browser=spawn("python",["tests/marketingReportLayout.py"],{env:{...process.env,MARKETING_FIXTURE_URL:"http://127.0.0.1:"+appPort+base,MARKETING_FIXTURE_CS:cookie(identities.admin),MARKETING_FIXTURE_EN:cookie(identities.english)},stdio:"inherit"});
+    const [exitCode]=await once(browser,"exit");
+    assert.equal(exitCode,0,"Chromium marketing layout regression");
+  }
+  const invalidPage=await get(base+"?from=2026-12-28&to=2026-12-27",identities.admin);
+  assert.equal(invalidPage.status,200);
+  assert.match(invalidPage.body,/role="alert"/);
+  assert.doesNotMatch(invalidPage.body,/data-marketing-metrics/);
   mode="fail";
+  const failedPage=await get(base+query,identities.admin);assert.equal(failedPage.status,200);assert.match(failedPage.body,/role="alert"/);assert.doesNotMatch(failedPage.body,/PRIVATE_FAILURE_SENTINEL|data-marketing-metrics/);
   const failed=await get(exp,identities.admin);assert.equal(failed.status,503,failed.body);assert.doesNotMatch(failed.body,/PRIVATE_FAILURE_SENTINEL|section;|progressedTabs/);
   mode="too_large";
   const large=await get(exp,identities.admin);assert.equal(large.status,422,large.body);
